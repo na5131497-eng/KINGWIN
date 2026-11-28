@@ -79,17 +79,6 @@
   .qr-box img, .qr-box canvas { display:block; width:220px; height:220px; }
   .prize-text { color:#8fa3c8; font-size:.9rem; margin-top:8px; }
 
-  .tiles { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin:20px 0; }
-  .tile {
-    padding:14px 18px; border-radius:12px; font-size:1rem; font-weight:600;
-    background:rgba(42,63,128,.9); border:1px solid rgba(120,160,255,.3);
-    cursor:pointer; transition:.2s; user-select:none;
-  }
-  .tile:hover { background:rgba(58,90,168,.9); }
-  .tile.done { background:linear-gradient(135deg,#2ecc71,#27ae60); border-color:#2ecc71; cursor:default; }
-  .tile.wrong { animation:shake .4s; }
-  @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-6px);} 75%{transform:translateX(6px);} }
-
   .msg { text-align:center; min-height:1.4em; margin-top:8px; font-weight:600; }
 
   /* ===== ТЁМНЫЙ ЭКРАН ВХОДА И ГЛАВНАЯ ===== */
@@ -98,47 +87,47 @@
     border:1px solid rgba(90,120,220,.18);
     box-shadow:0 0 60px rgba(20,40,120,.35) inset, 0 10px 40px rgba(0,0,0,.6);
   }
-  .dark-screen h1 {
-    color:#b9cdff;
-    font-weight:600;
-    letter-spacing:.5px;
-  }
-  .dark-screen .sub {
-    color:#6f82a8;
-    font-size:.95rem;
-  }
+  .dark-screen h1 { color:#b9cdff; font-weight:600; letter-spacing:.5px; }
+  .dark-screen .sub { color:#6f82a8; font-size:.95rem; }
   .dark-screen .hint {
-    color:#5f7096;
-    font-size:.82rem;
+    color:#5f7096; font-size:.82rem;
     border-top:1px solid rgba(90,120,220,.15);
-    padding-top:12px;
-    margin-top:16px;
+    padding-top:12px; margin-top:16px;
   }
-  .dark-screen input[type=text] {
-    background:#050a1a;
-    border:1px solid rgba(80,110,200,.3);
-    color:#dce6ff;
-  }
-  .dark-screen input[type=text]:focus {
-    border-color:#4a6fd0;
-    box-shadow:0 0 0 3px rgba(74,111,208,.18);
-  }
+  .dark-screen input[type=text] { background:#050a1a; border:1px solid rgba(80,110,200,.3); color:#dce6ff; }
+  .dark-screen input[type=text]:focus { border-color:#4a6fd0; box-shadow:0 0 0 3px rgba(74,111,208,.18); }
   .dark-screen button {
     background:linear-gradient(135deg,#1f3470,#2a1f5e);
-    border:1px solid rgba(90,120,220,.25);
-    font-weight:600;
+    border:1px solid rgba(90,120,220,.25); font-weight:600;
   }
-  .dark-screen button:hover {
-    box-shadow:0 8px 24px rgba(30,50,130,.5);
+  .dark-screen button:hover { box-shadow:0 8px 24px rgba(30,50,130,.5); }
+  .dark-screen .error { color:#e06b78; }
+  .dark-screen .divider { height:1px; background:rgba(90,120,220,.15); margin:18px 0; }
+
+  /* ===== МОДАЛЬНОЕ ОКНО ===== */
+  .modal-overlay {
+    display:none; position:fixed; inset:0;
+    background:rgba(3,6,15,.8);
+    backdrop-filter:blur(4px);
+    z-index:100;
+    align-items:center; justify-content:center;
+    padding:20px;
   }
-  .dark-screen .error {
-    color:#e06b78;
+  .modal-overlay.active { display:flex; }
+  .modal {
+    background:linear-gradient(160deg,#0e1838,#060b1e);
+    border:1px solid rgba(90,120,220,.35);
+    border-radius:18px;
+    padding:28px 24px;
+    max-width:400px; width:100%;
+    text-align:center;
+    box-shadow:0 20px 60px rgba(0,0,0,.7);
+    animation:pop .3s ease;
   }
-  .dark-screen .divider {
-    height:1px;
-    background:rgba(90,120,220,.15);
-    margin:18px 0;
-  }
+  @keyframes pop { from{transform:scale(.9); opacity:0;} to{transform:scale(1); opacity:1;} }
+  .modal h2 { color:#b9cdff; font-size:1.25rem; margin-bottom:12px; }
+  .modal p { color:#8fa3c8; font-size:.95rem; margin-bottom:20px; line-height:1.5; }
+  .modal button { background:linear-gradient(135deg,#1f3470,#2a1f5e); }
 </style>
 </head>
 <body>
@@ -163,7 +152,7 @@
     <div class="divider"></div>
     <button onclick="startGame1()">Игра 1 — Викторина про Никиту</button>
     <div style="height:12px"></div>
-    <button onclick="startGame2()" id="btnGame2" disabled>Игра 2 — Собери поздравление (сначала пройди Игру 1)</button>
+    <button onclick="startGame2()" id="btnGame2" disabled>Игра 2 — Кто это сказал? (сначала пройди Игру 1)</button>
   </div>
 </div>
 
@@ -182,40 +171,26 @@
   </div>
 </div>
 
-<!-- ПОДАРОК 1 -->
-<div class="screen" id="screen-prize1">
-  <div class="card prize">
-    <h2>Подарок №1</h2>
-    <p class="prize-text">Отсканируй QR-код камерой телефона:</p>
-    <div class="qr-box" id="qr1box">
-      <!-- ЗАМЕНИ ЭТОТ БЛОК НА: <img src="qr1.png" alt="QR подарок 1"> -->
-      <div style="width:220px;height:220px;display:flex;align-items:center;justify-content:center;color:#333;font-size:.85rem;text-align:center;padding:10px;">
-        Сюда вставь<br>QR-код подарка 1
-      </div>
-    </div>
-    <div style="height:14px"></div>
-    <button onclick="startGame2()">К Игре 2</button>
-  </div>
-</div>
-
-<!-- ИГРА 2 -->
+<!-- ИГРА 2 — КТО ЭТО СКАЗАЛ -->
 <div class="screen" id="screen-game2">
   <div class="card">
-    <h1>Собери поздравление</h1>
-    <p class="sub">Нажимай на слова в правильном порядке</p>
-    <div class="tiles" id="tilesBox"></div>
-    <p class="msg" id="g2msg"></p>
-    <button onclick="resetGame2()" style="margin-top:10px; background:linear-gradient(135deg,#2a3f80,#1d2a58)">Заново</button>
+    <h1>Кто это сказал?</h1>
+    <p class="sub">Угадай, кому принадлежит фраза</p>
+    <div class="progress"><div id="g2progress"></div></div>
+    <div class="qnum" id="g2num"></div>
+    <div class="qtext" id="g2text"></div>
+    <div id="g2btnWrap" class="answer-buttons"></div>
+    <p class="error" id="g2err"></p>
   </div>
 </div>
 
 <!-- ПОДАРОК 2 -->
 <div class="screen" id="screen-prize2">
   <div class="card prize">
-    <h2>Подарок №2</h2>
+    <h2>Подарок</h2>
     <div id="prize2content">
-      <!-- СЮДА ВСТАВЬ ВТОРОЙ OZON-КОД ИЛИ QR -->
-      <p class="prize-text">Код: <b style="color:#ffcf5b; font-size:1.2rem">ТВОЙ_ВТОРОЙ_КОД</b></p>
+      <!-- СЮДА ВСТАВЬ СВОЙ OZON-КОД ИЛИ QR -->
+      <p class="prize-text">Код: <b style="color:#ffcf5b; font-size:1.2rem">ТВОЙ_КОД</b></p>
     </div>
     <div style="height:14px"></div>
     <button onclick="showFinal()">Финал</button>
@@ -234,10 +209,20 @@
   </div>
 </div>
 
+<!-- МОДАЛЬНОЕ ОКНО -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h2 id="modalTitle">Сложный был вопрос</h2>
+    <p id="modalText">Дальше будет легче. Верю в тебя!</p>
+    <button onclick="closeModal()">Дальше</button>
+  </div>
+</div>
+
 <script>
 /* ===== НАСТРОЙКИ ===== */
 const PASSWORD = "08.12.2009";
 
+/* ===== ИГРА 1 ===== */
 const GAME1 = [
   { type:"text", q:"Как зовут твоего старшего сына?", answer:"никита" },
   { type:"text", q:"Сколько ему лет? (скоро)", answer:"17" },
@@ -252,7 +237,19 @@ const GAME1 = [
     options:["1000-7a","1234","qwerty","0000"], correct:0, final:true }
 ];
 
-const PHRASE = ["МАМА", "ТЫ", "ЛУЧШАЯ", "НА", "СВЕТЕ"];
+/* ===== ИГРА 2 — КТО ЭТО СКАЗАЛ ===== */
+const GAME2 = [
+  { q:"«Папап Тити Како»", options:["Артем","Папа","Аня","Вика"], correct:3 },
+  { q:"«Мам, а можно на вторую ночев...»", options:["Артем","Папа","Бабуля","Никита"], correct:0 },
+  { q:"«Да щас щас щас щас (прошёл час)... так ты мне ничего не говорил»",
+    options:["Мама","Екатерина Великая","Mother","Кэт"],
+    correct:[0,1,2,3],
+    modal: { title:"Сложный был вопрос", text:"Дальше будет легче. Верю в тебя!" } },
+  { q:"«Ну КАТЬ, ну ты ух ах эх ух, я тебя...»", options:["Батя","Юля","Бабуля","Никита"], correct:2 },
+  { q:"Какой твой последний просматриваемый фильм на ИВИ?",
+    options:["Чёрное солнце","Пять минут тишины","Метод","Медиатор"],
+    correct:[0,1,2,3], final:true }
+];
 
 /* ===== ЭКРАНЫ ===== */
 function show(id){
@@ -265,6 +262,21 @@ function checkPass(){
   const err = document.getElementById('loginErr');
   if(v === PASSWORD){ err.textContent=""; show('screen-home'); }
   else { err.textContent="Неверно. Попробуй ещё раз"; }
+}
+
+/* ===== МОДАЛЬНОЕ ОКНО ===== */
+let modalCallback = null;
+function openModal(title, text, cb){
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalText').textContent = text;
+  modalCallback = cb || null;
+  document.getElementById('modalOverlay').classList.add('active');
+}
+function closeModal(){
+  document.getElementById('modalOverlay').classList.remove('active');
+  const cb = modalCallback;
+  modalCallback = null;
+  if(cb) cb();
 }
 
 /* ===== ИГРА 1 ===== */
@@ -327,48 +339,69 @@ function answerG1(idx){
 function nextG1(){
   g1i++;
   if(g1i < GAME1.length) renderG1();
-  else { document.getElementById('g1progress').style.width='100%'; show('screen-prize1'); }
+  else {
+    document.getElementById('g1progress').style.width='100%';
+    document.getElementById('btnGame2').disabled = false;
+    show('screen-home');
+  }
 }
 
-/* ===== ИГРА 2 ===== */
+/* ===== ИГРА 2 — КТО ЭТО СКАЗАЛ ===== */
+let g2i = 0;
 function startGame2(){
   document.getElementById('btnGame2').disabled = false;
+  g2i = 0;
   show('screen-game2');
-  resetGame2();
+  renderG2();
 }
 
-let g2step = 0;
-function resetGame2(){
-  g2step = 0;
-  document.getElementById('g2msg').textContent = "";
-  const box = document.getElementById('tilesBox');
-  box.innerHTML = '';
-  const shuffled = [...PHRASE].sort(()=>Math.random()-0.5);
-  shuffled.forEach(word=>{
-    const d = document.createElement('div');
-    d.className='tile';
-    d.textContent=word;
-    d.dataset.word = word;
-    d.onclick = ()=> clickTile(d);
-    box.appendChild(d);
+function renderG2(){
+  const item = GAME2[g2i];
+  const card = document.querySelector('#screen-game2 .card');
+  card.className = item.final ? 'card final-card' : 'card';
+
+  document.getElementById('g2progress').style.width = (g2i/GAME2.length*100)+'%';
+  document.getElementById('g2num').textContent = item.final ? '' : `Вопрос ${g2i+1} из ${GAME2.length}`;
+  if(item.final){
+    document.getElementById('g2num').innerHTML = '<span class="final-badge">ФИНАЛЬНЫЙ ВОПРОС</span>';
+  }
+  document.getElementById('g2text').textContent = item.q;
+  document.getElementById('g2err').textContent = "";
+
+  const wrap = document.getElementById('g2btnWrap');
+  wrap.innerHTML = '';
+  item.options.forEach((opt, idx)=>{
+    const b = document.createElement('button');
+    b.textContent = opt;
+    b.onclick = ()=> answerG2(idx);
+    wrap.appendChild(b);
   });
 }
 
-function clickTile(el){
-  if(el.classList.contains('done')) return;
-  const expected = PHRASE[g2step];
-  if(el.dataset.word === expected){
-    el.classList.add('done');
-    g2step++;
-    document.getElementById('g2msg').textContent = `${g2step} из ${PHRASE.length}`;
-    if(g2step === PHRASE.length){
-      document.getElementById('g2msg').textContent = "Молодец! Открываю подарок...";
-      setTimeout(()=>show('screen-prize2'), 900);
+function answerG2(idx){
+  const item = GAME2[g2i];
+  const ok = Array.isArray(item.correct)
+    ? item.correct.includes(idx)
+    : idx === item.correct;
+
+  if(!ok){
+    document.getElementById('g2err').textContent = "Не угадала. Попробуй ещё";
+    return;
+  }
+
+  const goNext = ()=>{
+    g2i++;
+    if(g2i < GAME2.length) renderG2();
+    else {
+      document.getElementById('g2progress').style.width='100%';
+      show('screen-prize2');
     }
+  };
+
+  if(item.modal){
+    openModal(item.modal.title, item.modal.text, goNext);
   } else {
-    el.classList.add('wrong');
-    setTimeout(()=>el.classList.remove('wrong'), 400);
-    document.getElementById('g2msg').textContent = "Не то слово, попробуй другое";
+    goNext();
   }
 }
 
