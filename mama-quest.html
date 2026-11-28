@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>С Днём матери ❤️</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Arial, sans-serif; }
+  body {
+    min-height:100vh;
+    background: radial-gradient(circle at 30% 20%, #1b2a5e, #0a1230 60%, #050818);
+    color:#e8eeff;
+    display:flex; justify-content:center; align-items:flex-start;
+    padding:24px 16px 60px;
+  }
+  .screen { display:none; width:100%; max-width:640px; animation:fade .5s ease; }
+  .screen.active { display:block; }
+  @keyframes fade { from{opacity:0; transform:translateY(12px);} to{opacity:1; transform:translateY(0);} }
+
+  h1 { font-size:1.7rem; text-align:center; margin-bottom:6px; color:#9fc4ff; }
+  .sub { text-align:center; color:#8fa3c8; margin-bottom:22px; font-size:.95rem; }
+
+  .card {
+    background:rgba(20,32,70,.75);
+    border:1px solid rgba(120,160,255,.25);
+    border-radius:18px;
+    padding:24px;
+    backdrop-filter:blur(6px);
+    box-shadow:0 10px 40px rgba(0,0,0,.4);
+  }
+
+  input[type=text] {
+    width:100%; padding:14px 16px; border-radius:12px;
+    border:1px solid rgba(120,160,255,.35);
+    background:rgba(8,14,34,.8); color:#e8eeff; font-size:1rem;
+    outline:none; margin-bottom:14px;
+  }
+  input[type=text]:focus { border-color:#5b8cff; box-shadow:0 0 0 3px rgba(91,140,255,.2); }
+
+  button {
+    cursor:pointer; border:none; border-radius:12px;
+    padding:14px 20px; font-size:1rem; font-weight:600;
+    background:linear-gradient(135deg,#3a6bff,#7a4dff);
+    color:#fff; transition:.2s; width:100%;
+  }
+  button:hover { transform:translateY(-2px); box-shadow:0 8px 20px rgba(90,120,255,.4); }
+  button:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+
+  .hint { font-size:.85rem; color:#8fa3c8; text-align:center; margin-top:10px; }
+  .error { color:#ff7b8a; font-size:.9rem; text-align:center; margin-top:10px; min-height:1.2em; }
+
+  .progress { height:8px; background:rgba(255,255,255,.08); border-radius:8px; overflow:hidden; margin-bottom:18px; }
+  .progress > div { height:100%; width:0; background:linear-gradient(90deg,#3a6bff,#7a4dff); transition:width .4s; }
+
+  .qnum { font-size:.8rem; color:#7f93b8; letter-spacing:1px; text-transform:uppercase; margin-bottom:8px; }
+  .qtext { font-size:1.15rem; line-height:1.45; margin-bottom:18px; }
+
+  .final-card {
+    border:2px solid #ffcf5b;
+    background:linear-gradient(160deg, rgba(60,45,10,.85), rgba(20,30,70,.9));
+    box-shadow:0 0 40px rgba(255,200,80,.25);
+  }
+  .final-card .qtext { color:#ffe08a; font-size:1.3rem; font-weight:700; }
+  .final-badge {
+    display:inline-block; background:#ffcf5b; color:#1a1400;
+    font-size:.75rem; font-weight:800; letter-spacing:1px;
+    padding:4px 10px; border-radius:20px; margin-bottom:12px;
+  }
+
+  .answer-buttons { display:flex; gap:12px; flex-wrap:wrap; }
+  .answer-buttons button { flex:1 1 45%; background:linear-gradient(135deg,#2a3f80,#1d2a58); }
+  .answer-buttons button:hover { background:linear-gradient(135deg,#3a5aa8,#2a3f80); }
+
+  .prize { text-align:center; }
+  .prize h2 { color:#9fc4ff; margin-bottom:14px; }
+  .qr-box {
+    background:#fff; padding:16px; border-radius:16px; display:inline-block; margin:14px 0;
+  }
+  .qr-box img, .qr-box canvas { display:block; width:220px; height:220px; }
+  .prize-text { color:#8fa3c8; font-size:.9rem; margin-top:8px; }
+
+  .tiles { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin:20px 0; }
+  .tile {
+    padding:14px 18px; border-radius:12px; font-size:1rem; font-weight:600;
+    background:rgba(42,63,128,.9); border:1px solid rgba(120,160,255,.3);
+    cursor:pointer; transition:.2s; user-select:none;
+  }
+  .tile:hover { background:rgba(58,90,168,.9); }
+  .tile.done { background:linear-gradient(135deg,#2ecc71,#27ae60); border-color:#2ecc71; cursor:default; }
+  .tile.wrong { animation:shake .4s; }
+  @keyframes shake { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-6px);} 75%{transform:translateX(6px);} }
+
+  .msg { text-align:center; min-height:1.4em; margin-top:8px; font-weight:600; }
+</style>
+</head>
+<body>
+
+<!-- ЭКРАН ВХОДА -->
+<div class="screen active" id="screen-login">
+  <div class="card">
+    <h1>🔐 Вход</h1>
+    <p class="sub">Привет, мама! Чтобы начать — введи пароль</p>
+    <input type="text" id="passInput" placeholder="Пароль..." autocomplete="off">
+    <button onclick="checkPass()">Войти</button>
+    <p class="hint">💡 Подсказка: пароль — дата рождения Никиты (формат ДД.ММ.ГГГГ)</p>
+    <p class="error" id="loginErr"></p>
+  </div>
+</div>
+
+<!-- ГЛАВНЫЙ ЭКРАН -->
+<div class="screen" id="screen-home">
+  <div class="card">
+    <h1>🌹 С Днём матери, мама!</h1>
+    <p class="sub">Тебя ждут 2 игры и 2 подарка. Начнём?</p>
+    <button onclick="startGame1()">🎯 Игра 1 — Викторина про Никиту</button>
+    <div style="height:12px"></div>
+    <button onclick="startGame2()" id="btnGame2" disabled>🧩 Игра 2 — Собери поздравление (сначала пройди Игру 1)</button>
+  </div>
+</div>
+
+<!-- ИГРА 1 -->
+<div class="screen" id="screen-game1">
+  <div class="card" id="game1Card">
+    <div class="progress"><div id="g1progress"></div></div>
+    <div class="qnum" id="g1num"></div>
+    <div class="qtext" id="g1text"></div>
+    <div id="g1inputWrap">
+      <input type="text" id="g1input" placeholder="Твой ответ..." autocomplete="off">
+      <button onclick="submitG1Text()">Проверить</button>
+    </div>
+    <div id="g1btnWrap" class="answer-buttons" style="display:none"></div>
+    <p class="error" id="g1err"></p>
+  </div>
+</div>
+
+<!-- ПОДАРОК 1 -->
+<div class="screen" id="screen-prize1">
+  <div class="card prize">
+    <h2>🎉 Подарок №1</h2>
+    <p class="prize-text">Отсканируй QR-код камерой телефона:</p>
+    <div class="qr-box" id="qr1box">
+      <!-- ЗАМЕНИ ЭТОТ БЛОК НА: <img src="qr1.png" alt="QR подарок 1"> -->
+      <div style="width:220px;height:220px;display:flex;align-items:center;justify-content:center;color:#333;font-size:.85rem;text-align:center;padding:10px;">
+        Сюда вставь<br>QR-код подарка 1
+      </div>
+    </div>
+    <div style="height:14px"></div>
+    <button onclick="startGame2()">➡️ К Игре 2</button>
+  </div>
+</div>
+
+<!-- ИГРА 2 -->
+<div class="screen" id="screen-game2">
+  <div class="card">
+    <h1>🧩 Собери поздравление</h1>
+    <p class="sub">Нажимай на слова в правильном порядке</p>
+    <div class="tiles" id="tilesBox"></div>
+    <p class="msg" id="g2msg"></p>
+    <button onclick="resetGame2()" style="margin-top:10px; background:linear-gradient(135deg,#2a3f80,#1d2a58)">🔄 Заново</button>
+  </div>
+</div>
+
+<!-- ПОДАРОК 2 -->
+<div class="screen" id="screen-prize2">
+  <div class="card prize">
+    <h2>🎁 Подарок №2</h2>
+    <div id="prize2content">
+      <!-- СЮДА ВСТАВЬ ВТОРОЙ OZON-КОД ИЛИ QR -->
+      <p class="prize-text">Код: <b style="color:#ffcf5b; font-size:1.2rem">ТВОЙ_ВТОРОЙ_КОД</b></p>
+    </div>
+    <div style="height:14px"></div>
+    <button onclick="showFinal()">❤️ Финал</button>
+  </div>
+</div>
+
+<!-- ФИНАЛ -->
+<div class="screen" id="screen-final">
+  <div class="card prize">
+    <h1>❤️ Мама, ты лучшая!</h1>
+    <p class="sub" style="font-size:1.1rem; color:#c8d8ff">
+      Спасибо, что прошла этот квест.<br>
+      Ты — мой самый главный человек.<br>
+      С Днём матери! 🌷
+    </p>
+  </div>
+</div>
+
+<script>
+/* ===== НАСТРОЙКИ ===== */
+const PASSWORD = "08.12.2009";
+
+const GAME1 = [
+  { type:"text", q:"Как зовут твоего старшего сына?", answer:"никита" },
+  { type:"text", q:"Сколько ему лет? (скоро)", answer:"17" },
+  { type:"text", q:"Какого года он родился? (пиши только год)", answer:"2009" },
+  { type:"text", q:"Как зовут нашего кота?", answer:"томас" },
+  { type:"choice", q:"Батя бульдозер?", options:["Да, да!","Нет"], correct:0 },
+  { type:"choice", q:"Юлец Огурец?", options:["Да, да!","Нет"], correct:0 },
+  { type:"text", q:"После какого класса Никита ушёл из школы?", answer:"9" },
+  { type:"choice", q:"Никита станет машинистом?", options:["Да!","Нет"], correct:0 },
+  { type:"choice", q:"Никита радует тебя своими оценками?", options:["Да!","Ну конечно да!"], correct:1 },
+  { type:"choice", q:"Какой пароль от телефона Никиты?",
+    options:["1000-7a","1234","qwerty","0000"], correct:0, final:true }
+];
+
+const PHRASE = ["МАМА", "ТЫ", "ЛУЧШАЯ", "НА", "СВЕТЕ"];
+
+/* ===== ЭКРАНЫ ===== */
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0,0);
+}
+function checkPass(){
+  const v = document.getElementById('passInput').value.trim();
+  const err = document.getElementById('loginErr');
+  if(v === PASSWORD){ err.textContent=""; show('screen-home'); }
+  else { err.textContent="Неверно 😢 Попробуй ещё раз"; }
+}
+
+/* ===== ИГРА 1 ===== */
+let g1i = 0;
+function startGame1(){ g1i=0; show('screen-game1'); renderG1(); }
+
+function renderG1(){
+  const item = GAME1[g1i];
+  const card = document.getElementById('game1Card');
+  card.className = item.final ? 'card final-card' : 'card';
+
+  document.getElementById('g1progress').style.width = ((g1i)/GAME1.length*100)+'%';
+  document.getElementById('g1num').textContent = item.final ? '' : `Вопрос ${g1i+1} из ${GAME1.length}`;
+  document.getElementById('g1text').textContent = item.q;
+  document.getElementById('g1err').textContent = "";
+
+  const textWrap = document.getElementById('g1inputWrap');
+  const btnWrap = document.getElementById('g1btnWrap');
+
+  if(item.final){
+    document.getElementById('g1num').innerHTML = '<span class="final-badge">🔥 ФИНАЛЬНЫЙ ВОПРОС 🔥</span>';
+  }
+
+  if(item.type === 'text'){
+    textWrap.style.display='block';
+    btnWrap.style.display='none';
+    const inp = document.getElementById('g1input');
+    inp.value='';
+    inp.onkeydown = e => { if(e.key==='Enter') submitG1Text(); };
+    setTimeout(()=>inp.focus(),100);
+  } else {
+    textWrap.style.display='none';
+    btnWrap.style.display='flex';
+    btnWrap.innerHTML='';
+    item.options.forEach((opt, idx)=>{
+      const b = document.createElement('button');
+      b.textContent = opt;
+      b.onclick = ()=> answerG1(idx);
+      btnWrap.appendChild(b);
+    });
+  }
+}
+
+function submitG1Text(){
+  const item = GAME1[g1i];
+  const v = document.getElementById('g1input').value.trim().toLowerCase().replace(/\s+/g,'');
+  if(v === item.answer.toLowerCase()) nextG1();
+  else document.getElementById('g1err').textContent = "Не совсем 😊 Попробуй ещё";
+}
+
+function answerG1(idx){
+  const item = GAME1[g1i];
+  if(idx === item.correct) nextG1();
+  else document.getElementById('g1err').textContent = "Хитришь 😄 Подумай ещё";
+}
+
+function nextG1(){
+  g1i++;
+  if(g1i < GAME1.length) renderG1();
+  else { document.getElementById('g1progress').style.width='100%'; show('screen-prize1'); }
+}
+
+/* ===== ИГРА 2 ===== */
+function startGame2(){
+  document.getElementById('btnGame2').disabled = false;
+  show('screen-game2');
+  resetGame2();
+}
+
+let g2step = 0;
+function resetGame2(){
+  g2step = 0;
+  document.getElementById('g2msg').textContent = "";
+  const box = document.getElementById('tilesBox');
+  box.innerHTML = '';
+  const shuffled = [...PHRASE].sort(()=>Math.random()-0.5);
+  shuffled.forEach(word=>{
+    const d = document.createElement('div');
+    d.className='tile';
+    d.textContent=word;
+    d.dataset.word = word;
+    d.onclick = ()=> clickTile(d);
+    box.appendChild(d);
+  });
+}
+
+function clickTile(el){
+  if(el.classList.contains('done')) return;
+  const expected = PHRASE[g2step];
+  if(el.dataset.word === expected){
+    el.classList.add('done');
+    g2step++;
+    document.getElementById('g2msg').textContent = `✅ ${g2step} из ${PHRASE.length}`;
+    if(g2step === PHRASE.length){
+      document.getElementById('g2msg').textContent = "🎉 Молодец! Открываю подарок...";
+      setTimeout(()=>show('screen-prize2'), 900);
+    }
+  } else {
+    el.classList.add('wrong');
+    setTimeout(()=>el.classList.remove('wrong'), 400);
+    document.getElementById('g2msg').textContent = "❌ Не то слово, попробуй другое";
+  }
+}
+
+function showFinal(){ show('screen-final'); }
+</script>
+</body>
+</html>
