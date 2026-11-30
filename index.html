@@ -1,3 +1,26 @@
+Вот готовый, исправленный файл index.html.
+
+Я сделал всё, как ты просил:
+
+1. Верхняя плашка теперь зафиксирована (как и нижняя). Она всегда будет вверху экрана при прокрутке.
+2. Убрал блок с категориями («Все игры», «Kingwin Originals», «Слоты»).
+3. Убрал надпись «Игры KINGWIN» над карточками.
+4. Убрал замочки с карточек. Теперь там просто затемненная картинка и красный бейдж «Скоро» в углу.
+5. Оставил блок «Последние выигрыши».
+
+💡 Что еще можно добавить на главную (идеи):
+
+· Колесо Фортуны (Ежедневный бонус): Кнопка, которая крутит колесо раз в 24 часа и дает от 5 до 100 рублей на бонусный баланс.
+· Блок «Топ игроков недели» (Лидерборд): Табличка с никами и их выигрышами. Это сильно мотивирует новых игроков.
+· Живой чат / Поддержка: Кнопка в углу, которая открывает окно чата (можно сделать имитацию, чтобы казалось, что поддержка онлайн).
+· Блок «Новости» или «Акции»: Лента с ближайшими турнирами или раздачами промокодов.
+· Кнопка «Ежедневный вход»: Награда просто за то, что человек зашел на сайт сегодня (у тебя в коде для этого уже есть API /api/guest/daily-claim).
+
+---
+
+Вот готовый код. Просто скопируй его и полностью замени свой старый index.html:
+
+```html
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -12,18 +35,20 @@
     --text-main: #fff; --text-muted: #8b92a5;
     --border: rgba(255,255,255,0.05); --red: #ff4d4d; --gold: #f1c40f;
     --nav-height: 75px;
+    --topbar-height: 60px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Montserrat', sans-serif; -webkit-tap-highlight-color: transparent; }
   html { -webkit-text-size-adjust: 100%; }
   
   body { 
     background: var(--bg-main); color: var(--text-main); min-height: 100dvh; 
+    /* Отступы: сверху для фиксированного меню, снизу для нижнего меню */
+    padding-top: var(--topbar-height); 
     padding-bottom: calc(var(--nav-height) + 30px + env(safe-area-inset-bottom)); 
     position: relative; overflow-x: hidden; -webkit-overflow-scrolling: touch;
-    padding-top: 0;
   }
 
-  .main-content { padding: 0 15px; width: 100%; max-width: 1400px; margin: 0 auto; padding-top: 0; }
+  .main-content { padding: 15px; width: 100%; max-width: 1400px; margin: 0 auto; }
   .screen { display: none; animation: fadeIn 0.3s ease; padding-bottom: 10px; }
   .screen.active { display: block; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -43,7 +68,19 @@
   
   body > *:not(.bg-crowns):not(.sidebar-overlay):not(.sidebar):not(.bottom-nav):not(.payment-overlay):not(.pay-page-overlay):not(.modal-overlay):not(.waiting-overlay) { position: relative; z-index: 1; }
 
-  .topbar { height: 60px; background: var(--bg-main); display: flex; justify-content: space-between; align-items: center; padding: 0 15px; position: sticky; top: 0; z-index: 100; margin: 0; }
+  /* ВЕРХНЯЯ ПЛАШКА (ТЕПЕРЬ FIXED) */
+  .topbar { 
+    height: var(--topbar-height); 
+    background: var(--bg-main); 
+    display: flex; 
+    justify-content: space-between; 
+    align-items: center; 
+    padding: 0 15px; 
+    position: fixed; /* Прикреплена к верху */
+    top: 0; left: 0; right: 0; 
+    z-index: 9999; 
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
   .header-left { display: flex; align-items: center; gap: 12px; }
   .menu-btn { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: var(--text-main); width: 40px; height: 40px; border-radius: 10px; font-size: 22px; cursor: pointer; display: flex; justify-content: center; align-items: center; transition: 0.2s; }
   .menu-btn:hover { background: rgba(255,255,255,0.1); }
@@ -55,7 +92,7 @@
   .profile-avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #00e5ff, #0077ff); color: #000; display: flex; justify-content: center; align-items: center; font-weight: 900; font-size: 14px; cursor: pointer; flex-shrink: 0; }
   .btn-login { background: transparent; border: 1px solid var(--border); color: #fff; padding: 8px 16px; border-radius: 8px; font-weight: 800; font-size: 13px; cursor: pointer; font-family: inherit; }
 
-  .banners-scroll { display: flex; overflow-x: auto; gap: 12px; padding-bottom: 15px; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-top: 0; }
+  .banners-scroll { display: flex; overflow-x: auto; gap: 12px; padding-bottom: 15px; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; margin-top: 5px; }
   .banners-scroll::-webkit-scrollbar { display: none; }
   .banner-card { flex: 0 0 85%; scroll-snap-align: start; border-radius: 16px; position: relative; overflow: hidden; min-height: 180px; display: flex; flex-direction: column; justify-content: flex-end; padding: 20px; text-decoration: none; }
   .banner-card.deposit { background: #1c2230; }
@@ -69,11 +106,6 @@
   .btn-action { background: #fff; color: #000; padding: 10px 20px; border-radius: 8px; font-weight: 800; font-size: 13px; border: none; width: fit-content; cursor: pointer; }
   .banner-card.tournament .btn-action { background: #f1c40f; }
 
-  .categories { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 15px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .categories::-webkit-scrollbar { display: none; }
-  .cat-btn { flex: 0 0 auto; background: #1c2230; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none; display: flex; align-items: center; gap: 8px; border: 1px solid rgba(255,255,255,0.05); cursor: pointer; }
-  .cat-btn.active { color: var(--accent); border-color: rgba(0,229,255,0.3); }
-
   .section-header { display: flex; justify-content: space-between; align-items: center; margin: 20px 0 12px; }
   .section-title { font-size: 16px; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 8px; }
   .games-scroll { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -85,7 +117,7 @@
   .game-title { font-size: 12px; font-weight: 800; color: #fff; text-transform: uppercase; margin-bottom: 2px; }
   .game-sub { font-size: 10px; color: var(--text-muted); }
 
-  /* === БЕЙДЖ "СКОРО" === */
+  /* === БЕЙДЖ "СКОРО" (УБРАНЫ ЗАМКИ) === */
   .game-card.coming-soon { position: relative; cursor: not-allowed; }
   .game-card.coming-soon .game-img-wrap { filter: grayscale(0.7) brightness(0.5); }
   .game-card.coming-soon .game-info { opacity: 0.5; }
@@ -97,13 +129,6 @@
     box-shadow: 0 2px 8px rgba(255,77,77,0.4);
     text-transform: uppercase;
   }
-  .coming-soon-overlay {
-    position: absolute; inset: 0; z-index: 4;
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(0,0,0,0.35);
-    backdrop-filter: blur(1px);
-  }
-  .coming-soon-overlay::before { content: '🔒'; font-size: 32px; opacity: 0.9; }
 
   .wins-block { background: var(--bg-panel); border-radius: 16px; padding: 15px; margin-bottom: 20px; border: 1px solid rgba(255,255,255,0.05); margin-top: 15px;}
   .wins-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -271,7 +296,6 @@
   .toast.success { border-left-color: var(--accent-green); }
   .toast.error { border-left-color: var(--red); }
 
-  /* === МОДАЛКА БАЛАНСА === */
   .balance-details-row {
     display: flex; justify-content: space-between; align-items: center;
     padding: 16px 0; border-bottom: 1px solid rgba(255,255,255,0.05);
@@ -300,7 +324,7 @@
 <div class="toast-container" id="toastContainer"></div>
 <div class="copy-toast" id="copyToast">📋 Скопировано!</div>
 
-<!-- ВЕРХНИЙ БАР -->
+<!-- ВЕРХНИЙ БАР (ТЕПЕРЬ FIXED) -->
 <div class="topbar">
   <div class="header-left">
     <button class="menu-btn" onclick="toggleSidebar()">☰</button>
@@ -339,40 +363,33 @@
       </div>
     </div>
 
-    <div class="categories">
-      <a href="#" class="cat-btn active">🎰 Все игры</a>
-      <a href="#" class="cat-btn">🎲 KINGWIN Originals</a>
-      <a href="#" class="cat-btn">🔥 Слоты</a>
-    </div>
-
-    <div class="section-header"><div class="section-title">⭐ Игры KINGWIN</div></div>
-    <div class="games-scroll">
+    <!-- КАТЕГОРИИ УБРАНЫ -->
+    
+    <!-- ЗАГОЛОВОК "ИГРЫ KINGWIN" УБРАН, ОСТАЛИСЬ ТОЛЬКО КАРТОЧКИ -->
+    <div class="games-scroll" style="margin-top: 15px;">
       <!-- КРАШ — РАБОЧИЙ -->
       <a href="/crash.html" class="game-card" onclick="return requireLogin(event)">
         <div class="game-img-wrap"><img src="/crash_card.webp" onerror="this.src='/crash_card.jpg'"></div>
         <div class="game-info"><div class="game-title">Краш</div><div class="game-sub">Успей забрать</div></div>
       </a>
 
-      <!-- КЕЙСЫ — СКОРО -->
+      <!-- КЕЙСЫ — СКОРО (БЕЗ ЗАМКА) -->
       <div class="game-card coming-soon" onclick="showComingSoon('Кейсы')">
         <div class="coming-soon-badge">Скоро</div>
-        <div class="coming-soon-overlay"></div>
         <div class="game-img-wrap"><img src="/cases_card.jpg" onerror="this.style.display='none'"></div>
         <div class="game-info"><div class="game-title">Кейсы</div><div class="game-sub">Открывай</div></div>
       </div>
 
-      <!-- МИНЁР — СКОРО -->
+      <!-- МИНЁР — СКОРО (БЕЗ ЗАМКА) -->
       <div class="game-card coming-soon" onclick="showComingSoon('Минёр')">
         <div class="coming-soon-badge">Скоро</div>
-        <div class="coming-soon-overlay"></div>
         <div class="game-img-wrap"><img src="/miner_card.jpg" onerror="this.style.display='none'"></div>
         <div class="game-info"><div class="game-title">Минёр</div><div class="game-sub">Минное поле</div></div>
       </div>
 
-      <!-- ЛЕСЕНКА — СКОРО -->
+      <!-- ЛЕСЕНКА — СКОРО (БЕЗ ЗАМКА) -->
       <div class="game-card coming-soon" onclick="showComingSoon('Лесенка')">
         <div class="coming-soon-badge">Скоро</div>
-        <div class="coming-soon-overlay"></div>
         <div class="game-img-wrap"><img src="/ladder_card.jpg" onerror="this.style.display='none'"></div>
         <div class="game-info"><div class="game-title">Лесенка</div><div class="game-sub">Испытай удачу</div></div>
       </div>
@@ -1149,3 +1166,4 @@ window.addEventListener('focus', () => {
 </script>
 </body>
 </html>
+```
