@@ -89,16 +89,23 @@
     padding: 4px 8px; border-radius: 6px; text-transform: uppercase;
   }
 
-  /* ВЫИГРЫШИ И ТОП */
+  /* ТАБЛИЦА ПОСЛЕДНИХ ВЫИГРЫШЕЙ И ТОП ИГРОКОВ */
   .wins-block, .top-players { background: var(--bg-panel); border-radius: 16px; padding: 15px; margin-bottom: 16px; border: 1px solid rgba(255,255,255,0.05); }
-  .wins-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .wins-scroll::-webkit-scrollbar { display: none; }
-  .win-card { flex: 0 0 210px; background: rgba(255,255,255,0.03); border-radius: 10px; padding: 10px; display: flex; align-items: center; gap: 10px; border: 1px solid rgba(63,191,127,.12); }
-  .win-icon { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: #0f1219; }
-  .win-card-body { flex: 1; min-width: 0; }
-  .win-name { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
-  .win-game { font-size: 10px; color: var(--text-muted); }
-  .win-sum { font-size: 13px; font-weight: 900; color: var(--accent-green); white-space: nowrap; }
+  .wins-table-wrap { width: 100%; overflow-x: auto; }
+  .wins-table { width: 100%; border-collapse: collapse; text-align: left; }
+  .wins-table th {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;
+    color: var(--text-muted); padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .wins-table td {
+    padding: 11px 10px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.04);
+    vertical-align: middle;
+  }
+  .wins-table tr:last-child td { border-bottom: none; }
+  .wt-game-cell { display: flex; align-items: center; gap: 10px; font-weight: 700; color: #fff; }
+  .wt-icon { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; background: #0f1219; flex-shrink: 0; }
+  .wt-player { color: var(--text-muted); font-weight: 600; font-size: 12px; }
+  .wt-win { text-align: right; font-weight: 900; color: var(--accent-green); white-space: nowrap; }
 
   .top-player-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
   .top-player-row:last-child { border-bottom: none; }
@@ -494,7 +501,7 @@
         <div class="coming-soon-badge">Скоро</div>
         <div class="game-img-wrap"><img src="/ladder_card.jpg" onerror="this.style.display='none'"></div>
         <div class="game-info"><div class="game-title">Лесенка</div><div class="game-sub">Испытай удачу</div></div>
-      </a>
+      </div>
       <a href="/plinko.html" class="game-card" onclick="return requireLogin(event)">
         <div class="game-img-wrap"><img src="/plinko_card.webp" onerror="this.src='/plinko_card.jpg'"></div>
         <div class="game-info"><div class="game-title">Плинко</div><div class="game-sub">Лови шарик</div></div>
@@ -511,10 +518,23 @@
       </div>
     </div>
 
-    <!-- ПОСЛЕДНИЕ ВЫИГРЫШИ -->
+    <!-- ТАБЛИЦА ПОСЛЕДНИХ ВЫИГРЫШЕЙ -->
     <div class="wins-block">
       <div class="section-header" style="margin-top:0; margin-bottom:10px;"><div class="section-title">🏆 Последние выигрыши</div></div>
-      <div class="wins-scroll" id="lastWinsHome"><div style="color:#8b92a5; font-size:12px; padding:10px;">Загрузка...</div></div>
+      <div class="wins-table-wrap">
+        <table class="wins-table">
+          <thead>
+            <tr>
+              <th>Игра</th>
+              <th>Игрок</th>
+              <th style="text-align:right;">Выигрыш</th>
+            </tr>
+          </thead>
+          <tbody id="lastWinsHome">
+            <tr><td colspan="3" style="color:#8b92a5; font-size:12px; padding:12px 10px;">Загрузка...</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- ЮРИДИЧЕСКИЙ БЛОК -->
@@ -870,35 +890,43 @@ async function claimDailyBonus() {
 }
 
 async function loadLastWinsHome() {
+  const box = document.getElementById('lastWinsHome');
+  if (!box) return;
+  const gameImages = {
+    crash: '/crash_card.jpg', plinko: '/plinko_card.jpg', miner: '/miner_card.jpg',
+    cases: '/cases_card.jpg', ladder: '/ladder_card.jpg', roulette: '/roulette.jpg'
+  };
+  const gameNames = {
+    crash: 'Краш', plinko: 'Плинко', miner: 'Минёр',
+    cases: 'Кейсы', ladder: 'Лесенка', roulette: 'Рулетка'
+  };
   try {
     const r = await fetch('/api/last-wins?limit=10', { cache: 'no-store' });
     const list = await r.json();
-    const box = document.getElementById('lastWinsHome');
-    if (!box) return;
     if (!Array.isArray(list) || list.length === 0) {
-      box.innerHTML = '<div style="color:#8fa2b8; font-size:12px; padding:10px;">Пока нет выигрышей.</div>'; 
+      box.innerHTML = '<tr><td colspan="3" style="color:#8fa2b8; font-size:12px; padding:12px 10px;">Пока нет выигрышей.</td></tr>'; 
       return;
     }
-    const gameImages = {
-      crash: '/crash_card.jpg', plinko: '/plinko_card.jpg', miner: '/miner_card.jpg',
-      cases: '/cases_card.jpg', ladder: '/ladder_card.jpg', roulette: '/roulette.jpg'
-    };
     box.innerHTML = list.map(function(w) {
-      const imgSrc = gameImages[w.game] || '/main_banner.jpg';
+      const key = (w.game || '').toLowerCase();
+      const imgSrc = gameImages[key] || '/main_banner.jpg';
+      const title = gameNames[key] || w.game || 'Игра';
       return `
-        <div class="win-card">
-          <img src="${imgSrc}" class="win-icon" onerror="this.style.display='none'">
-          <div class="win-card-body">
-            <div class="win-name">${(w.player || 'Аноним').slice(0,4)}***</div>
-            <div class="win-game" style="text-transform:capitalize;">${w.game}</div>
-          </div>
-          <div style="text-align:right;">
-            <div class="win-sum">+${Number(w.win).toFixed(2)} ₽</div>
-          </div>
-        </div>
+        <tr>
+          <td>
+            <div class="wt-game-cell">
+              <img src="${imgSrc}" class="wt-icon" onerror="this.style.display='none'">
+              <span>${title}</span>
+            </div>
+          </td>
+          <td class="wt-player">${(w.player || 'Аноним').slice(0,4)}***</td>
+          <td class="wt-win">+${Number(w.win).toFixed(2)} ₽</td>
+        </tr>
       `;
     }).join('');
-  } catch(e) { console.error('Ошибка загрузки выигрышей:', e); }
+  } catch(e) {
+    box.innerHTML = '<tr><td colspan="3" style="color:#8fa2b8; font-size:12px; padding:12px 10px;">Пока нет выигрышей.</td></tr>';
+  }
 }
 
 function switchScreen(screenName) {
