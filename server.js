@@ -190,7 +190,6 @@ function nextRound() {
       guestId: botId, amount, cashed_out: false, cashout_mult: 0, botTarget
     });
   }
-  console.log(`[CRASH] Round #${crashState.roundId} — waiting (${numBots} bots)`);
   setTimeout(() => startFlying(), CRASH_WAIT_MS);
 }
 
@@ -225,7 +224,6 @@ async function startFlying() {
   crashState.crashPoint = Math.round(crash * 100) / 100;
   crashState.status = 'flying';
   crashState.startTime = Date.now();
-  console.log(`[CRASH] Round #${crashState.roundId} — flying, crashPoint=${crashState.crashPoint}`);
   setTimeout(() => { if (crashState.status === 'flying') crashNow(); }, CRASH_FLY_MAX_MS);
 }
 
@@ -235,7 +233,6 @@ async function crashNow() {
   const v = crashState.crashPoint;
   crashState.history.unshift(v);
   if (crashState.history.length > 10) crashState.history.pop();
-  console.log(`[CRASH] Round #${crashState.roundId} — CRASHED at ${v}x`);
   try {
     const active = await pool.query(`SELECT * FROM crash_bets WHERE cashed_out=FALSE AND round_id=$1`, [crashState.roundId]);
     for (const bet of active.rows) {
@@ -379,9 +376,9 @@ async function creditWin(guestId, winAmount, betAmount) {
       const newDone = done + (betAmount || 0);
       await pool.query('UPDATE guests SET bonus_balance = bonus_balance + $1, wagering_done = $2 WHERE id=$3', [winAmount, newDone, guestId]);
       if (newDone >= req_) {
-        const cashback = bonusBal * 2;
+        const cashback = bonusBal + winAmount;
         await pool.query(`UPDATE guests SET deposit_balance = deposit_balance + $1, bonus_balance = 0, wagering_required = 0, wagering_done = 0 WHERE id=$2`, [cashback, guestId]);
-        await pool.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), cashback, `Bonus Wager Complete x2 (${guestId})`]);
+        await pool.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), cashback, `Bonus Wager Complete (${guestId})`]);
       }
     } else {
       await pool.query('UPDATE guests SET deposit_balance = deposit_balance + $1 WHERE id=$2', [winAmount, guestId]);
@@ -390,14 +387,20 @@ async function creditWin(guestId, winAmount, betAmount) {
 }
 
 async function getBalance(guestId) {
-  const r = await pool.query('SELECT deposit_balance, bonus_balance, wagering_required, wagering_done FROM guests WHERE id=$1', [guestId]);
-  if (!r.rows.length) return { total: 0, deposit: 0, bonus: 0, wagering: { required: 0, done: 0, left: 0 } };
+  const r = await pool.query('SELECT deposit_balance, bonus_balance, wagering_required, wagering_done, first_deposit_bonus_used FROM guests WHERE id=$1', [guestId]);
+  if (!r.rows.length) return { total: 0, deposit: 0, bonus: 0, first_deposit_bonus_used: false, wagering: { required: 0, done: 0, left: 0 } };
   const g = r.rows[0];
   const dep = parseFloat(g.deposit_balance) || 0;
   const bon = parseFloat(g.bonus_balance) || 0;
   const req_ = parseFloat(g.wagering_required) || 0;
   const done = parseFloat(g.wagering_done) || 0;
-  return { total: dep + bon, deposit: dep, bonus: bon, wagering: { required: req_, done, left: Math.max(0, req_ - done) } };
+  return {
+    total: dep + bon,
+    deposit: dep,
+    bonus: bon,
+    first_deposit_bonus_used: Boolean(g.first_deposit_bonus_used),
+    wagering: { required: req_, done, left: Math.max(0, req_ - done) }
+  };
 }
 
 // ============================================================
@@ -411,10 +414,12 @@ async function initDB() {
         visits INTEGER DEFAULT 0, bonus_text TEXT, bonus_code TEXT, pass TEXT DEFAULT '1234',
         bonus_balance NUMERIC DEFAULT 0, deposit_balance NUMERIC DEFAULT 0,
         wagering_required NUMERIC DEFAULT 0, wagering_done NUMERIC DEFAULT 0,
+        first_deposit_bonus_used BOOLEAN DEFAULT FALSE,
         last_rank TEXT DEFAULT 'Bronze', created_at TIMESTAMP DEFAULT NOW()
       );
       CREATE TABLE IF NOT EXISTS deposits (
         id SERIAL PRIMARY KEY, date TEXT, nick TEXT, email TEXT, sum NUMERIC DEFAULT 0,
+        guest_id TEXT, with_welcome_bonus BOOLEAN DEFAULT FALSE, bonus_amount NUMERIC DEFAULT 0,
         status TEXT DEFAULT 'pending', created_at TIMESTAMP DEFAULT NOW()
       );
       CREATE TABLE IF NOT EXISTS withdrawals (
@@ -436,6 +441,11 @@ async function initDB() {
         value NUMERIC DEFAULT 0, min_deposit NUMERIC DEFAULT 0, max_uses INT DEFAULT 1,
         used_count INT DEFAULT 0, active BOOLEAN DEFAULT TRUE,
         created_at TIMESTAMP DEFAULT NOW()
+      );
+      CREATE TABLE IF NOT EXISTS promo_activations (
+        id SERIAL PRIMARY KEY, guest_id TEXT NOT NULL, promo_id INT NOT NULL,
+        code TEXT, amount NUMERIC DEFAULT 0, created_at TIMESTAMP DEFAULT NOW(),
+        UNIQUE(guest_id, promo_id)
       );
       CREATE TABLE IF NOT EXISTS active_bonuses (
         id SERIAL PRIMARY KEY, guest_id TEXT NOT NULL, promo_id INT,
@@ -515,6 +525,11 @@ async function initDB() {
       );
     `);
 
+    await pool.query(`ALTER TABLE guests ADD COLUMN IF NOT EXISTS first_deposit_bonus_used BOOLEAN DEFAULT FALSE;`);
+    await pool.query(`ALTER TABLE deposits ADD COLUMN IF NOT EXISTS guest_id TEXT;`);
+    await pool.query(`ALTER TABLE deposits ADD COLUMN IF NOT EXISTS with_welcome_bonus BOOLEAN DEFAULT FALSE;`);
+    await pool.query(`ALTER TABLE deposits ADD COLUMN IF NOT EXISTS bonus_amount NUMERIC DEFAULT 0;`);
+
     await pool.query(`ALTER TABLE crash_bets ADD COLUMN IF NOT EXISTS guest_id TEXT;`);
     await pool.query(`ALTER TABLE crash_bets ADD COLUMN IF NOT EXISTS amount NUMERIC DEFAULT 0;`);
     await pool.query(`ALTER TABLE crash_bets ADD COLUMN IF NOT EXISTS crash_point NUMERIC DEFAULT 0;`);
@@ -540,18 +555,17 @@ async function initDB() {
     await pool.query(`ALTER TABLE guests ADD COLUMN IF NOT EXISTS card_code TEXT;`);
     try { await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS guests_card_code_idx ON guests (card_code) WHERE card_code IS NOT NULL;`); } catch(e){}
 
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS result_number INTEGER;`);
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS result_color TEXT;`);
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS bet_type TEXT;`);
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS bet NUMERIC DEFAULT 0;`);
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS win NUMERIC DEFAULT 0;`);
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS won INTEGER DEFAULT 0;`);
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS date TEXT;`);
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS dealer TEXT;`);
-    await pool.query(`ALTER TABLE roulette_sessions ADD COLUMN IF NOT EXISTS nick TEXT;`);
-    try { await pool.query(`ALTER TABLE roulette_sessions ALTER COLUMN nick DROP NOT NULL;`); } catch(e){}
-    try { await pool.query(`ALTER TABLE roulette_sessions ALTER COLUMN dealer DROP NOT NULL;`); } catch(e){}
-    try { await pool.query(`ALTER TABLE roulette_sessions ALTER COLUMN bet_type DROP NOT NULL;`); } catch(e){}
+    // Помечаем уже сделавших первый депозит пользователей, если у них уже есть approved депозиты
+    await pool.query(`
+      UPDATE guests g
+      SET first_deposit_bonus_used = TRUE
+      WHERE first_deposit_bonus_used = FALSE
+        AND EXISTS (
+          SELECT 1 FROM deposits d
+          WHERE d.status = 'approved'
+            AND (d.guest_id = g.id OR LOWER(d.nick) = LOWER(g.name) OR d.nick = g.id)
+        )
+    `).catch(()=>{});
 
     const jpCheck = await pool.query(`SELECT * FROM jackpot WHERE id = 1`);
     if (jpCheck.rows.length === 0) {
@@ -563,6 +577,15 @@ async function initDB() {
       await pool.query(`INSERT INTO dealers (name, login, pass) VALUES ($1, $2, $3)`, ['Дилер', 'dealer', ADMIN_PASS]);
     }
 
+    // Стартовый промокод WELCOME100 если база промо пустая
+    const promoCheck = await pool.query(`SELECT COUNT(*)::int AS c FROM promo_codes`);
+    if (promoCheck.rows[0].c === 0) {
+      await pool.query(
+        `INSERT INTO promo_codes (code, type, value, min_deposit, max_uses, used_count, active)
+         VALUES ('KING50', 'bonus', 50, 0, 1000, 0, TRUE) ON CONFLICT DO NOTHING`
+      );
+    }
+
     const guestCount = await pool.query('SELECT COUNT(*)::int AS c FROM guests');
     if (guestCount.rows[0].c === 0) {
       const code = await generateUniqueCardCode();
@@ -571,14 +594,12 @@ async function initDB() {
          VALUES ('player001', 'Игрок 1', '1234', 'Bronze', 1000, 500, $1)
          ON CONFLICT (id) DO NOTHING`, [code]
       );
-      console.log(`✅ Создан тестовый гость: player001 / 1234, карта: ${code}`);
     } else {
       const noCard = await pool.query(`SELECT id FROM guests WHERE card_code IS NULL OR card_code=''`);
       for (const g of noCard.rows) {
         const code = await generateUniqueCardCode();
         await pool.query(`UPDATE guests SET card_code=$1 WHERE id=$2`, [code, g.id]);
       }
-      console.log(`✅ В БД ${guestCount.rows[0].c} гость(ей), выдано карт: ${noCard.rows.length}`);
     }
 
     console.log('✅ База данных готова!');
@@ -836,32 +857,60 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ============================================================
-    // LAST-WINS
+    // LAST-WINS & LEADERBOARD (ТОП ИГРОКОВ НЕДЕЛИ)
     // ============================================================
     if (url === '/api/last-wins' && method === 'GET') {
       const u = new URL(req.url, 'http://x');
       const limit = Math.min(50, parseInt(u.searchParams.get('limit'), 10) || 20);
       try {
         const r = await pool.query(`
-          SELECT 'crash' AS game, guest_id AS player, amount AS bet, amount * cashout_mult AS win, ROUND(cashout_mult::numeric, 2) AS mult, created_at FROM crash_bets WHERE cashed_out = TRUE AND cashout_mult >= 2 AND guest_id NOT LIKE 'BOT%'
+          SELECT 'crash' AS game, guest_id AS player, amount AS bet, amount * cashout_mult AS win, ROUND(cashout_mult::numeric, 2) AS mult, created_at FROM crash_bets WHERE cashed_out = TRUE AND cashout_mult >= 1.5 AND guest_id NOT LIKE 'BOT%'
           UNION ALL
-          SELECT game, player_name, bet, result AS win, CASE WHEN bet > 0 THEN ROUND((result / bet)::numeric, 2) ELSE 0 END AS mult, created_at FROM game_history WHERE result > bet AND result >= bet * 1.5 AND game IN ('miner','plinko','cases')
+          SELECT game, player_name, bet, result AS win, CASE WHEN bet > 0 THEN ROUND((result / bet)::numeric, 2) ELSE 0 END AS mult, created_at FROM game_history WHERE result > bet AND game IN ('miner','plinko','cases')
           ORDER BY created_at DESC LIMIT $1
         `, [limit]);
         let wins = r.rows;
-        for (let i = 0; i < 5; i++) wins.push(generateBotWin());
+        for (let i = 0; i < 6; i++) wins.push(generateBotWin());
         wins.sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
         return sendJSON(res, 200, wins.slice(0, limit));
       } catch (e) {
-        console.error('last-wins:', e.message);
         const fakeWins = [];
         for (let i = 0; i < limit; i++) fakeWins.push(generateBotWin());
         return sendJSON(res, 200, fakeWins);
       }
     }
 
+    if (url === '/api/leaderboard' && method === 'GET') {
+      try {
+        const r = await pool.query(`
+          SELECT
+            g.id,
+            g.name,
+            g.rank,
+            COALESCE(g.session_turnover, 0)::numeric AS turnover,
+            COALESCE(g.points, 0) AS points
+          FROM guests g
+          WHERE COALESCE(g.session_turnover, 0) > 0
+          ORDER BY g.session_turnover DESC, g.points DESC
+          LIMIT 5
+        `);
+        const prizes = [2500, 1500, 1000, 500, 250];
+        const leaders = r.rows.map((row, idx) => ({
+          place: idx + 1,
+          id: row.id,
+          name: row.name || row.id,
+          rank: row.rank || 'Bronze',
+          turnover: Math.round(parseFloat(row.turnover) || 0),
+          prize: prizes[idx] || 0
+        }));
+        return sendJSON(res, 200, { leaders });
+      } catch (e) {
+        return sendJSON(res, 200, { leaders: [] });
+      }
+    }
+
     // ============================================================
-    // DEPOSITS
+    // DEPOSITS (с одноразовым приветственным бонусом +100%)
     // ============================================================
     if (url === '/api/deposits' && method === 'GET') {
       const r = await pool.query('SELECT * FROM deposits ORDER BY id DESC');
@@ -869,21 +918,104 @@ const server = http.createServer(async (req, res) => {
     }
     if (url === '/api/deposits' && method === 'POST') {
       const d = await parseBody(req);
-      const amt = parseFloat(d.sum) || 0;
+      const amt = Math.round((parseFloat(d.sum) || 0) * 100) / 100;
       if (amt < 100) return sendJSON(res, 400, { error: 'Мин 100 ₽' });
-      const r = await pool.query(`INSERT INTO deposits (date,nick,email,sum,status) VALUES ($1,$2,$3,$4,$5) RETURNING *`, [todayStr(), d.nick, d.email, d.sum, 'pending']);
-      return sendJSON(res, 200, { ok: true, deposit: r.rows[0] });
+
+      const guestId = String(d.guest_id || '').trim();
+      const nick = String(d.nick || guestId || '').trim();
+      const wantWelcomeBonus = Boolean(d.with_welcome_bonus);
+
+      let guest = null;
+      if (guestId) {
+        const gq = await pool.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [guestId]);
+        if (gq.rows.length) guest = gq.rows[0];
+      }
+      if (!guest && nick) {
+        const gq = await pool.query('SELECT * FROM guests WHERE LOWER(name)=LOWER($1) OR id=$1 LIMIT 1', [nick]);
+        if (gq.rows.length) guest = gq.rows[0];
+      }
+
+      let applyBonus = false;
+      let bonusAmt = 0;
+
+      if (wantWelcomeBonus) {
+        if (!guest) {
+          return sendJSON(res, 400, { error: 'Войдите в аккаунт, чтобы получить приветственный бонус +100%' });
+        }
+        if (guest.first_deposit_bonus_used) {
+          return sendJSON(res, 400, { error: 'Приветственный бонус +100% доступен только на первый депозит и уже был использован!' });
+        }
+        // Проверяем, нет ли уже активной/одобренной заявки с приветственным бонусом
+        const prevBonusDep = await pool.query(
+          `SELECT id FROM deposits WHERE (guest_id=$1 OR LOWER(nick)=LOWER($2)) AND with_welcome_bonus=TRUE AND status IN ('pending','approved') LIMIT 1`,
+          [guest.id, guest.name || nick]
+        );
+        if (prevBonusDep.rows.length) {
+          return sendJSON(res, 400, { error: 'Заявка с бонусом +100% на первый депозит уже создана или использована' });
+        }
+        if (amt < 200) {
+          return sendJSON(res, 400, { error: 'Для бонуса +100% минимальная сумма пополнения — 200 ₽' });
+        }
+        applyBonus = true;
+        bonusAmt = Math.min(amt, 5000); // +100%, макс 5000 ₽
+      }
+
+      const r = await pool.query(
+        `INSERT INTO deposits (date, nick, email, sum, guest_id, with_welcome_bonus, bonus_amount, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [todayStr(), guest ? (guest.name || guest.id) : nick, d.email || '', amt, guest ? guest.id : null, applyBonus, bonusAmt, 'pending']
+      );
+      return sendJSON(res, 200, {
+        ok: true,
+        deposit: r.rows[0],
+        with_welcome_bonus: applyBonus,
+        bonus_amount: bonusAmt
+      });
     }
+
     if (url.startsWith('/api/deposits/') && method === 'PUT') {
       const id = url.split('/')[3];
       const d = await parseBody(req);
+      const depQ = await pool.query('SELECT * FROM deposits WHERE id=$1', [id]);
+      if (!depQ.rows.length) return sendJSON(res, 404, { error: 'Заявка не найдена' });
+      const depRow = depQ.rows[0];
+      const prevStatus = depRow.status;
+
       await pool.query('UPDATE deposits SET status=$1 WHERE id=$2', [d.status, id]);
-      if (d.status === 'approved') {
-        const dep = await pool.query('SELECT * FROM deposits WHERE id=$1', [id]);
-        if (dep.rows.length) {
-          const nick = dep.rows[0].nick;
-          const sum = parseFloat(dep.rows[0].sum);
-          await pool.query('UPDATE guests SET deposit_balance = deposit_balance + $1 WHERE LOWER(name) = LOWER($2) OR id=$2', [sum, nick]);
+
+      if (d.status === 'approved' && prevStatus !== 'approved') {
+        const sum = parseFloat(depRow.sum) || 0;
+        const gRes = depRow.guest_id
+          ? await pool.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [depRow.guest_id])
+          : await pool.query('SELECT * FROM guests WHERE LOWER(name) = LOWER($1) OR id=$1 LIMIT 1', [depRow.nick]);
+
+        if (gRes.rows.length) {
+          const g = gRes.rows[0];
+          const canGrantWelcome = Boolean(depRow.with_welcome_bonus) && !g.first_deposit_bonus_used;
+          const bonusToCredit = canGrantWelcome ? (parseFloat(depRow.bonus_amount) || Math.min(sum, 5000)) : 0;
+          const wagerToAdd = bonusToCredit * 5;
+
+          await pool.query(
+            `UPDATE guests
+             SET deposit_balance = COALESCE(deposit_balance,0) + $1,
+                 bonus_balance = COALESCE(bonus_balance,0) + $2,
+                 wagering_required = COALESCE(wagering_required,0) + $3,
+                 first_deposit_bonus_used = TRUE,
+                 bonus_text = CASE WHEN $2 > 0 THEN 'Приветственный бонус +100% (x5)' ELSE bonus_text END
+             WHERE id=$4`,
+            [sum, bonusToCredit, wagerToAdd, g.id]
+          );
+
+          await pool.query(
+            `INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`,
+            [todayStr(), sum, `Deposit approved #${id} (${g.id})`]
+          );
+          if (bonusToCredit > 0) {
+            await pool.query(
+              `INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`,
+              [todayStr(), bonusToCredit, `Welcome +100% bonus #${id} (${g.id})`]
+            );
+          }
         }
       }
       await logAdminAction('deposit_' + d.status, 'deposit#' + id, JSON.stringify({ status: d.status }));
@@ -938,14 +1070,20 @@ const server = http.createServer(async (req, res) => {
       if (!r.rows.length) return sendJSON(res, 404, { error: 'not found' });
       const g = r.rows[0];
       const RANK_NEXT = { Bronze: 100, Silver: 300, Gold: 600, Platinum: 1000, Diamond: 1500, VIP: null };
+      const pendingWelcome = await pool.query(
+        `SELECT id FROM deposits WHERE (guest_id=$1 OR LOWER(nick)=LOWER($2)) AND with_welcome_bonus=TRUE AND status IN ('pending','approved') LIMIT 1`,
+        [g.id, g.name || g.id]
+      );
       return sendJSON(res, 200, {
         id: g.id, name: g.name, rank: g.rank || 'Bronze',
+        card_code: g.card_code,
         points: g.points || 0, next_min: RANK_NEXT[g.rank || 'Bronze'],
         deposit_balance: parseFloat(g.deposit_balance) || 0,
         bonus_balance: parseFloat(g.bonus_balance) || 0,
         wagering_required: parseFloat(g.wagering_required) || 0,
         wagering_done: parseFloat(g.wagering_done) || 0,
-        pending_bonus: parseFloat(g.bonus_balance) || 0
+        pending_bonus: parseFloat(g.bonus_balance) || 0,
+        first_deposit_bonus_used: Boolean(g.first_deposit_bonus_used) || pendingWelcome.rows.length > 0
       });
     }
 
@@ -957,9 +1095,15 @@ const server = http.createServer(async (req, res) => {
       if (!r.rows.length) return sendJSON(res, 404, { error: 'not found' });
       const today = todayStr();
       const claimed = await pool.query(`SELECT 1 FROM daily_claims WHERE guest_id=$1 AND date=$2 LIMIT 1`, [id, today]).catch(() => ({ rows: [] }));
-      const lvl = await pool.query(`SELECT COUNT(*) as c FROM daily_claims WHERE guest_id=$1 AND date > NOW() - INTERVAL '7 days'`, [id]).catch(() => ({ rows: [{c:0}] }));
+      const lvl = await pool.query(`SELECT COUNT(*) as c FROM daily_claims WHERE guest_id=$1 AND created_at > NOW() - INTERVAL '7 days'`, [id]).catch(() => ({ rows: [{c:0}] }));
       const level = Math.min(7, parseInt(lvl.rows[0].c) || 0) + 1;
-      return sendJSON(res, 200, { level, claimed_today: claimed.rows.length > 0, pending_bonus: parseFloat(r.rows[0].bonus_balance) || 0 });
+      const DAILY_REWARDS = [10,15,20,25,30,35,40];
+      return sendJSON(res, 200, {
+        level,
+        next_reward: DAILY_REWARDS[level - 1] || 10,
+        claimed_today: claimed.rows.length > 0,
+        pending_bonus: parseFloat(r.rows[0].bonus_balance) || 0
+      });
     }
 
     if (url === '/api/guest/daily-claim' && method === 'POST') {
@@ -968,14 +1112,23 @@ const server = http.createServer(async (req, res) => {
       if (!id) return sendJSON(res, 400, { error: 'no id' });
       const today = todayStr();
       const claimed = await pool.query(`SELECT 1 FROM daily_claims WHERE guest_id=$1 AND date=$2 LIMIT 1`, [id, today]).catch(() => ({ rows: [] }));
-      if (claimed.rows.length) return sendJSON(res, 400, { error: 'Уже получено сегодня' });
+      if (claimed.rows.length) return sendJSON(res, 400, { error: 'Ежедневный бонус уже получен сегодня' });
       const DAILY_REWARDS = [10,15,20,25,30,35,40];
-      const lvl = await pool.query(`SELECT COUNT(*) as c FROM daily_claims WHERE guest_id=$1 AND date > NOW() - INTERVAL '7 days'`, [id]).catch(() => ({ rows: [{c:0}] }));
-      const level = Math.min(6, parseInt(lvl.rows[0].c) || 0) + 1;
+      const lvl = await pool.query(`SELECT COUNT(*) as c FROM daily_claims WHERE guest_id=$1 AND created_at > NOW() - INTERVAL '7 days'`, [id]).catch(() => ({ rows: [{c:0}] }));
+      const level = Math.min(7, (parseInt(lvl.rows[0].c) || 0) + 1);
       const reward = DAILY_REWARDS[level-1] || 10;
+      const wagerAdd = reward * 5;
       await pool.query(`INSERT INTO daily_claims (guest_id, date, amount) VALUES ($1, $2, $3)`, [id, today, reward]).catch(() => {});
-      await pool.query(`UPDATE guests SET bonus_balance = COALESCE(bonus_balance,0) + $1 WHERE id=$2`, [reward, id]);
-      return sendJSON(res, 200, { ok: true, reward, level });
+      await pool.query(
+        `UPDATE guests
+         SET bonus_balance = COALESCE(bonus_balance,0) + $1,
+             wagering_required = COALESCE(wagering_required,0) + $2
+         WHERE id=$3`,
+        [reward, wagerAdd, id]
+      );
+      await pool.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [today, reward, `Daily bonus day ${level} (${id})`]);
+      const bal = await getBalance(id);
+      return sendJSON(res, 200, { ok: true, reward, level, balance: bal.total, bonus_balance: bal.bonus, wagering: bal.wagering });
     }
 
     if (url === '/api/guest/withdraw-to-casino' && method === 'POST') {
@@ -989,7 +1142,7 @@ const server = http.createServer(async (req, res) => {
       if (!wageringOk) return sendJSON(res, 400, { error: 'Сначала отыграйте бонус' });
       const pending = parseFloat(g.bonus_balance) || 0;
       if (pending <= 0) return sendJSON(res, 400, { error: 'Нет бонусных средств' });
-      await pool.query(`UPDATE guests SET deposit_balance = COALESCE(deposit_balance,0) + $1, bonus_balance = 0 WHERE id=$2`, [pending, id]);
+      await pool.query(`UPDATE guests SET deposit_balance = COALESCE(deposit_balance,0) + $1, bonus_balance = 0, wagering_required = 0, wagering_done = 0 WHERE id=$2`, [pending, id]);
       return sendJSON(res, 200, { ok: true, amount: pending });
     }
 
@@ -1028,6 +1181,130 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, 200, { ok: true });
     }
 
+    if (url === '/api/guest/me' && method === 'GET') {
+      const u = new URL(req.url, 'http://x');
+      const id = u.searchParams.get('id');
+      if (!id) return sendJSON(res, 400, { error: 'no id' });
+      const r = await pool.query('SELECT * FROM guests WHERE id=$1', [id]);
+      if (!r.rows.length) return sendJSON(res, 404, { error: 'not found' });
+      const guest = r.rows[0];
+      delete guest.pass;
+      const pendingWelcome = await pool.query(
+        `SELECT id FROM deposits WHERE (guest_id=$1 OR LOWER(nick)=LOWER($2)) AND with_welcome_bonus=TRUE AND status IN ('pending','approved') LIMIT 1`,
+        [guest.id, guest.name || guest.id]
+      );
+      const welcomeUsed = Boolean(guest.first_deposit_bonus_used) || pendingWelcome.rows.length > 0;
+      guest.first_deposit_bonus_used = welcomeUsed;
+      return sendJSON(res, 200, {
+        guest,
+        first_deposit_bonus_used: welcomeUsed,
+        balance: {
+          total: (parseFloat(guest.deposit_balance) || 0) + (parseFloat(guest.bonus_balance) || 0),
+          deposit: parseFloat(guest.deposit_balance) || 0,
+          bonus: parseFloat(guest.bonus_balance) || 0
+        },
+        wagering: {
+          required: parseFloat(guest.wagering_required) || 0,
+          done: parseFloat(guest.wagering_done) || 0,
+          left: Math.max(0, (parseFloat(guest.wagering_required) || 0) - (parseFloat(guest.wagering_done) || 0))
+        },
+        rtp: parseFloat(guest.rtp) || 0.80
+      });
+    }
+
+    if (url === '/api/guest/register' && method === 'POST') {
+      const b = await parseBody(req);
+      let id = String(b.id || '').trim();
+      const name = String(b.name || '').trim().slice(0, 50);
+      const pass = String(b.pass || '').trim();
+
+      if (!id) {
+        id = 'KW-' + Math.floor(10000 + Math.random() * 90000);
+      }
+      if (!/^[A-Za-z0-9_\-\.]+$/.test(id)) {
+        return sendJSON(res, 400, { error: 'Логин/ID: только латиница, цифры, _ - .' });
+      }
+      if (pass.length < 4) {
+        return sendJSON(res, 400, { error: 'Пароль должен быть не короче 4 символов' });
+      }
+      const exists = await pool.query('SELECT id FROM guests WHERE id=$1', [id]);
+      if (exists.rows.length) return sendJSON(res, 400, { error: 'Такой логин/ID уже занят' });
+
+      const displayName = name || id;
+      const cardCode = await generateUniqueCardCode();
+      await pool.query(
+        `INSERT INTO guests (id, name, pass, rank, card_code, bonus_balance, deposit_balance, first_deposit_bonus_used)
+         VALUES ($1, $2, $3, 'Bronze', $4, 0, 0, FALSE)`,
+        [id, displayName, pass, cardCode]
+      );
+      const created = await pool.query('SELECT * FROM guests WHERE id=$1', [id]);
+      const guest = created.rows[0];
+      delete guest.pass;
+      return sendJSON(res, 200, { ok: true, id, name: displayName, card_code: cardCode, guest });
+    }
+
+    if (url === '/api/guest/login' && method === 'POST') {
+      const b = await parseBody(req);
+      const code = b.card_code || b.id;
+      const pwd  = b.password ?? b.pass;
+      if (!code || !pwd) return sendJSON(res, 400, { error: 'Введите ID / код карты и пароль' });
+      const r = await pool.query('SELECT * FROM guests WHERE card_code=$1 OR id=$1 OR LOWER(name)=LOWER($1) LIMIT 1', [String(code).trim()]);
+      if (!r.rows.length) return sendJSON(res, 401, { error: 'Аккаунт не найден' });
+      const g = r.rows[0];
+      if (String(pwd) !== String(g.pass || '1234')) return sendJSON(res, 401, { error: 'Неверный пароль' });
+      delete g.pass;
+      return sendJSON(res, 200, { ok: true, guest: g });
+    }
+
+    // ============================================================
+    // PROMO (с защитой от повторной активации одним игроком)
+    // ============================================================
+    if (url === '/api/promo/activate' && method === 'POST') {
+      const b = await parseBody(req);
+      const code = String(b.code || '').trim().toUpperCase();
+      const guestId = String(b.guest_id || '').trim();
+      if (!code || !guestId) return sendJSON(res, 400, { error: 'Введите промокод' });
+
+      const p = await pool.query(`SELECT * FROM promo_codes WHERE code=$1 AND active=TRUE`, [code]);
+      if (!p.rows.length) return sendJSON(res, 400, { error: 'Промокод не найден или неактивен' });
+      const promo = p.rows[0];
+      if (promo.max_uses > 0 && promo.used_count >= promo.max_uses) {
+        return sendJSON(res, 400, { error: 'Лимит активаций промокода исчерпан' });
+      }
+
+      const gRes = await pool.query('SELECT * FROM guests WHERE id=$1', [guestId]);
+      if (!gRes.rows.length) return sendJSON(res, 404, { error: 'Игрок не найден' });
+
+      const alreadyUsed = await pool.query(
+        `SELECT 1 FROM promo_activations WHERE guest_id=$1 AND promo_id=$2 LIMIT 1`,
+        [guestId, promo.id]
+      );
+      if (alreadyUsed.rows.length) {
+        return sendJSON(res, 400, { error: 'Вы уже активировали этот промокод' });
+      }
+
+      const amount = parseFloat(promo.value) || 0;
+      const wagerReq = amount * 5;
+
+      await pool.query(
+        `INSERT INTO promo_activations (guest_id, promo_id, code, amount) VALUES ($1, $2, $3, $4)`,
+        [guestId, promo.id, code, amount]
+      );
+      await pool.query(
+        `UPDATE guests
+         SET bonus_balance = COALESCE(bonus_balance,0) + $1,
+             wagering_required = COALESCE(wagering_required,0) + $2,
+             bonus_text = $3
+         WHERE id = $4`,
+        [amount, wagerReq, `Промокод ${code}`, guestId]
+      );
+      await pool.query('UPDATE promo_codes SET used_count = used_count + 1 WHERE id=$1', [promo.id]);
+      await pool.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), amount, `Promo ${code} activated by ${guestId}`]);
+
+      const bal = await getBalance(guestId);
+      return sendJSON(res, 200, { ok: true, amount, wager: wagerReq, balance: bal.total, bonus_balance: bal.bonus, wagering: bal.wagering });
+    }
+
     // ============================================================
     // НОВОСТИ И ОТЗЫВЫ
     // ============================================================
@@ -1062,7 +1339,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ============================================================
-    // ADMIN HOUSE
+    // ADMIN HOUSE & GUESTS & STATS
     // ============================================================
     if (url === '/api/admin/house/add' && method === 'POST') {
       const b = await parseBody(req);
@@ -1092,9 +1369,6 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, 200, r.rows);
     }
 
-    // ============================================================
-    // ADMIN GUEST
-    // ============================================================
     if (url === '/api/admin/guest/create' && method === 'POST') {
       const b = await parseBody(req);
       if (b.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
@@ -1207,7 +1481,7 @@ const server = http.createServer(async (req, res) => {
       const realRtp = turnover > 0 ? expense / turnover : null;
       const betsCount = (await pool.query(`SELECT COUNT(*)::int AS c FROM game_history WHERE guest_id=$1`, [id])).rows[0].c;
       const lastBets = (await pool.query(`SELECT game, bet, result, multiplier, status, created_at FROM game_history WHERE guest_id=$1 ORDER BY created_at DESC LIMIT 20`, [id])).rows;
-      const deposits = (await pool.query(`SELECT * FROM deposits WHERE LOWER(nick)=LOWER($1) ORDER BY id DESC LIMIT 10`, [g.name])).rows;
+      const deposits = (await pool.query(`SELECT * FROM deposits WHERE LOWER(nick)=LOWER($1) OR guest_id=$2 ORDER BY id DESC LIMIT 10`, [g.name, id])).rows;
       const withdrawals = (await pool.query(`SELECT * FROM withdrawals WHERE LOWER(nick)=LOWER($1) ORDER BY id DESC LIMIT 10`, [g.name])).rows;
       const bonuses = (await pool.query(`SELECT * FROM admin_actions WHERE action='guest_bonus' AND target=$1 ORDER BY created_at DESC LIMIT 10`, [id])).rows;
       return sendJSON(res, 200, {
@@ -1217,6 +1491,7 @@ const server = http.createServer(async (req, res) => {
           bonus_balance: parseFloat(g.bonus_balance) || 0,
           wagering_required: parseFloat(g.wagering_required) || 0,
           wagering_done: parseFloat(g.wagering_done) || 0,
+          first_deposit_bonus_used: Boolean(g.first_deposit_bonus_used),
           rtp: parseFloat(g.rtp) || null,
           session_turnover: parseFloat(g.session_turnover) || 0,
           session_profit: parseFloat(g.session_profit) || 0,
@@ -1239,80 +1514,13 @@ const server = http.createServer(async (req, res) => {
       const r = await pool.query(`
         SELECT id, name, rank, points, visits, bonus_text, bonus_code,
                card_code, bonus_balance, deposit_balance,
-               wagering_required, wagering_done, rtp,
+               wagering_required, wagering_done, first_deposit_bonus_used, rtp,
                session_turnover, session_profit, last_rtp_update, created_at
         FROM guests ORDER BY id
       `);
       return sendJSON(res, 200, r.rows);
     }
 
-    if (url === '/api/guest/me' && method === 'GET') {
-      const u = new URL(req.url, 'http://x');
-      const id = u.searchParams.get('id');
-      if (!id) return sendJSON(res, 400, { error: 'no id' });
-      const r = await pool.query('SELECT * FROM guests WHERE id=$1', [id]);
-      if (!r.rows.length) return sendJSON(res, 404, { error: 'not found' });
-      const guest = r.rows[0];
-      delete guest.pass;
-      return sendJSON(res, 200, {
-        guest,
-        balance: { total: (parseFloat(guest.deposit_balance) || 0) + (parseFloat(guest.bonus_balance) || 0), deposit: parseFloat(guest.deposit_balance) || 0, bonus: parseFloat(guest.bonus_balance) || 0 },
-        wagering: { required: parseFloat(guest.wagering_required) || 0, done: parseFloat(guest.wagering_done) || 0, left: Math.max(0, (parseFloat(guest.wagering_required) || 0) - (parseFloat(guest.wagering_done) || 0)) },
-        rtp: parseFloat(guest.rtp) || 0.80
-      });
-    }
-
-    if (url === '/api/guest/register' && method === 'POST') {
-      const b = await parseBody(req);
-      const id = String(b.id || '').trim();
-      const name = String(b.name || id).trim();
-      const pass = String(b.pass || '1234').trim();
-      if (!id) return sendJSON(res, 400, { error: 'Введите ID' });
-      const exists = await pool.query('SELECT id FROM guests WHERE id=$1', [id]);
-      if (exists.rows.length) return sendJSON(res, 400, { error: 'Такой ID уже есть' });
-      const cardCode = await generateUniqueCardCode();
-      await pool.query(`INSERT INTO guests (id, name, pass, rank, card_code, bonus_balance, deposit_balance) VALUES ($1, $2, $3, 'Bronze', $4, 0, 0)`, [id, name, pass, cardCode]);
-      return sendJSON(res, 200, { ok: true, id, name, card_code: cardCode });
-    }
-
-    if (url === '/api/guest/login' && method === 'POST') {
-      const b = await parseBody(req);
-      const code = b.card_code || b.id;
-      const pwd  = b.password ?? b.pass;
-      if (!code || !pwd) return sendJSON(res, 400, { error: 'Введите код карты и пароль' });
-      const r = await pool.query('SELECT * FROM guests WHERE card_code=$1 OR id=$1 LIMIT 1', [String(code).trim()]);
-      if (!r.rows.length) return sendJSON(res, 401, { error: 'Карта не найдена' });
-      const g = r.rows[0];
-      if (String(pwd) !== String(g.pass || '1234')) return sendJSON(res, 401, { error: 'Неверный пароль' });
-      delete g.pass;
-      return sendJSON(res, 200, { ok: true, guest: g });
-    }
-
-    // ============================================================
-    // PROMO
-    // ============================================================
-    if (url === '/api/promo/activate' && method === 'POST') {
-      const b = await parseBody(req);
-      const code = String(b.code || '').trim().toUpperCase();
-      const guestId = String(b.guest_id || '').trim();
-      if (!code || !guestId) return sendJSON(res, 400, { error: 'Введите код' });
-      const p = await pool.query(`SELECT * FROM promo_codes WHERE code=$1 AND active=TRUE`, [code]);
-      if (!p.rows.length) return sendJSON(res, 400, { error: 'Промокод не найден' });
-      const promo = p.rows[0];
-      if (promo.max_uses > 0 && promo.used_count >= promo.max_uses) return sendJSON(res, 400, { error: 'Промокод уже использован' });
-      const gRes = await pool.query('SELECT * FROM guests WHERE id=$1', [guestId]);
-      if (!gRes.rows.length) return sendJSON(res, 404, { error: 'Игрок не найден' });
-      const amount = parseFloat(promo.value) || 0;
-      const wagerReq = amount * 5;
-      await pool.query(`UPDATE guests SET bonus_balance = COALESCE(bonus_balance,0) + $1, wagering_required = COALESCE(wagering_required,0) + $2, bonus_text = $3 WHERE id = $4`, [amount, wagerReq, `Промокод ${code}`, guestId]);
-      await pool.query('UPDATE promo_codes SET used_count = used_count + 1 WHERE id=$1', [promo.id]);
-      await pool.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), amount, `Promo ${code} activated by ${guestId}`]);
-      return sendJSON(res, 200, { ok: true, amount, wager: wagerReq });
-    }
-
-    // ============================================================
-    // ADMIN STATS
-    // ============================================================
     if (url === '/api/admin/house/stats' && method === 'GET') {
       const r = await pool.query(`SELECT COALESCE(SUM(CASE WHEN type = 'доход' THEN sum ELSE 0 END), 0)::numeric AS income, COALESCE(SUM(CASE WHEN type = 'расход' THEN sum ELSE 0 END), 0)::numeric AS expense FROM online`);
       const income = parseFloat(r.rows[0].income) || 0;
@@ -1362,7 +1570,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ============================================================
-    // DEALER LOGIN
+    // DEALER LOGIN & ROULETTE / BLACKJACK / BACCARAT
     // ============================================================
     if (url === '/api/dealer/login' && method === 'POST') {
       const { login, pass } = await parseBody(req);
@@ -1372,9 +1580,6 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, 200, { ok: true, dealer: { id: r.rows[0].id, name: r.rows[0].name } });
     }
 
-    // ============================================================
-    // DEALER ROULETTE — РАУНДЫ
-    // ============================================================
     if (url === '/api/dealer/roulette/open' && method === 'POST') {
       const b = await parseBody(req);
       const dealerName = String(b.dealer_name || 'Дилер').slice(0, 100);
@@ -1393,9 +1598,6 @@ const server = http.createServer(async (req, res) => {
       return sendJSON(res, 200, { ok: true, round_id: roundId, bets_count: cnt.rows[0].c, total_amount: parseFloat(cnt.rows[0].s) });
     }
 
-    // ============================================================
-    // ROULETTE — СТАВКА ИГРОКА
-    // ============================================================
     if (url === '/api/roulette/bet' && method === 'POST') {
       const b = await parseBody(req);
       const guestId = String(b.guest_id || '').trim();
@@ -1446,9 +1648,6 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // ============================================================
-    // DEALER ROULETTE — РЕЗУЛЬТАТ (закрывает раунд, платит)
-    // ============================================================
     if (url === '/api/dealer/roulette/result' && method === 'POST') {
       const b = await parseBody(req);
       const num = parseInt(b.number);
@@ -1477,7 +1676,6 @@ const server = http.createServer(async (req, res) => {
         }
         return sendJSON(res, 200, { ok: true, round_id: round.id, number: num, color, total_bets: bets.rows.length, winners, total_paid: totalPaid });
       } catch (e) {
-        console.error('[roulette result]', e.message);
         return sendJSON(res, 500, { error: e.message });
       }
     }
@@ -1500,9 +1698,6 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { return sendJSON(res, 200, []); }
     }
 
-    // ============================================================
-    // DEALER BLACKJACK
-    // ============================================================
     if (url === '/api/dealer/blackjack/result' && method === 'POST') {
       const b = await parseBody(req);
       const result = String(b.result || '').toLowerCase();
@@ -1528,9 +1723,6 @@ const server = http.createServer(async (req, res) => {
       } catch (e) { return sendJSON(res, 200, []); }
     }
 
-    // ============================================================
-    // DEALER BACCARAT
-    // ============================================================
     if (url === '/api/dealer/baccarat/result' && method === 'POST') {
       const b = await parseBody(req);
       const result = String(b.result || '').toLowerCase();
