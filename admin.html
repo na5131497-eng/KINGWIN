@@ -75,7 +75,12 @@
   button.btn-red { background:var(--red); color:#fff; }
   button.btn-outline { background:transparent; border:1px solid var(--border); color:var(--text-main); }
   button.btn-outline:hover { border-color:var(--accent); color:var(--accent); }
+  button.btn-outline.active-filter { border-color:var(--accent); color:var(--accent); background:rgba(0,229,255,0.12); }
   button.btn-gold { background:var(--gold); color:#000; }
+
+  .preset-row { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .preset-btn { background:rgba(255,255,255,0.05); border:1px solid var(--border); color:var(--text-main); border-radius:7px; padding:5px 10px; font-size:11px; font-weight:700; cursor:pointer; }
+  .preset-btn:hover { border-color:var(--accent); color:var(--accent); }
 
   .toast-container { position:fixed; top:80px; right:20px; z-index:999999; display:flex; flex-direction:column; gap:10px; }
   .toast { background:rgba(24,26,36,0.95); border-left:4px solid var(--accent); padding:16px 20px; border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,0.5); transform:translateX(120%); transition:0.3s; font-size:14px; font-weight:600; color:#fff; max-width:340px; }
@@ -100,7 +105,7 @@
 
   .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(6px); display:none; align-items:center; justify-content:center; z-index:99999; padding:20px; overflow-y:auto; }
   .modal-backdrop.show { display:flex; }
-  .modal { background:linear-gradient(135deg,#111625,#0a0d14); border:1px solid rgba(241,196,15,0.35); border-radius:20px; max-width:460px; width:100%; padding:28px 24px; box-shadow:0 20px 60px rgba(0,0,0,0.8); max-height:calc(100dvh - 40px); overflow-y:auto; margin:auto; }
+  .modal { position:relative; background:linear-gradient(135deg,#111625,#0a0d14); border:1px solid rgba(241,196,15,0.35); border-radius:20px; max-width:460px; width:100%; padding:28px 24px; box-shadow:0 20px 60px rgba(0,0,0,0.8); max-height:calc(100dvh - 40px); overflow-y:auto; margin:auto; }
   .modal.wide { max-width:640px; }
   .modal h2 { font-size:20px; font-weight:900; margin-bottom:6px; text-align:center; }
   .modal-sub { font-size:12px; color:var(--text-muted); text-align:center; margin-bottom:20px; }
@@ -255,7 +260,13 @@
     <h1>Финансы</h1>
     <div class="sub">Управление заявками</div>
     <div class="panel">
-      <div class="panel-header"><h3>Депозиты</h3><button class="btn-outline btn-sm" onclick="loadDeposits()">Обновить</button></div>
+      <div class="panel-header">
+        <h3>Депозиты</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-outline btn-sm" id="filterPendingBtn" onclick="togglePendingFilter()">Только ожидающие</button>
+          <button class="btn-outline btn-sm" onclick="loadDeposits()">Обновить</button>
+        </div>
+      </div>
       <div class="desktop-table" style="overflow-x:auto;">
         <table>
           <thead><tr><th>ID</th><th>Игрок</th><th>Сумма</th><th>Дата</th><th>Статус</th><th>Действия</th></tr></thead>
@@ -333,8 +344,8 @@
       <div class="panel-header"><h3>Список промокодов</h3><button class="btn-outline btn-sm" onclick="loadPromos()">Обновить</button></div>
       <div style="overflow-x:auto;">
         <table>
-          <thead><tr><th>Код</th><th>Бонус</th><th>Мин. депозит</th><th>Активаций</th><th>Статус</th></tr></thead>
-          <tbody id="promosTable"><tr><td colspan="5" class="empty">Загрузка...</td></tr></tbody>
+          <thead><tr><th>Код</th><th>Бонус</th><th>Мин. депозит</th><th>Активаций</th><th>Статус</th><th>Управление</th></tr></thead>
+          <tbody id="promosTable"><tr><td colspan="6" class="empty">Загрузка...</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -464,6 +475,12 @@
     <div class="form-group">
       <label>Сумма бонуса (₽)</label>
       <input type="number" id="bonusAmountInput" class="form-control" placeholder="100" min="1" value="100">
+      <div class="preset-row">
+        <button type="button" class="preset-btn" onclick="setPresetValue('bonusAmountInput', 100)">+100 ₽</button>
+        <button type="button" class="preset-btn" onclick="setPresetValue('bonusAmountInput', 500)">+500 ₽</button>
+        <button type="button" class="preset-btn" onclick="setPresetValue('bonusAmountInput', 1000)">+1 000 ₽</button>
+        <button type="button" class="preset-btn" onclick="setPresetValue('bonusAmountInput', 5000)">+5 000 ₽</button>
+      </div>
     </div>
     <div class="form-group">
       <label>Название бонуса</label>
@@ -490,6 +507,12 @@
     <div class="form-group">
       <label>Сумма (₽)</label>
       <input type="number" id="treasuryAmountInput" class="form-control" placeholder="1000" min="1" value="1000">
+      <div class="preset-row">
+        <button type="button" class="preset-btn" onclick="setPresetValue('treasuryAmountInput', 100)">100 ₽</button>
+        <button type="button" class="preset-btn" onclick="setPresetValue('treasuryAmountInput', 500)">500 ₽</button>
+        <button type="button" class="preset-btn" onclick="setPresetValue('treasuryAmountInput', 1000)">1 000 ₽</button>
+        <button type="button" class="preset-btn" onclick="setPresetValue('treasuryAmountInput', 5000)">5 000 ₽</button>
+      </div>
     </div>
     <div class="form-group">
       <label>Комментарий (опционально)</label>
@@ -521,6 +544,8 @@ let bonusGuestName = null;
 let treasuryMode = 'add';
 let crashMonitorTimer = null;
 let allPlayers = [];
+let allDeposits = [];
+let onlyPendingDeposits = false;
 let confirmCallback = null;
 
 function getAdminPass() { return sessionStorage.getItem(ADMIN_PASS_STORAGE) || ''; }
@@ -543,10 +568,7 @@ window.onload = () => {
 function doLogin() {
   const pass = $('adminPass').value;
   if (!pass) { $('loginErr').textContent = 'Введите пароль'; return; }
-  // Пробуем запросом (проверим на сервере)
   fetch('/api/admin/house/stats').then(() => {
-    // сервер stats открыт, но проверять будем по факту — при первом защищённом запросе
-    // Здесь делаем "мягкий" вход: сохраняем пароль и делаем защищённый запрос
     sessionStorage.setItem(ADMIN_PASS_STORAGE, pass);
     fetch('/api/admin/house/log?pass=' + encodeURIComponent(pass) + '&limit=1')
       .then(r => {
@@ -618,6 +640,12 @@ function closeModal(id) {
 }
 function fmtMoney(n) { return (parseFloat(n) || 0).toFixed(2) + ' ₽'; }
 function fmtDate(d) { return d ? new Date(d).toLocaleString('ru-RU') : '—'; }
+function setPresetValue(inputId, val) {
+  const el = $(inputId);
+  if (!el) return;
+  el.value = val;
+  if (inputId === 'bonusAmountInput') updateWagerPreview();
+}
 
 function askConfirm(title, text, yesLabel, cb, isDanger = false) {
   $('confirmTitle').textContent = title;
@@ -782,38 +810,50 @@ function statusClass(s) {
   return s === 'approved' ? 'approved' : s === 'rejected' ? 'rejected' : 'pending';
 }
 
+function togglePendingFilter() {
+  onlyPendingDeposits = !onlyPendingDeposits;
+  $('filterPendingBtn').classList.toggle('active-filter', onlyPendingDeposits);
+  renderDeposits();
+}
+
+function renderDeposits() {
+  const list = onlyPendingDeposits ? allDeposits.filter(d => d.status === 'pending') : allDeposits;
+  let htmlTable = '', htmlMobile = '';
+  if (!Array.isArray(list) || list.length === 0) {
+    htmlTable = '<tr><td colspan="6" class="empty">Нет заявок</td></tr>';
+    htmlMobile = '<div class="empty">Нет заявок</div>';
+  } else {
+    list.forEach(d => {
+      const sc = statusClass(d.status);
+      let actions = '';
+      let actionsMobile = '';
+      if (d.status === 'pending') {
+        actions = `<button class="btn-green btn-sm" onclick="updateDeposit(${d.id}, 'approved')">✔</button>
+                   <button class="btn-red btn-sm" onclick="updateDeposit(${d.id}, 'rejected')">✖</button>`;
+        actionsMobile = `<button class="btn-green btn-sm" style="flex:1;" onclick="updateDeposit(${d.id}, 'approved')">✔ Зачислить</button>
+                         <button class="btn-red btn-sm" style="flex:1;" onclick="updateDeposit(${d.id}, 'rejected')">✖ Отклонить</button>`;
+      }
+      htmlTable += `<tr><td>#${d.id}</td><td style="font-weight:600;">${d.nick || '-'}</td><td style="font-weight:800; color:var(--accent-green);">${fmtMoney(d.sum)}</td><td>${d.date || '-'}</td><td><span class="status ${sc}">${statusRu(d.status)}</span></td><td>${actions}</td></tr>`;
+      htmlMobile += `<div class="mobile-card">
+        <div class="mobile-card-head"><div class="mobile-card-title">#${d.id} · ${d.nick || '-'}</div><span class="status ${sc}">${statusRu(d.status)}</span></div>
+        <div class="mobile-card-rows">
+          <div class="mobile-card-row"><span class="lbl">Сумма</span><span style="color:var(--accent-green); font-weight:800;">${fmtMoney(d.sum)}</span></div>
+          <div class="mobile-card-row"><span class="lbl">Дата</span><span>${d.date || '-'}</span></div>
+        </div>
+        ${actionsMobile ? `<div class="mobile-card-actions">${actionsMobile}</div>` : ''}
+      </div>`;
+    });
+  }
+  $('depositsTable').innerHTML = htmlTable;
+  $('depositsMobile').innerHTML = htmlMobile;
+}
+
 async function loadDeposits() {
   try {
     const res = await fetch('/api/deposits');
     const deposits = await res.json();
-    let htmlTable = '', htmlMobile = '';
-    if (!Array.isArray(deposits) || deposits.length === 0) {
-      htmlTable = '<tr><td colspan="6" class="empty">Нет заявок</td></tr>';
-      htmlMobile = '<div class="empty">Нет заявок</div>';
-    } else {
-      deposits.forEach(d => {
-        const sc = statusClass(d.status);
-        let actions = '';
-        let actionsMobile = '';
-        if (d.status === 'pending') {
-          actions = `<button class="btn-green btn-sm" onclick="updateDeposit(${d.id}, 'approved')">✔</button>
-                     <button class="btn-red btn-sm" onclick="updateDeposit(${d.id}, 'rejected')">✖</button>`;
-          actionsMobile = `<button class="btn-green btn-sm" style="flex:1;" onclick="updateDeposit(${d.id}, 'approved')">✔ Зачислить</button>
-                           <button class="btn-red btn-sm" style="flex:1;" onclick="updateDeposit(${d.id}, 'rejected')">✖ Отклонить</button>`;
-        }
-        htmlTable += `<tr><td>#${d.id}</td><td style="font-weight:600;">${d.nick || '-'}</td><td style="font-weight:800; color:var(--accent-green);">${fmtMoney(d.sum)}</td><td>${d.date || '-'}</td><td><span class="status ${sc}">${statusRu(d.status)}</span></td><td>${actions}</td></tr>`;
-        htmlMobile += `<div class="mobile-card">
-          <div class="mobile-card-head"><div class="mobile-card-title">#${d.id} · ${d.nick || '-'}</div><span class="status ${sc}">${statusRu(d.status)}</span></div>
-          <div class="mobile-card-rows">
-            <div class="mobile-card-row"><span class="lbl">Сумма</span><span style="color:var(--accent-green); font-weight:800;">${fmtMoney(d.sum)}</span></div>
-            <div class="mobile-card-row"><span class="lbl">Дата</span><span>${d.date || '-'}</span></div>
-          </div>
-          ${actionsMobile ? `<div class="mobile-card-actions">${actionsMobile}</div>` : ''}
-        </div>`;
-      });
-    }
-    $('depositsTable').innerHTML = htmlTable;
-    $('depositsMobile').innerHTML = htmlMobile;
+    allDeposits = Array.isArray(deposits) ? deposits : [];
+    renderDeposits();
   } catch (e) { showToast('Ошибка загрузки депозитов', 'error'); }
 }
 
@@ -924,7 +964,6 @@ function renderPlayers(guests) {
       const safeName = String(g.name || g.id).replace(/'/g, '&#39;');
       const turnover = parseFloat(g.session_turnover) || 0;
       const profit = parseFloat(g.session_profit) || 0;
-      // RTP показываем только если есть оборот >= 100
       let rtpText = '—', rtpColor = 'var(--text-muted)';
       if (turnover >= 100) {
         const rtp = parseFloat(g.rtp) || 0.80;
@@ -1200,28 +1239,75 @@ async function loadPromos() {
   try {
     const res = await fetch('/api/admin/promos');
     if (!res.ok) {
-      $('promosTable').innerHTML = '<tr><td colspan="5" class="empty">Ошибка доступа</td></tr>';
+      $('promosTable').innerHTML = '<tr><td colspan="6" class="empty">Ошибка доступа</td></tr>';
       return;
     }
     const promos = await res.json();
     let html = '';
     if (!Array.isArray(promos) || promos.length === 0) {
-      html = '<tr><td colspan="5" class="empty">Нет промокодов</td></tr>';
+      html = '<tr><td colspan="6" class="empty">Нет промокодов</td></tr>';
     } else {
       promos.forEach(p => {
+        const safeCode = String(p.code || '').replace(/'/g, '&#39;');
         html += `<tr>
           <td style="font-weight:800; font-family:monospace;">${p.code}</td>
           <td style="color:var(--gold); font-weight:800;">${fmtMoney(p.value)}</td>
           <td>${fmtMoney(p.min_deposit)}</td>
           <td>${p.used_count || 0} / ${p.max_uses === 0 ? '∞' : p.max_uses}</td>
           <td><span class="status ${p.active ? 'approved' : 'rejected'}">${p.active ? 'Активен' : 'Отключен'}</span></td>
+          <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="btn-outline btn-sm" onclick="togglePromo('${safeCode}', ${p.active ? 'false' : 'true'})">${p.active ? 'Выкл' : 'Вкл'}</button>
+            <button class="btn-red btn-sm" onclick="deletePromo('${safeCode}')">✕</button>
+          </td>
         </tr>`;
       });
     }
     $('promosTable').innerHTML = html;
   } catch (e) {
-    $('promosTable').innerHTML = '<tr><td colspan="5" class="empty">Ошибка загрузки</td></tr>';
+    $('promosTable').innerHTML = '<tr><td colspan="6" class="empty">Ошибка загрузки</td></tr>';
   }
+}
+
+async function togglePromo(code, nextActive) {
+  try {
+    const res = await fetch('/api/admin/promo/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pass: getAdminPass(), code, active: nextActive })
+    });
+    const data = await res.json();
+    if (res.ok && (data.ok !== false)) {
+      showToast(`Промокод ${code} ${nextActive ? 'включён' : 'отключён'}`);
+      loadPromos();
+    } else {
+      showToast(data.error || 'Ошибка обновления статуса', 'error');
+    }
+  } catch (e) { showToast('Ошибка сети', 'error'); }
+}
+
+function deletePromo(code) {
+  askConfirm(
+    'Удалить промокод?',
+    `Промокод ${code} будет удалён.`,
+    'Удалить',
+    async () => {
+      try {
+        const res = await fetch('/api/admin/promo/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pass: getAdminPass(), code })
+        });
+        const data = await res.json();
+        if (res.ok && (data.ok !== false)) {
+          showToast(`Промокод ${code} удалён`);
+          loadPromos();
+        } else {
+          showToast(data.error || 'Ошибка удаления', 'error');
+        }
+      } catch (e) { showToast('Ошибка сети', 'error'); }
+    },
+    true
+  );
 }
 
 async function createPromo() {
