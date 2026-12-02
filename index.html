@@ -17,7 +17,6 @@
     --text-main: #ffffff;
     --text-muted: #8b92a5;
     --red: #ff4d4d;
-    --gold: #f1c40f;
   }
 
   * {
@@ -206,6 +205,7 @@
   /* Контейнер */
   .container {
     max-width: 960px;
+    width: 100%;
     margin: 0 auto;
     padding: 14px;
     display: flex;
@@ -352,7 +352,9 @@
     background: var(--bg-panel);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 15px;
+    padding: 14px;
+    width: 100%;
+    overflow: hidden;
   }
 
   .bonus-box {
@@ -379,7 +381,7 @@
 
   .bonus-stats {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     margin-top: 12px;
   }
@@ -446,25 +448,28 @@
     font-weight: 800;
   }
 
-  /* Горизонтальный свайп для игр в одну линию */
-  .h-scroll {
-    display: flex;
-    gap: 12px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    padding-bottom: 6px;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+  /* Ровная сетка карточек в 2 колонки без обрезки по краям */
+  .games-grid,
+  .wins-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
   }
-  .h-scroll::-webkit-scrollbar { display: none; }
+
+  .game-card,
+  .win-card {
+    width: 100%;
+    min-width: 0;
+    background: var(--bg-card);
+    border: 1px solid rgba(0,229,255,0.22);
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
 
   .game-card {
-    flex: 0 0 156px;
-    scroll-snap-align: start;
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    overflow: hidden;
     cursor: pointer;
     transition: border-color 0.2s, transform 0.2s;
   }
@@ -474,87 +479,89 @@
     transform: translateY(-2px);
   }
 
-  .game-thumb-wrap {
+  .game-thumb-wrap,
+  .win-thumb-wrap {
     position: relative;
     width: 100%;
-    height: 116px;
-    background: linear-gradient(135deg, #0b162a, #13294b);
+    height: 112px;
+    background: #090f1c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     overflow: hidden;
   }
 
-  .game-thumb {
+  .game-thumb,
+  .win-thumb {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: center 20%;
     display: block;
   }
 
   .game-card-body {
-    padding: 10px;
+    padding: 8px 10px;
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: #141926;
+    border-top: 1px solid rgba(255,255,255,0.05);
   }
 
   .game-name {
     font-size: 13px;
-    font-weight: 900;
+    font-weight: 800;
     color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .game-play-dot {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
     border-radius: 7px;
-    background: rgba(0,229,255,0.14);
+    background: rgba(0,229,255,0.16);
     color: var(--accent);
-    font-size: 11px;
-    font-weight: 900;
+    font-size: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
-  /* Горизонтальный свайп для последних выигрышей */
-  .win-card {
-    flex: 0 0 148px;
-    scroll-snap-align: start;
-    background: var(--bg-card);
-    border: 1px solid rgba(0,229,255,0.16);
-    border-radius: 14px;
-    overflow: hidden;
-  }
-
-  .win-thumb {
-    width: 100%;
-    height: 98px;
-    object-fit: cover;
-    display: block;
-    background: #0d1526;
+  .win-mult-badge {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    background: rgba(9, 13, 24, 0.88);
+    border: 1px solid rgba(0,229,255,0.45);
+    color: var(--accent);
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 6px;
   }
 
   .win-info {
-    padding: 10px;
+    padding: 8px 10px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
-  }
-
-  .win-mult {
-    font-size: 14px;
-    font-weight: 900;
-    color: var(--accent);
+    gap: 2px;
+    background: #141926;
+    border-top: 1px solid rgba(255,255,255,0.05);
   }
 
   .win-sum {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 900;
     color: var(--accent-green);
   }
 
   .win-id {
     font-size: 11px;
-    font-weight: 700;
     color: var(--text-muted);
   }
 
@@ -643,7 +650,7 @@
 
   .bal-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin-top: 12px;
   }
@@ -675,6 +682,7 @@
 
   .promo-input {
     flex: 1;
+    min-width: 0;
     background: var(--bg-dark);
     border: 1px solid var(--border);
     border-radius: 10px;
@@ -1058,7 +1066,7 @@
       <div class="sec-head">
         <div class="sec-title">Игры Kingwin</div>
       </div>
-      <div class="h-scroll" id="homeGamesScroll"></div>
+      <div class="games-grid" id="homeGamesScroll"></div>
     </div>
 
     <!-- Последние выигрыши -->
@@ -1066,7 +1074,7 @@
       <div class="sec-head">
         <div class="sec-title">Последние выигрыши</div>
       </div>
-      <div class="h-scroll" id="recentWinsScroll"></div>
+      <div class="wins-grid" id="recentWinsScroll"></div>
     </div>
 
   </section>
@@ -1077,7 +1085,7 @@
       <div class="sec-head">
         <div class="sec-title">Все игры Kingwin</div>
       </div>
-      <div class="h-scroll" id="allGamesScroll"></div>
+      <div class="games-grid" id="allGamesScroll"></div>
     </div>
   </section>
 
@@ -1686,15 +1694,17 @@
       const masked = maskPlayerId(w.rawId);
       return `
         <div class="win-card">
-          <img
-            class="win-thumb"
-            data-file="${g.img}"
-            src="./${g.img}"
-            alt="Выигрыш ${masked}"
-            onerror="handleSmartImgError(this, '${g.name}', '${g.c1}', '${g.c2}')"
-          >
+          <div class="win-thumb-wrap">
+            <img
+              class="win-thumb"
+              data-file="${g.img}"
+              src="./${g.img}"
+              alt="Выигрыш ${masked}"
+              onerror="handleSmartImgError(this, '${g.name}', '${g.c1}', '${g.c2}')"
+            >
+            <span class="win-mult-badge">${w.mult}</span>
+          </div>
           <div class="win-info">
-            <div class="win-mult">${w.mult}</div>
             <div class="win-sum">${w.sum}</div>
             <div class="win-id">ID ${masked}</div>
           </div>
