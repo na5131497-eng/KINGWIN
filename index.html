@@ -476,76 +476,7 @@
     font-weight: 800;
   }
 
-  /* Сетка слотов */
-  .slots-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  @media (min-width: 640px) {
-    .slots-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-  }
-
-  .slot-tile {
-    background: var(--bg-card);
-    border: 1px solid rgba(0,229,255,0.24);
-    border-radius: 12px;
-    overflow: hidden;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    transition: border-color 0.2s, transform 0.2s;
-  }
-
-  .slot-tile:hover {
-    border-color: var(--accent);
-    transform: translateY(-2px);
-  }
-
-  .slot-banner-art {
-    height: 92px;
-    background: linear-gradient(135deg, #0b1933 0%, #102a54 55%, #081224 100%);
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    padding: 9px 10px;
-    position: relative;
-  }
-
-  .slot-badge {
-    align-self: flex-start;
-    background: rgba(0,229,255,0.14);
-    border: 1px solid rgba(0,229,255,0.35);
-    color: var(--accent);
-    font-size: 9px;
-    font-weight: 900;
-    text-transform: uppercase;
-    padding: 2px 7px;
-    border-radius: 6px;
-  }
-
-  .slot-art-title {
-    font-size: 14px;
-    font-weight: 900;
-    color: #fff;
-  }
-
-  .slot-tile-foot {
-    padding: 8px 10px;
-    background: #141926;
-    border-top: 1px solid rgba(255,255,255,0.05);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11px;
-    font-weight: 800;
-    color: var(--accent);
-  }
-
-  /* Горизонтальный свайп вправо для игр и последних выигрышей */
+  /* Горизонтальный свайп вправо для игр, слотов и последних выигрышей */
   .h-scroll {
     display: flex;
     flex-direction: row;
@@ -589,8 +520,21 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center 20%;
+    object-position: center center;
     display: block;
+  }
+
+  .slot-badge {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    background: rgba(9, 13, 24, 0.88);
+    border: 1px solid rgba(0,229,255,0.45);
+    color: var(--accent);
+    font-size: 9px;
+    font-weight: 900;
+    padding: 2px 5px;
+    border-radius: 5px;
   }
 
   .game-card-body {
@@ -606,9 +550,13 @@
     font-size: 12px;
     font-weight: 900;
     color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .game-play-dot {
+    flex: 0 0 auto;
     width: 20px;
     height: 20px;
     border-radius: 6px;
@@ -1301,6 +1249,14 @@
       <div class="h-scroll" id="homeGamesScroll"></div>
     </div>
 
+    <!-- Слоты (свайп вправо между играми и последними выигрышами) -->
+    <div class="panel">
+      <div class="sec-head">
+        <div class="sec-title">Слоты</div>
+      </div>
+      <div class="h-scroll" id="homeSlotsScroll"></div>
+    </div>
+
     <!-- Последние выигрыши (свайп вправо) -->
     <div class="panel">
       <div class="sec-head">
@@ -1311,27 +1267,14 @@
 
   </section>
 
-  <!-- СЛОТЫ -->
+  <!-- ОТДЕЛЬНАЯ ВКЛАДКА СЛОТЫ ИЗ МЕНЮ -->
   <section class="page-view" id="view-slots">
     <div class="panel">
       <div class="sec-head">
         <div class="sec-title">Слоты</div>
         <div class="sec-tag">Единый баланс</div>
       </div>
-      <p class="bonus-sub" style="margin-bottom:12px;">Раздел слотов. Слот «Эфирная кузница» добавлен как заготовка под твою сборку.</p>
-
-      <div class="slots-grid">
-        <div class="slot-tile" onclick="openEtherForgeSlot()">
-          <div class="slot-banner-art">
-            <span class="slot-badge">Заготовка</span>
-            <div class="slot-art-title">Эфирная кузница</div>
-          </div>
-          <div class="slot-tile-foot">
-            <span>Эфирная кузница</span>
-            <span>Открыть →</span>
-          </div>
-        </div>
-      </div>
+      <div class="h-scroll" id="slotsTabScroll"></div>
     </div>
   </section>
 
@@ -1554,6 +1497,18 @@
     { id: 'dice', name: 'Dice', img: 'dice_card.jpg', href: '/dice.html', c1: '#38bdf8', c2: '#1d4ed8' }
   ];
 
+  const SLOTS = [
+    {
+      id: 'ether-forge',
+      name: 'Эфирная кузница',
+      badge: 'Слот',
+      img: 'ether_forge_card.jpg',
+      href: '/ether_forge.html',
+      c1: '#00e5ff',
+      c2: '#0077ff'
+    }
+  ];
+
   const RECENT_WINS = [
     { gameId: 'crash', mult: '4.80x', sum: '480 ₽', rawId: '13248' },
     { gameId: 'miner', mult: '2.35x', sum: '235 ₽', rawId: '19044' },
@@ -1614,11 +1569,6 @@
     add: addBalance
   };
 
-  // Заготовка под слот «Эфирная кузница» — когда скинешь код слота, подключим сюда
-  function openEtherForgeSlot() {
-    showToast('Слот «Эфирная кузница» — заготовка готова');
-  }
-
   function getRealPlayersOnlineCount() {
     const db = loadUsersDb();
     const registeredCount = Object.keys(db).length;
@@ -1652,7 +1602,7 @@
       <rect width="320" height="220" fill="url(#g)"/>
       <circle cx="255" cy="48" r="65" fill="${c1}" fill-opacity="0.16"/>
       <circle cx="65" cy="180" r="75" fill="${c2}" fill-opacity="0.18"/>
-      <text x="20" y="192" fill="#ffffff" font-family="Arial, sans-serif" font-size="22" font-weight="900">${label.toUpperCase()}</text>
+      <text x="16" y="194" fill="#ffffff" font-family="Arial, sans-serif" font-size="18" font-weight="900">${label.toUpperCase()}</text>
     </svg>`;
     return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg);
   }
@@ -2034,6 +1984,13 @@
     window.location.href = game.href;
   }
 
+  function launchSlot(slotId) {
+    const slot = SLOTS.find(s => s.id === slotId);
+    if (!slot) return;
+    saveState();
+    window.location.href = slot.href;
+  }
+
   function renderGames() {
     const html = GAMES.map(g => `
       <div class="game-card" onclick="launchGame('${g.id}')">
@@ -2054,6 +2011,30 @@
     `).join('');
 
     document.getElementById('homeGamesScroll').innerHTML = html;
+  }
+
+  function renderSlots() {
+    const html = SLOTS.map(s => `
+      <div class="game-card" onclick="launchSlot('${s.id}')">
+        <div class="game-thumb-wrap">
+          <img
+            class="game-thumb"
+            data-file="${s.img}"
+            src="./${s.img}"
+            alt="${s.name}"
+            onerror="handleSmartImgError(this, '${s.name}', '${s.c1}', '${s.c2}')"
+          >
+          <span class="slot-badge">${s.badge}</span>
+        </div>
+        <div class="game-card-body">
+          <span class="game-name">${s.name}</span>
+          <span class="game-play-dot">▶</span>
+        </div>
+      </div>
+    `).join('');
+
+    document.getElementById('homeSlotsScroll').innerHTML = html;
+    document.getElementById('slotsTabScroll').innerHTML = html;
   }
 
   function renderRecentWins() {
@@ -2176,6 +2157,7 @@
   function renderAll() {
     updateOnlineCounter();
     renderGames();
+    renderSlots();
     renderRecentWins();
     renderLeaderboard();
     updateBonusTimers();
