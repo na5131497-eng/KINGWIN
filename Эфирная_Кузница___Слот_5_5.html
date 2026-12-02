@@ -1,0 +1,3604 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Эфирная Кузница — Слот 5×5</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* Главная кнопка запуска вращения (стимпанк-макет) */
+    .spin-core-btn {
+      position: relative;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 12px rgba(245, 158, 11, 0.28));
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+    }
+
+    .spin-core-btn:hover:not(:disabled) {
+      filter: brightness(1.09) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 20px rgba(251, 191, 36, 0.55));
+      transform: scale(1.025);
+    }
+
+    .spin-core-btn:active:not(:disabled) {
+      transform: scale(0.95);
+      filter: brightness(0.98) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9));
+    }
+
+    .spin-core-btn:disabled {
+      opacity: 0.72;
+      cursor: not-allowed;
+      filter: saturate(0.75) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.75));
+    }
+
+    .spin-core-btn svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .spin-core-btn .btn-gear-spin {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rotateCW 14s linear infinite;
+    }
+
+    .spin-core-btn .btn-gear-spin-rev {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rotateCCW 11s linear infinite;
+    }
+
+    body.overload-mode .spin-core-btn {
+      filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(56, 189, 248, 0.65));
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #162033 0%, #0b101b 55%, #06080e 100%);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f8fafc;
+    }
+
+    .font-display {
+      font-family: 'Cinzel', Georgia, serif;
+    }
+
+    /* Фоновые вращающиеся шестерни */
+    .bg-gears {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .bg-gear {
+      position: absolute;
+      opacity: 0.11;
+      will-change: transform;
+    }
+
+    .gear-cw {
+      animation: rotateCW 48s linear infinite;
+    }
+
+    .gear-ccw {
+      animation: rotateCCW 36s linear infinite;
+    }
+
+    @keyframes rotateCW {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes rotateCCW {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+
+    /* Режим перегрузки реактора (фриспины) */
+    body.overload-mode {
+      background: radial-gradient(circle at 50% 25%, #2b1538 0%, #140b1f 55%, #07050d 100%);
+    }
+
+    body.overload-mode .cabinet-frame {
+      border-color: #38bdf8;
+      box-shadow:
+        0 0 38px rgba(56, 189, 248, 0.35),
+        0 20px 50px rgba(0, 0, 0, 0.9),
+        inset 0 0 24px rgba(56, 189, 248, 0.2);
+    }
+
+    /* Canvas слой для плазменных молний, искр и монет */
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 55;
+      pointer-events: none;
+    }
+
+    /* Обсидианово-латунный корпус слота */
+    .cabinet-frame {
+      position: relative;
+      background: linear-gradient(155deg, #2b2015 0%, #171312 38%, #0d111a 100%);
+      border: 2.5px solid #c58b2a;
+      box-shadow:
+        0 20px 55px rgba(0, 0, 0, 0.88),
+        0 0 25px rgba(197, 139, 42, 0.18),
+        inset 0 1px 0 rgba(247, 215, 116, 0.45),
+        inset 0 0 0 3px #14100d;
+      transition: border-color 0.4s ease, box-shadow 0.4s ease;
+    }
+
+    .rivet {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fde68a, #b47720 60%, #452908 100%);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    /* Окно барабанов 5x5 */
+    .reel-viewport {
+      position: relative;
+      background: linear-gradient(180deg, #060911 0%, #0e1525 50%, #060911 100%);
+      border: 1.5px solid rgba(197, 139, 42, 0.42);
+      box-shadow:
+        inset 0 14px 24px rgba(0, 0, 0, 0.92),
+        inset 0 -14px 24px rgba(0, 0, 0, 0.92);
+    }
+
+    .reel-col {
+      position: relative;
+      height: 100%;
+      overflow: hidden;
+      border-right: 1px solid rgba(197, 139, 42, 0.16);
+    }
+
+    .reel-col:last-child {
+      border-right: none;
+    }
+
+    /* Режим предвкушения (Anticipation Mode при 2 Scatter) */
+    .reel-col.anticipation {
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.22), rgba(245, 158, 11, 0.12) 50%, rgba(56, 189, 248, 0.22));
+      box-shadow: inset 0 0 22px rgba(56, 189, 248, 0.55);
+      animation: anticipationPulse 0.4s ease-in-out infinite alternate;
+    }
+
+    @keyframes anticipationPulse {
+      from { box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.4); }
+      to { box-shadow: inset 0 0 28px rgba(251, 191, 36, 0.75); }
+    }
+
+    .reel-layer {
+      position: absolute;
+      inset: 0;
+      will-change: transform;
+    }
+
+    .reel-bounce {
+      animation: mechanicalBounce 0.44s cubic-bezier(0.22, 1.3, 0.45, 1);
+    }
+
+    @keyframes mechanicalBounce {
+      0% { transform: translate3d(0, -18px, 0); }
+      60% { transform: translate3d(0, 7px, 0); }
+      100% { transform: translate3d(0, 0, 0); }
+    }
+
+    /* Лента вращения с мягким размытием движения */
+    .spin-strip {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      display: none;
+      flex-direction: column;
+      will-change: transform;
+      pointer-events: none;
+      filter: blur(0.85px);
+    }
+
+    .spin-strip.active {
+      display: flex;
+    }
+
+    .spin-strip-item {
+      width: 100%;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px;
+    }
+
+    .spin-strip-item img {
+      width: 84%;
+      height: 84%;
+      object-fit: contain;
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.75));
+    }
+
+    /* Ячейка 5×5 (высота 20%) с объёмным 3D-фоном под каждый символ */
+    .slot-cell {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 20%;
+      padding: 2.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      perspective: 520px;
+      will-change: transform, opacity;
+    }
+
+    .cell-box,
+    .pay-thumb {
+      position: relative;
+      border-radius: 12px;
+      border: 1.5px solid rgba(214, 158, 60, 0.45);
+      box-shadow:
+        0 5px 10px rgba(0, 0, 0, 0.72),
+        0 2px 0 rgba(8, 10, 18, 0.95),
+        inset 0 1.5px 1px rgba(255, 248, 220, 0.28),
+        inset 0 -4px 8px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      transform-style: preserve-3d;
+    }
+
+    .cell-box {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 38%, #25334f 0%, #111827 65%, #070b14 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    /* Верхний глянцевый 3D-блик и мягкая внутренняя рамка фона ячейки */
+    .cell-box::before,
+    .pay-thumb::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 34%, transparent 52%),
+        radial-gradient(circle at 50% 88%, rgba(0, 0, 0, 0.55) 0%, transparent 62%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .cell-box::after {
+      content: '';
+      position: absolute;
+      inset: 2px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 232, 175, 0.14);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Индивидуальные объёмные фоны для каждого из 8 символов */
+    .slot-cell[data-sym="wild"] .cell-box,
+    .pay-thumb[data-sym="wild"] {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.52) 0%, rgba(14, 116, 144, 0.42) 38%, rgba(8, 29, 54, 0.94) 74%, #040d1c 100%),
+        repeating-linear-gradient(135deg, rgba(125, 211, 252, 0.08) 0 4px, transparent 4px 10px);
+      border-color: rgba(56, 189, 248, 0.78);
+      box-shadow:
+        0 5px 12px rgba(0, 0, 0, 0.78),
+        0 0 12px rgba(56, 189, 248, 0.28),
+        inset 0 1.5px 2px rgba(224, 242, 254, 0.5),
+        inset 0 -5px 10px rgba(3, 18, 36, 0.85);
+    }
+
+    .slot-cell[data-sym="scatter"] .cell-box,
+    .pay-thumb[data-sym="scatter"] {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(253, 224, 71, 0.46) 0%, rgba(217, 119, 6, 0.42) 38%, rgba(59, 19, 84, 0.92) 74%, #150724 100%);
+      border-color: rgba(251, 191, 36, 0.82);
+      box-shadow:
+        0 5px 12px rgba(0, 0, 0, 0.8),
+        0 0 12px rgba(251, 191, 36, 0.3),
+        inset 0 1.5px 2px rgba(254, 249, 195, 0.52),
+        inset 0 -5px 10px rgba(32, 9, 46, 0.85);
+    }
+
+    .slot-cell[data-sym="diamond"] .cell-box,
+    .pay-thumb[data-sym="diamond"] {
+      background:
+        radial-gradient(circle at 50% 36%, rgba(186, 230, 253, 0.44) 0%, rgba(37, 99, 235, 0.44) 42%, rgba(15, 31, 74, 0.95) 78%, #070e24 100%);
+      border-color: rgba(125, 211, 252, 0.62);
+    }
+
+    .slot-cell[data-sym="ingot"] .cell-box,
+    .pay-thumb[data-sym="ingot"] {
+      background:
+        radial-gradient(circle at 50% 40%, rgba(251, 191, 36, 0.42) 0%, rgba(180, 83, 9, 0.45) 44%, rgba(61, 27, 8, 0.95) 78%, #1d0c04 100%);
+      border-color: rgba(245, 180, 65, 0.65);
+    }
+
+    .slot-cell[data-sym="coil"] .cell-box,
+    .pay-thumb[data-sym="coil"] {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(251, 146, 60, 0.44) 0%, rgba(154, 52, 18, 0.42) 44%, rgba(42, 19, 14, 0.95) 78%, #160908 100%);
+      border-color: rgba(234, 138, 68, 0.56);
+    }
+
+    .slot-cell[data-sym="crystal"] .cell-box,
+    .pay-thumb[data-sym="crystal"] {
+      background:
+        radial-gradient(circle at 50% 38%, rgba(216, 180, 254, 0.42) 0%, rgba(126, 34, 206, 0.46) 42%, rgba(39, 16, 72, 0.95) 78%, #120726 100%);
+      border-color: rgba(192, 132, 252, 0.58);
+    }
+
+    .slot-cell[data-sym="gear"] .cell-box,
+    .pay-thumb[data-sym="gear"] {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(217, 160, 84, 0.34) 0%, rgba(108, 69, 28, 0.42) 46%, rgba(36, 25, 16, 0.95) 80%, #140e09 100%);
+      border-color: rgba(194, 142, 74, 0.48);
+    }
+
+    .slot-cell[data-sym="valve"] .cell-box,
+    .pay-thumb[data-sym="valve"] {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(239, 68, 68, 0.34) 0%, rgba(127, 29, 29, 0.42) 44%, rgba(34, 18, 22, 0.96) 78%, #130a0c 100%);
+      border-color: rgba(205, 108, 86, 0.48);
+    }
+
+    .cell-box img {
+      position: relative;
+      z-index: 2;
+      width: 90%;
+      height: 90%;
+      object-fit: contain;
+      pointer-events: none;
+      transform: translateZ(14px);
+      filter:
+        drop-shadow(0 5px 5px rgba(0, 0, 0, 0.78))
+        drop-shadow(0 1px 1px rgba(255, 245, 210, 0.22));
+    }
+
+    .cell-tag {
+      position: absolute;
+      z-index: 4;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 0 5px;
+      border-radius: 5px;
+      font-size: 7.5px;
+      font-weight: 900;
+      letter-spacing: 0.07em;
+      line-height: 13px;
+      pointer-events: none;
+    }
+
+    .tag-wild {
+      background: linear-gradient(180deg, #38bdf8, #0284c7);
+      color: #041320;
+      border: 1px solid #bae6fd;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+    }
+
+    .tag-scatter {
+      background: linear-gradient(180deg, #fde047, #d97706);
+      color: #241202;
+      border: 1px solid #fef9c3;
+      box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+    }
+
+    /* Тактильная дрожь латунного корпуса при взрыве кластера */
+    .cabinet-frame.win-shake {
+      animation: cabinetShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    .cabinet-frame.win-shake-big {
+      animation: cabinetShakeBig 0.44s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    @keyframes cabinetShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      20% { transform: translate3d(-3px, 2px, 0); }
+      45% { transform: translate3d(3px, -2px, 0); }
+      70% { transform: translate3d(-2px, -1px, 0); }
+      85% { transform: translate3d(2px, 1px, 0); }
+    }
+
+    @keyframes cabinetShakeBig {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+      18% { transform: translate3d(-5px, 3px, 0) rotate(-0.45deg); }
+      38% { transform: translate3d(5px, -3px, 0) rotate(0.45deg); }
+      58% { transform: translate3d(-4px, -2px, 0) rotate(-0.3deg); }
+      78% { transform: translate3d(3px, 2px, 0) rotate(0.2deg); }
+    }
+
+    /* Новая подсветка сыгравшего кластера: парение, бегущий блик и палитра под множитель */
+    .slot-cell.win-glow {
+      --win-border: #fde047;
+      --win-outer: rgba(251, 191, 36, 0.9);
+      --win-inner: rgba(254, 240, 138, 0.65);
+      --win-bg-top: rgba(180, 83, 9, 0.78);
+      --win-bg-bot: rgba(45, 20, 6, 0.95);
+      z-index: 8;
+    }
+
+    .slot-cell.win-glow.win-tier-1 {
+      --win-border: #7dd3fc;
+      --win-outer: rgba(56, 189, 248, 0.95);
+      --win-inner: rgba(224, 242, 254, 0.7);
+      --win-bg-top: rgba(3, 105, 161, 0.8);
+      --win-bg-bot: rgba(8, 28, 52, 0.96);
+    }
+
+    .slot-cell.win-glow.win-tier-2 {
+      --win-border: #e879f9;
+      --win-outer: rgba(192, 132, 252, 0.95);
+      --win-inner: rgba(250, 232, 255, 0.72);
+      --win-bg-top: rgba(126, 34, 206, 0.82);
+      --win-bg-bot: rgba(32, 10, 58, 0.96);
+    }
+
+    .slot-cell.win-glow.win-tier-3 {
+      --win-border: #fffbeb;
+      --win-outer: rgba(251, 113, 133, 0.95);
+      --win-inner: rgba(254, 240, 138, 0.9);
+      --win-bg-top: rgba(190, 18, 60, 0.82);
+      --win-bg-bot: rgba(52, 14, 24, 0.96);
+    }
+
+    .slot-cell.win-glow .cell-box {
+      border-color: var(--win-border);
+      background: linear-gradient(155deg, var(--win-bg-top) 0%, var(--win-bg-bot) 100%);
+      box-shadow:
+        0 0 22px var(--win-outer),
+        0 0 8px #ffffff,
+        inset 0 0 18px var(--win-inner);
+      animation: winLevitate 0.48s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+    }
+
+    .slot-cell.win-glow .cell-box::before {
+      background: linear-gradient(
+        118deg,
+        transparent 22%,
+        rgba(255, 255, 255, 0.65) 48%,
+        rgba(254, 240, 138, 0.45) 54%,
+        transparent 74%
+      );
+      background-size: 240% 240%;
+      animation: winSheenSweep 0.65s linear infinite;
+    }
+
+    .slot-cell.win-glow .cell-box img {
+      filter:
+        brightness(1.22)
+        contrast(1.08)
+        drop-shadow(0 0 10px var(--win-outer))
+        drop-shadow(0 6px 6px rgba(0, 0, 0, 0.85));
+    }
+
+    @keyframes winLevitate {
+      0% { transform: scale(1.02) translateY(0px) rotateX(0deg); }
+      100% { transform: scale(1.1) translateY(-3px) rotateX(8deg); }
+    }
+
+    @keyframes winSheenSweep {
+      0% { background-position: 160% 0%; }
+      100% { background-position: -80% 100%; }
+    }
+
+    @keyframes clusterPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.07); }
+    }
+
+    /* Эффект ослепительного раскола и испарения при детонации кластера */
+    .slot-cell.win-pop {
+      z-index: 12;
+    }
+
+    .slot-cell.win-pop .cell-box {
+      animation: winShatter 0.54s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+    }
+
+    @keyframes winShatter {
+      0% {
+        transform: scale(1.08) rotate(0deg);
+        opacity: 1;
+        filter: brightness(1.4);
+      }
+      28% {
+        transform: scale(1.28) rotate(-5deg);
+        opacity: 1;
+        filter: brightness(2.8) saturate(1.4);
+        border-color: #ffffff;
+        box-shadow: 0 0 34px #ffffff, 0 0 26px var(--win-outer, rgba(251, 191, 36, 0.95));
+      }
+      60% {
+        transform: scale(0.86) rotate(10deg);
+        opacity: 0.72;
+        filter: brightness(2.2) blur(0.6px);
+      }
+      100% {
+        transform: scale(0.08) rotate(22deg);
+        opacity: 0;
+        filter: brightness(3) blur(2px);
+      }
+    }
+
+    .slot-cell.scatter-land .cell-box {
+      border-color: #fbbf24;
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.8);
+      animation: scatterBounce 0.48s cubic-bezier(0.2, 1.4, 0.4, 1);
+    }
+
+    /* Обновлённая всплывающая плашка выигрыша над сыгравшим кластером */
+    .float-win-popup {
+      position: fixed;
+      z-index: 60;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, rgba(36, 22, 8, 0.94) 0%, rgba(14, 10, 8, 0.96) 100%);
+      border: 1.5px solid #fde047;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.85), 0 0 18px rgba(251, 191, 36, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      font-weight: 900;
+      font-size: 1.05rem;
+      letter-spacing: 0.03em;
+      color: #fef9c3;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
+      transform: translate(-50%, -50%) scale(0.6);
+      animation: floatWinUp 1.2s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+    }
+
+    .float-win-popup.tier-1 {
+      border-color: #7dd3fc;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.85), 0 0 20px rgba(56, 189, 248, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      color: #e0f2fe;
+    }
+
+    .float-win-popup.tier-2 {
+      border-color: #e879f9;
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.88), 0 0 22px rgba(192, 132, 252, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      color: #fae8ff;
+    }
+
+    .float-win-popup.tier-3 {
+      border-color: #fef08a;
+      background: linear-gradient(180deg, rgba(136, 19, 55, 0.94) 0%, rgba(45, 10, 22, 0.96) 100%);
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.9), 0 0 26px rgba(251, 113, 133, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+      color: #ffffff;
+    }
+
+    .float-win-mult {
+      padding: 1px 6px;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, #fde047, #d97706);
+      color: #241002;
+      font-size: 0.72rem;
+      font-weight: 900;
+      text-shadow: none;
+    }
+
+    @keyframes floatWinUp {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, -25%) scale(0.5);
+      }
+      18% {
+        opacity: 1;
+        transform: translate(-50%, -58%) scale(1.14);
+      }
+      32% {
+        transform: translate(-50%, -68%) scale(1);
+      }
+      76% {
+        opacity: 1;
+        transform: translate(-50%, -112%) scale(1.02);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -152%) scale(0.88);
+      }
+    }
+
+    @keyframes scatterBounce {
+      0% { transform: scale(0.68); }
+      60% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+
+    /* Полоска прогрессивного множителя */
+    .mult-track {
+      background: linear-gradient(180deg, #131926 0%, #0c101a 100%);
+      border: 1px solid rgba(197, 139, 42, 0.45);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .mult-node {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      color: #94a3b8;
+      transition: all 0.2s ease;
+    }
+
+    .mult-node.active {
+      background: linear-gradient(180deg, #fde047 0%, #d97706 100%);
+      border-color: #fef08a;
+      color: #1c1003;
+      transform: scale(1.08);
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.65);
+    }
+
+    body.overload-mode .mult-node.active {
+      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+      border-color: #e0f2fe;
+      color: #041320;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.8);
+    }
+
+    /* Нижняя панель управления */
+    .control-deck {
+      background: linear-gradient(180deg, #171414 0%, #0a0c12 100%);
+      border-top: 2px solid #b8822a;
+      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(247, 215, 116, 0.25);
+    }
+
+    .metric-card {
+      background: linear-gradient(180deg, #0b0f18, #121826);
+      border: 1px solid rgba(197, 139, 42, 0.32);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+    }
+
+    .brass-btn {
+      background: linear-gradient(180deg, #2a221b, #171312);
+      border: 1px solid rgba(197, 139, 42, 0.5);
+      color: #f3d796;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+
+    .brass-btn:hover:not(:disabled) {
+      border-color: #f7d774;
+      filter: brightness(1.12);
+    }
+
+    .brass-btn:active:not(:disabled) {
+      transform: scale(0.94);
+    }
+
+    .brass-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .brass-btn.active-toggle {
+      background: linear-gradient(180deg, #0284c7, #0369a1);
+      border-color: #7dd3fc;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+    }
+
+    body.super-overload-mode {
+      background: radial-gradient(circle at 50% 25%, #3a190d 0%, #1d0c24 52%, #07050d 100%);
+    }
+
+    body.super-overload-mode .cabinet-frame {
+      border-color: #fbbf24;
+      box-shadow:
+        0 0 44px rgba(251, 191, 36, 0.42),
+        0 0 22px rgba(56, 189, 248, 0.3),
+        0 20px 55px rgba(0, 0, 0, 0.92),
+        inset 0 0 26px rgba(251, 191, 36, 0.22);
+    }
+
+    /* Круглая кнопка-медальон «БОНУС» */
+    .bonus-orb-btn {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 32% 28%, #fde68a 0%, #d97706 46%, #78350f 84%, #3b1706 100%);
+      border: 2.5px solid #fef08a;
+      color: #1c0f03;
+      box-shadow:
+        0 4px 16px rgba(245, 158, 11, 0.48),
+        0 2px 8px rgba(0, 0, 0, 0.8),
+        inset 0 2px 3px rgba(255, 255, 255, 0.65),
+        inset 0 -3px 6px rgba(69, 26, 3, 0.75);
+      transition: transform 0.14s ease, filter 0.15s ease, box-shadow 0.2s ease;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 640px) {
+      .bonus-orb-btn {
+        width: 64px;
+        height: 64px;
+      }
+    }
+
+    .bonus-orb-btn::after {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      border-radius: 9999px;
+      border: 1px dashed rgba(254, 240, 138, 0.65);
+      pointer-events: none;
+      animation: rotateCW 18s linear infinite;
+    }
+
+    .bonus-orb-btn:hover:not(:disabled) {
+      filter: brightness(1.1);
+      box-shadow: 0 0 22px rgba(251, 191, 36, 0.75), inset 0 2px 4px rgba(255, 255, 255, 0.8);
+      transform: scale(1.05);
+    }
+
+    .bonus-orb-btn:active:not(:disabled) {
+      transform: scale(0.93);
+    }
+
+    .bonus-orb-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+      filter: grayscale(0.4);
+    }
+
+    /* Эпичное свечение и лучи при активации бонуса */
+    .epic-rays {
+      position: absolute;
+      width: 440px;
+      height: 440px;
+      left: 50%;
+      top: 50%;
+      margin-left: -220px;
+      margin-top: -220px;
+      background: repeating-conic-gradient(
+        from 0deg,
+        rgba(251, 191, 36, 0.24) 0deg 14deg,
+        transparent 14deg 30deg
+      );
+      border-radius: 50%;
+      pointer-events: none;
+      animation: rotateCW 16s linear infinite;
+      z-index: 0;
+    }
+
+    .epic-rays.super-rays {
+      background: repeating-conic-gradient(
+        from 0deg,
+        rgba(251, 191, 36, 0.32) 0deg 12deg,
+        rgba(56, 189, 248, 0.16) 12deg 20deg,
+        transparent 20deg 30deg
+      );
+    }
+
+    .screen-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 54;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 48%, rgba(254, 240, 138, 0.75), rgba(56, 189, 248, 0.28) 45%, transparent 75%);
+      opacity: 0;
+      transition: opacity 0.45s ease-out;
+    }
+
+    .screen-flash.active {
+      opacity: 1;
+      transition: opacity 0.08s ease-in;
+    }
+
+    .slot-cell.scatter-epic .cell-box {
+      border-color: #fef08a;
+      background: linear-gradient(180deg, rgba(217, 119, 6, 0.65), rgba(30, 58, 138, 0.85));
+      box-shadow: 0 0 26px rgba(251, 191, 36, 0.95), 0 0 42px rgba(56, 189, 248, 0.65);
+      animation: clusterPulse 0.32s ease-in-out infinite alternate;
+    }
+
+    /* Анимация всплывающей плашки */
+    @keyframes popModal {
+      0% { transform: scale(0.6); opacity: 0; }
+      75% { transform: scale(1.04); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .modal-pop {
+      animation: popModal 0.36s cubic-bezier(0.22, 1.35, 0.4, 1) forwards;
+    }
+
+    /* Праздничная лента на плашке выигрыша бонуса */
+    .bonus-win-ribbon {
+      background: linear-gradient(90deg, #b45309 0%, #fde047 28%, #fffbeb 50%, #fde047 72%, #b45309 100%);
+      color: #2b1202;
+      box-shadow: 0 4px 18px rgba(251, 191, 36, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+
+    .bonus-win-card {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .bonus-win-card::before {
+      content: '';
+      position: absolute;
+      inset: -40% -20%;
+      background: linear-gradient(115deg, transparent 42%, rgba(255, 251, 235, 0.14) 50%, transparent 58%);
+      transform: translateX(-60%);
+      animation: bonusSheen 2.8s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    @keyframes bonusSheen {
+      0%, 100% { transform: translateX(-60%); }
+      50% { transform: translateX(60%); }
+    }
+  </style>
+</head>
+<body class="flex flex-col justify-between h-full">
+  <!-- Фоновые вращающиеся шестерни -->
+  <div class="bg-gears" aria-hidden="true">
+    <svg class="bg-gear gear-cw -top-24 -left-24 w-72 h-72 sm:w-96 sm:h-96 text-amber-400" viewBox="0 0 200 200" fill="none">
+      <circle cx="100" cy="100" r="68" stroke="currentColor" stroke-width="18" stroke-dasharray="16 12" />
+      <circle cx="100" cy="100" r="46" stroke="currentColor" stroke-width="8" />
+      <circle cx="100" cy="100" r="18" fill="currentColor" />
+      <path d="M100 28 V172 M28 100 H172 M49 49 L151 151 M151 49 L49 151" stroke="currentColor" stroke-width="6" />
+    </svg>
+    <svg class="bg-gear gear-ccw -bottom-28 -right-24 w-80 h-80 sm:w-[420px] sm:h-[420px] text-sky-400" viewBox="0 0 200 200" fill="none">
+      <circle cx="100" cy="100" r="72" stroke="currentColor" stroke-width="16" stroke-dasharray="14 11" />
+      <circle cx="100" cy="100" r="48" stroke="currentColor" stroke-width="7" />
+      <circle cx="100" cy="100" r="16" fill="currentColor" />
+      <path d="M100 25 V175 M25 100 H175" stroke="currentColor" stroke-width="6" />
+    </svg>
+    <svg class="bg-gear gear-cw top-1/3 -right-16 w-44 h-44 text-amber-300" viewBox="0 0 200 200" fill="none">
+      <circle cx="100" cy="100" r="66" stroke="currentColor" stroke-width="20" stroke-dasharray="18 14" />
+      <circle cx="100" cy="100" r="36" stroke="currentColor" stroke-width="8" />
+    </svg>
+  </div>
+
+  <!-- Слой спецэффектов HTML5 Canvas -->
+  <canvas id="fx-canvas"></canvas>
+  <div id="screen-flash" class="screen-flash"></div>
+
+  <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
+  <header class="relative z-20 w-full max-w-2xl mx-auto px-3 pt-2.5 pb-1 flex flex-col gap-2">
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8] shrink-0"></span>
+        <h1 class="font-display font-black text-base sm:text-xl tracking-[0.14em] text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 truncate">
+          ЭФИРНАЯ КУЗНИЦА
+        </h1>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <div id="overload-badge" class="hidden px-3 py-1 rounded-full bg-sky-950/90 border border-sky-400 text-sky-200 text-xs sm:text-sm font-extrabold tracking-wider shadow-[0_0_14px_rgba(56,189,248,0.5)]">
+          <span id="overload-label">ПЕРЕГРУЗКА</span>: <span id="fs-left">0</span> ФС
+        </div>
+        <button id="btn-info" class="brass-btn w-9 h-9 sm:w-10 sm:h-10 rounded-xl font-black text-sm flex items-center justify-center" title="Правила и выплаты">?</button>
+      </div>
+    </div>
+
+    <!-- Прогрессивный множитель каскадов -->
+    <div class="mult-track rounded-2xl px-2.5 sm:px-3 py-2 flex items-center justify-between gap-2">
+      <span class="text-[10px] sm:text-xs font-extrabold tracking-widest uppercase text-amber-300/90 shrink-0">
+        МНОЖИТЕЛЬ
+      </span>
+      <div id="mult-strip" class="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar">
+        <div class="mult-node active px-2 py-1 rounded-lg text-[11px] sm:text-xs font-black shrink-0" data-idx="0">×1</div>
+        <div class="mult-node px-2 py-1 rounded-lg text-[11px] sm:text-xs font-black shrink-0" data-idx="1">×2</div>
+        <div class="mult-node px-2 py-1 rounded-lg text-[11px] sm:text-xs font-black shrink-0" data-idx="2">×4</div>
+        <div class="mult-node px-2 py-1 rounded-lg text-[11px] sm:text-xs font-black shrink-0" data-idx="3">×8</div>
+        <div class="mult-node px-2 py-1 rounded-lg text-[11px] sm:text-xs font-black shrink-0" data-idx="4">×16</div>
+        <div class="mult-node px-2 py-1 rounded-lg text-[11px] sm:text-xs font-black shrink-0" data-idx="5">×32</div>
+        <div class="mult-node px-2 py-1 rounded-lg text-[11px] sm:text-xs font-black shrink-0" data-idx="6">×64</div>
+        <div class="mult-node px-2 py-1 rounded-lg text-[11px] sm:text-xs font-black shrink-0" data-idx="7">×128</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ЦЕНТРАЛЬНОЕ ИГРОВОЕ ПОЛЕ 5×5 -->
+  <main class="relative z-10 flex-1 min-h-0 w-full max-w-2xl mx-auto px-2.5 py-1.5 flex items-center justify-center">
+    <div id="toast-msg" class="hidden absolute top-2 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-slate-950/95 border border-sky-400/70 text-sky-200 font-bold text-xs sm:text-sm tracking-wider shadow-[0_0_18px_rgba(56,189,248,0.45)] whitespace-nowrap pointer-events-none">
+      ГОТОВО
+    </div>
+
+    <div class="cabinet-frame w-full h-full max-h-[540px] aspect-square max-w-[540px] rounded-[26px] p-2.5 sm:p-3.5 flex flex-col">
+      <span class="rivet top-2 left-2"></span>
+      <span class="rivet top-2 right-2"></span>
+      <span class="rivet bottom-2 left-2"></span>
+      <span class="rivet bottom-2 right-2"></span>
+
+      <div class="reel-viewport w-full h-full rounded-[16px] grid grid-cols-5 overflow-hidden">
+        <div class="reel-col" data-col="0"></div>
+        <div class="reel-col" data-col="1"></div>
+        <div class="reel-col" data-col="2"></div>
+        <div class="reel-col" data-col="3"></div>
+        <div class="reel-col" data-col="4"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ -->
+  <footer class="control-deck relative z-20 w-full px-3 pt-2.5 pb-3.5">
+    <div class="max-w-2xl mx-auto flex flex-col gap-2.5">
+      <!-- Баланс, Выигрыш, Ставка -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+        <div class="metric-card rounded-2xl px-3 py-2 flex flex-col">
+          <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-amber-300/75">БАЛАНС</span>
+          <span id="ui-balance" class="text-base sm:text-xl font-black text-amber-100 tabular-nums">5 000.00</span>
+        </div>
+
+        <div class="metric-card rounded-2xl px-3 py-2 flex flex-col">
+          <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-sky-300/80">ВЫИГРЫШ</span>
+          <span id="ui-win" class="text-base sm:text-xl font-black text-sky-300 tabular-nums">0.00</span>
+        </div>
+
+        <div class="metric-card rounded-2xl px-2.5 py-1.5 flex items-center justify-between gap-1.5">
+          <button id="btn-bet-minus" class="brass-btn w-8 h-8 sm:w-10 sm:h-10 rounded-xl font-black text-base sm:text-lg flex items-center justify-center">−</button>
+          <div class="flex flex-col items-center">
+            <span class="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-amber-300/75">СТАВКА</span>
+            <span id="ui-bet" class="text-sm sm:text-lg font-black text-amber-200 tabular-nums">20</span>
+          </div>
+          <button id="btn-bet-plus" class="brass-btn w-8 h-8 sm:w-10 sm:h-10 rounded-xl font-black text-base sm:text-lg flex items-center justify-center">+</button>
+        </div>
+      </div>
+
+      <!-- Кнопки режимов и большая центральная кнопка СПИН -->
+      <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-2 w-full">
+        <div class="flex items-center justify-start min-w-0">
+          <button id="btn-buy-bonus" class="bonus-orb-btn flex items-center justify-center" title="Купить бонус">
+            <span class="relative z-10 font-black text-[10px] sm:text-[11px] tracking-wider leading-none drop-shadow-[0_1px_0_rgba(255,255,255,0.45)]">БОНУС</span>
+          </button>
+        </div>
+
+        <button id="btn-spin" class="spin-core-btn justify-self-center w-[166px] sm:w-[248px] h-[68px] sm:h-[94px] flex items-center justify-center shrink-0" aria-label="СПИН">
+          <svg viewBox="0 0 420 185" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <linearGradient id="spOuterSteel" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#8b7d6b"/>
+                <stop offset="22%" stop-color="#4e473f"/>
+                <stop offset="55%" stop-color="#2e2925"/>
+                <stop offset="85%" stop-color="#5d4c3b"/>
+                <stop offset="100%" stop-color="#1e1713"/>
+              </linearGradient>
+              <linearGradient id="spGoldRim" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#f7dc88"/>
+                <stop offset="45%" stop-color="#b67d2d"/>
+                <stop offset="100%" stop-color="#543310"/>
+              </linearGradient>
+              <linearGradient id="spCopperPipe" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#e7a66a"/>
+                <stop offset="45%" stop-color="#9e5a28"/>
+                <stop offset="100%" stop-color="#4a260d"/>
+              </linearGradient>
+              <linearGradient id="spPlasmaGlow" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="#ff9900"/>
+                <stop offset="45%" stop-color="#fff3a8"/>
+                <stop offset="75%" stop-color="#ffae1a"/>
+                <stop offset="100%" stop-color="#d96200"/>
+              </linearGradient>
+              <linearGradient id="spCenterPlate" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#a8804a"/>
+                <stop offset="18%" stop-color="#7c5b34"/>
+                <stop offset="55%" stop-color="#573d22"/>
+                <stop offset="88%" stop-color="#6b4b2a"/>
+                <stop offset="100%" stop-color="#3a2614"/>
+              </linearGradient>
+              <linearGradient id="spLetterGold" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#fff8c4"/>
+                <stop offset="28%" stop-color="#ffd24c"/>
+                <stop offset="55%" stop-color="#f59e0b"/>
+                <stop offset="82%" stop-color="#d96b06"/>
+                <stop offset="100%" stop-color="#ffbe3b"/>
+              </linearGradient>
+              <radialGradient id="spRedLamp" cx="38%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#ffb4a2"/>
+                <stop offset="35%" stop-color="#ff2e17"/>
+                <stop offset="85%" stop-color="#8f0d04"/>
+                <stop offset="100%" stop-color="#3b0502"/>
+              </radialGradient>
+              <radialGradient id="spYellowLamp" cx="38%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#ffffff"/>
+                <stop offset="40%" stop-color="#ffe55c"/>
+                <stop offset="85%" stop-color="#d97706"/>
+                <stop offset="100%" stop-color="#6b3404"/>
+              </radialGradient>
+              <radialGradient id="spSpark" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+                <stop offset="35%" stop-color="#ffe875" stop-opacity="0.85"/>
+                <stop offset="100%" stop-color="#ff9900" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+
+            <!-- Внешний массивный корпус -->
+            <rect x="6" y="8" width="408" height="169" rx="46" fill="#17110d" stroke="#0d0907" stroke-width="4"/>
+            <rect x="10" y="12" width="400" height="161" rx="42" fill="url(#spOuterSteel)" stroke="#241c17" stroke-width="3"/>
+            <rect x="20" y="21" width="380" height="143" rx="34" fill="#1a120d" stroke="url(#spGoldRim)" stroke-width="4.5"/>
+
+            <!-- Внутренняя тёмная камера с медным отблеском -->
+            <rect x="28" y="29" width="364" height="127" rx="28" fill="#231610" stroke="#754822" stroke-width="3"/>
+
+            <!-- Шестерни за центральной пластиной -->
+            <g class="btn-gear-spin" opacity="0.92">
+              <circle cx="212" cy="40" r="21" fill="none" stroke="#c58f41" stroke-width="9" stroke-dasharray="7 5"/>
+              <circle cx="212" cy="40" r="14" fill="#5e3e1c" stroke="#e4b768" stroke-width="2"/>
+            </g>
+            <g class="btn-gear-spin-rev" opacity="0.92">
+              <circle cx="258" cy="36" r="19" fill="none" stroke="#996134" stroke-width="7" stroke-dasharray="6 4"/>
+              <circle cx="258" cy="36" r="13" fill="#2c190f" stroke="#c58b4e" stroke-width="2"/>
+            </g>
+            <g class="btn-gear-spin" opacity="0.9">
+              <circle cx="64" cy="64" r="22" fill="none" stroke="#c89242" stroke-width="8" stroke-dasharray="7 5"/>
+              <circle cx="64" cy="64" r="14" fill="#3b2615" stroke="#e3b667" stroke-width="2"/>
+            </g>
+            <g class="btn-gear-spin-rev" opacity="0.88">
+              <circle cx="66" cy="116" r="20" fill="none" stroke="#9e6d3b" stroke-width="7" stroke-dasharray="6 4"/>
+              <circle cx="66" cy="116" r="12" fill="#2b1b11" stroke="#c6914c" stroke-width="2"/>
+            </g>
+            <g class="btn-gear-spin" opacity="0.85">
+              <circle cx="192" cy="144" r="15" fill="none" stroke="#a6733b" stroke-width="6" stroke-dasharray="5 4"/>
+              <circle cx="232" cy="146" r="13" fill="none" stroke="#7a532d" stroke-width="5" stroke-dasharray="5 3"/>
+              <circle cx="262" cy="145" r="14" fill="none" stroke="#b98344" stroke-width="6" stroke-dasharray="5 4"/>
+            </g>
+
+            <!-- Светящиеся медные и плазменные трубки -->
+            <path d="M90 42 H168 C174 42 178 46 178 52" fill="none" stroke="url(#spCopperPipe)" stroke-width="11" stroke-linecap="round"/>
+            <path d="M104 42 H160" fill="none" stroke="url(#spPlasmaGlow)" stroke-width="5.5" stroke-linecap="round"/>
+
+            <path d="M312 42 H346 C366 42 376 54 376 74 V116 C376 134 364 144 344 144 H276" fill="none" stroke="url(#spCopperPipe)" stroke-width="12" stroke-linecap="round"/>
+            <path d="M318 42 H346 C366 42 376 54 376 74 V88" fill="none" stroke="url(#spPlasmaGlow)" stroke-width="6" stroke-linecap="round"/>
+
+            <!-- Металлические хомуты по бокам -->
+            <rect x="30" y="70" width="22" height="44" rx="5" fill="#6b5134" stroke="#24170c" stroke-width="2.5"/>
+            <rect x="366" y="70" width="24" height="44" rx="5" fill="#6b5134" stroke="#24170c" stroke-width="2.5"/>
+            <circle cx="378" cy="92" r="5" fill="#ffe169"/>
+
+            <!-- Угловые стальные накладки с заклёпками -->
+            <path d="M16 58 C16 28 32 16 68 16 H94 L82 32 H62 C40 32 32 40 32 62 V74 L16 68 Z" fill="#5e5a54" stroke="#1e1915" stroke-width="2.5"/>
+            <path d="M404 58 C404 28 388 16 352 16 H326 L338 32 H358 C380 32 388 40 388 62 V74 L404 68 Z" fill="#5e5a54" stroke="#1e1915" stroke-width="2.5"/>
+            <path d="M16 127 C16 157 32 169 68 169 H94 L82 153 H62 C40 153 32 145 32 123 V111 L16 117 Z" fill="#5e5a54" stroke="#1e1915" stroke-width="2.5"/>
+            <path d="M404 127 C404 157 388 169 352 169 H326 L338 153 H358 C380 153 388 145 388 123 V111 L404 117 Z" fill="#5e5a54" stroke="#1e1915" stroke-width="2.5"/>
+
+            <!-- Неоново-янтарные дуги в нижних углах -->
+            <path d="M24 124 C25 148 40 160 72 161" fill="none" stroke="#ff9f1c" stroke-width="6.5" stroke-linecap="round"/>
+            <path d="M24 124 C25 148 40 160 72 161" fill="none" stroke="#fff3b0" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M396 124 C395 148 380 160 348 161" fill="none" stroke="#ff9f1c" stroke-width="6.5" stroke-linecap="round"/>
+            <path d="M396 124 C395 148 380 160 348 161" fill="none" stroke="#fff3b0" stroke-width="2.5" stroke-linecap="round"/>
+
+            <!-- Угловые индикаторные лампы (3 красные + 1 жёлтая) -->
+            <circle cx="34" cy="36" r="8" fill="#2c1710" stroke="#998772" stroke-width="1.8"/>
+            <circle cx="34" cy="36" r="6" fill="url(#spRedLamp)"/>
+            <circle cx="386" cy="36" r="8" fill="#2c1710" stroke="#998772" stroke-width="1.8"/>
+            <circle cx="386" cy="36" r="6" fill="url(#spRedLamp)"/>
+            <circle cx="34" cy="148" r="8" fill="#2c1710" stroke="#998772" stroke-width="1.8"/>
+            <circle cx="34" cy="148" r="6" fill="url(#spRedLamp)"/>
+            <circle cx="386" cy="148" r="8" fill="#2c1710" stroke="#998772" stroke-width="1.8"/>
+            <circle cx="386" cy="148" r="6" fill="url(#spYellowLamp)"/>
+
+            <!-- Центральная клёпаная бронзовая пластина -->
+            <rect x="64" y="45" width="292" height="96" rx="16" fill="#1c1109" transform="translate(0, 4)"/>
+            <rect x="64" y="45" width="292" height="96" rx="16" fill="url(#spCenterPlate)" stroke="#c79b5b" stroke-width="3"/>
+            <rect x="69" y="50" width="282" height="86" rx="12" fill="none" stroke="#2d1c0f" stroke-width="2" opacity="0.65"/>
+
+            <!-- 4 угловых винта со шлицами -->
+            <g fill="#a6814c" stroke="#2a1b0e" stroke-width="1.8">
+              <circle cx="80" cy="61" r="6.5"/><line x1="76" y1="57" x2="84" y2="65" stroke="#2a1b0e" stroke-width="2"/>
+              <circle cx="340" cy="61" r="6.5"/><line x1="336" y1="65" x2="344" y2="57" stroke="#2a1b0e" stroke-width="2"/>
+              <circle cx="80" cy="125" r="6.5"/><line x1="76" y1="129" x2="84" y2="121" stroke="#2a1b0e" stroke-width="2"/>
+              <circle cx="340" cy="125" r="6.5"/><line x1="336" y1="121" x2="344" y2="129" stroke="#2a1b0e" stroke-width="2"/>
+            </g>
+
+            <!-- Объёмная золотая надпись СПИН -->
+            <text id="spin-label-shadow" x="210" y="116" text-anchor="middle" font-family="Inter, Arial Black, sans-serif" font-weight="900" font-size="68" letter-spacing="4" fill="#3a1604" stroke="#240c02" stroke-width="10" stroke-linejoin="round">СПИН</text>
+            <text id="spin-label" x="210" y="113" text-anchor="middle" font-family="Inter, Arial Black, sans-serif" font-weight="900" font-size="68" letter-spacing="4" fill="url(#spLetterGold)" stroke="#7c2d06" stroke-width="3.2" stroke-linejoin="round">СПИН</text>
+
+            <!-- Звёздные блики на золотых буквах -->
+            <g pointer-events="none">
+              <circle cx="127" cy="63" r="14" fill="url(#spSpark)"/>
+              <path d="M127 49 L129.5 60.5 L141 63 L129.5 65.5 L127 77 L124.5 65.5 L113 63 L124.5 60.5 Z" fill="#fffdf0"/>
+
+              <circle cx="98" cy="112" r="13" fill="url(#spSpark)"/>
+              <path d="M98 100 L100 110 L110 112 L100 114 L98 124 L96 114 L86 112 L96 110 Z" fill="#fff8c9"/>
+
+              <circle cx="322" cy="64" r="11" fill="url(#spSpark)"/>
+              <path d="M322 54 L323.8 62.2 L332 64 L323.8 65.8 L322 74 L320.2 65.8 L312 64 L320.2 62.2 Z" fill="#fff8c9"/>
+            </g>
+          </svg>
+        </button>
+
+        <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-1 sm:gap-2 min-w-0">
+          <button id="btn-turbo" class="brass-btn w-full max-w-[78px] sm:max-w-none sm:w-auto px-2 sm:px-3.5 h-8 sm:h-11 rounded-xl text-[10px] sm:text-xs font-extrabold tracking-wider truncate">ТУРБО</button>
+          <button id="btn-auto" class="brass-btn w-full max-w-[78px] sm:max-w-none sm:w-auto px-2 sm:px-3.5 h-8 sm:h-11 rounded-xl text-[10px] sm:text-xs font-extrabold tracking-wider truncate">АВТО</button>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- МОДАЛКА ВЫБОРА БОНУСА (ОБЫЧНЫЙ / СУПЕР) -->
+  <div id="modal-buy-bonus" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3">
+    <div class="modal-pop cabinet-frame w-full max-w-md rounded-3xl p-4 sm:p-5 flex flex-col gap-3.5">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="font-display font-black text-lg sm:text-xl text-amber-300 tracking-wider">ПОКУПКА БОНУСА</h2>
+          <p class="text-xs text-slate-400">Текущая ставка: <b id="buy-bet-val" class="text-amber-200">20</b></p>
+        </div>
+        <button id="btn-close-buy" class="brass-btn w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- Обычный бонус -->
+        <div class="rounded-2xl p-3.5 bg-slate-900/90 border border-sky-400/50 flex flex-col justify-between gap-3 shadow-[inset_0_0_20px_rgba(56,189,248,0.12)]">
+          <div class="flex flex-col gap-1.5">
+            <span class="inline-block w-fit px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/60 text-sky-300 text-[10px] font-black tracking-widest uppercase">80× СТАВКИ</span>
+            <h3 class="font-display font-black text-base text-sky-200">ЭФИРНЫЙ ПРОРЫВ</h3>
+            <ul class="text-[11px] text-slate-300 space-y-1 list-disc list-inside">
+              <li>8 бесплатных вращений</li>
+              <li>3 Хроно-Сферы гарантированно</li>
+              <li>Несгораемый множитель со старта <b>×1</b></li>
+            </ul>
+          </div>
+          <button id="btn-confirm-regular" class="w-full py-2.5 rounded-xl bg-gradient-to-b from-sky-400 to-sky-600 text-slate-950 font-black text-xs tracking-wider shadow-[0_4px_14px_rgba(56,189,248,0.4)] hover:brightness-110 active:scale-95 transition">
+            КУПИТЬ ЗА <span id="price-regular">1 600.00</span>
+          </button>
+        </div>
+
+        <!-- Супер бонус -->
+        <div class="rounded-2xl p-3.5 bg-slate-900/90 border border-amber-400/70 flex flex-col justify-between gap-3 shadow-[inset_0_0_22px_rgba(251,191,36,0.16)]">
+          <div class="flex flex-col gap-1.5">
+            <span class="inline-block w-fit px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/70 text-amber-200 text-[10px] font-black tracking-widest uppercase">160× СТАВКИ</span>
+            <h3 class="font-display font-black text-base text-amber-300">ЗОЛОТАЯ ПЕРЕГРУЗКА</h3>
+            <ul class="text-[11px] text-slate-300 space-y-1 list-disc list-inside">
+              <li>8 бесплатных вращений</li>
+              <li>4 Хроно-Сферы гарантированно</li>
+              <li>Старт сразу с <b>×2</b> + больше Wild</li>
+            </ul>
+          </div>
+          <button id="btn-confirm-super" class="w-full py-2.5 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 text-amber-950 font-black text-xs tracking-wider shadow-[0_4px_16px_rgba(251,191,36,0.45)] hover:brightness-110 active:scale-95 transition">
+            КУПИТЬ ЗА <span id="price-super">3 200.00</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА ПОЗДРАВЛЕНИЯ О ВЫИГРЫШЕ БОНУСА -->
+  <div id="modal-bonus" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-hidden">
+    <div id="bonus-epic-rays" class="epic-rays"></div>
+    <div id="modal-bonus-card" class="modal-pop bonus-win-card cabinet-frame relative z-10 w-full max-w-sm rounded-3xl p-5 text-center flex flex-col items-center gap-3">
+      <div class="bonus-win-ribbon w-full py-1.5 px-3 rounded-xl font-black text-[11px] sm:text-xs tracking-widest uppercase">
+        ★ ПОЗДРАВЛЯЕМ! БОНУС ВЫИГРАН! ★
+      </div>
+      <span id="bonus-modal-badge" class="inline-block px-3.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/70 text-sky-300 text-xs font-black tracking-widest uppercase">
+        ЭФИРНЫЙ ПРОРЫВ
+      </span>
+      <h2 id="bonus-modal-title" class="font-display font-black text-3xl text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500">
+        8 ФРИСПИНОВ
+      </h2>
+      <div id="bonus-modal-pills" class="flex flex-wrap items-center justify-center gap-2"></div>
+      <p id="bonus-modal-desc" class="text-xs sm:text-sm text-slate-200 leading-relaxed"></p>
+      <button id="btn-start-bonus" class="mt-1 w-full py-3 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 text-amber-950 font-black text-sm tracking-widest uppercase shadow-[0_6px_20px_rgba(251,191,36,0.5)] hover:brightness-110 active:scale-95 transition">
+        ЗАПУСТИТЬ БОНУС
+      </button>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА ИТОГОВ БОНУСА -->
+  <div id="modal-bonus-end" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="modal-pop bonus-win-card cabinet-frame w-full max-w-sm rounded-3xl p-5 text-center flex flex-col items-center gap-3">
+      <div class="bonus-win-ribbon w-full py-1.5 px-3 rounded-xl font-black text-xs tracking-widest uppercase">
+        ★ БОНУС ЗАВЕРШЁН ★
+      </div>
+      <p class="text-xs uppercase tracking-widest text-amber-200/80 font-bold">ОБЩИЙ ВЫИГРЫШ</p>
+      <div id="bonus-end-amount" class="font-display font-black text-4xl text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-amber-500 tabular-nums">
+        0.00
+      </div>
+      <button id="btn-close-bonus-end" class="mt-2 w-full py-3 rounded-2xl bg-gradient-to-b from-sky-400 to-sky-600 text-slate-950 font-black text-sm tracking-widest uppercase shadow-[0_6px_18px_rgba(56,189,248,0.45)] hover:brightness-110 active:scale-95 transition">
+        ЗАБРАТЬ НА БАЛАНС
+      </button>
+    </div>
+  </div>
+
+  <!-- МОДАЛКА ПРАВИЛ И ТАБЛИЦЫ ВЫПЛАТ -->
+  <div id="modal-info" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3">
+    <div class="modal-pop cabinet-frame w-full max-w-md max-h-[86vh] rounded-3xl p-4 sm:p-5 flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-2 shrink-0">
+        <h2 class="font-display font-black text-lg text-amber-300 tracking-wider">ПРАВИЛА И ВЫПЛАТЫ</h2>
+        <button id="btn-close-info" class="brass-btn w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">✕</button>
+      </div>
+      <div class="text-xs text-slate-300 leading-relaxed bg-slate-900/75 border border-amber-500/25 rounded-2xl p-3 shrink-0 space-y-1">
+        <p>• <b>Кластерные выплаты 5+:</b> выигрывают от 5 одинаковых символов, соприкасающихся сторонами (по вертикали/горизонтали).</p>
+        <p>• <b>Каскады и удвоение:</b> сыгравшие символы взрываются, сверху падают новые, а множитель удваивается (×1 → ×2 → ×4 → … → ×128).</p>
+        <p>• <b>Бонус:</b> 3+ Хроно-Сферы запускают 8 ФС с несгораемым множителем.</p>
+      </div>
+      <div id="paytable-grid" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 pr-1"></div>
+    </div>
+  </div>
+
+  <script>
+    const COLS = 5;
+    const ROWS = 5;
+    const BETS = [5, 10, 20, 40, 100, 200, 500];
+    const MULT_STEPS = [1, 2, 4, 8, 16, 32, 64, 128];
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    const formatMoney = (val) =>
+      Number(val).toLocaleString('ru-RU', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+
+    const toSvgUri = (inner) =>
+      `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${inner}</svg>`
+      )}`;
+
+    // Конфигурация 8 символов со сбалансированными коэффициентами выплат
+    const SYMBOLS = {
+      wild: {
+        name: 'Эфирный Реактор',
+        desc: 'WILD • Заменяет все обычные символы в кластере',
+        weight: 5.5,
+        payouts: { 5: 1.4, 7: 3.2, 9: 7.5, 12: 18 }
+      },
+      scatter: {
+        name: 'Хроно-Сфера',
+        desc: 'SCATTER • 3+ запускают 8 ФС (+4 ФС в бонусе)',
+        weight: 4.0,
+        payouts: { 3: 1.5, 4: 4, 5: 10 }
+      },
+      diamond: {
+        name: 'Алмазное Ядро',
+        desc: 'Высший символ кузницы',
+        weight: 10,
+        payouts: { 5: 1.0, 7: 2.2, 9: 5.0, 12: 12 }
+      },
+      ingot: {
+        name: 'Золотой Слиток',
+        desc: 'Высокий символ',
+        weight: 12,
+        payouts: { 5: 0.75, 7: 1.6, 9: 3.8, 12: 9 }
+      },
+      coil: {
+        name: 'Катушка Теслы',
+        desc: 'Высокий символ',
+        weight: 14,
+        payouts: { 5: 0.55, 7: 1.25, 9: 2.9, 12: 6.8 }
+      },
+      crystal: {
+        name: 'Эфирный Кристалл',
+        desc: 'Средний символ',
+        weight: 16,
+        payouts: { 5: 0.45, 7: 1.0, 9: 2.3, 12: 5.2 }
+      },
+      gear: {
+        name: 'Бронзовая Шестерня',
+        desc: 'Базовый символ',
+        weight: 19,
+        payouts: { 5: 0.3, 7: 0.7, 9: 1.6, 12: 3.8 }
+      },
+      valve: {
+        name: 'Паровой Клапан',
+        desc: 'Базовый символ',
+        weight: 20,
+        payouts: { 5: 0.25, 7: 0.6, 9: 1.4, 12: 3.2 }
+      }
+    };
+
+    const ALL_KEYS = Object.keys(SYMBOLS);
+    const REG_KEYS = ALL_KEYS.filter((k) => k !== 'wild' && k !== 'scatter');
+
+    // Кэшированные 3D SVG-спрайты с объёмным светом, гранями и тенями
+    const SPRITES = {
+      wild: toSvgUri(`
+        <defs>
+          <linearGradient id="wBrass" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#5c3612"/>
+            <stop offset="28%" stop-color="#f6cf78"/>
+            <stop offset="52%" stop-color="#c4832c"/>
+            <stop offset="82%" stop-color="#ffe7a8"/>
+            <stop offset="100%" stop-color="#47260b"/>
+          </linearGradient>
+          <linearGradient id="wCap" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fff2c2"/>
+            <stop offset="45%" stop-color="#cf8f34"/>
+            <stop offset="100%" stop-color="#4e2b0d"/>
+          </linearGradient>
+          <radialGradient id="wOrb" cx="38%" cy="34%" r="65%">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="30%" stop-color="#7dd3fc"/>
+            <stop offset="68%" stop-color="#0284c7"/>
+            <stop offset="100%" stop-color="#082f49"/>
+          </radialGradient>
+          <linearGradient id="wGlass" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.5"/>
+            <stop offset="25%" stop-color="#bae6fd" stop-opacity="0.1"/>
+            <stop offset="75%" stop-color="#0ea5e9" stop-opacity="0.08"/>
+            <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0.4"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="87" rx="33" ry="8" fill="#000000" opacity="0.55"/>
+        <ellipse cx="50" cy="79" rx="30" ry="10" fill="#3a2009" stroke="#1f1104" stroke-width="2"/>
+        <path d="M20 71 V79 A30 10 0 0 0 80 79 V71 Z" fill="url(#wBrass)" stroke="#2b1706" stroke-width="1.8"/>
+        <ellipse cx="50" cy="71" rx="30" ry="10" fill="url(#wCap)" stroke="#fde68a" stroke-width="1.4"/>
+        <rect x="24" y="27" width="52" height="44" rx="12" fill="#06192c" stroke="#38bdf8" stroke-width="2"/>
+        <ellipse cx="50" cy="49" rx="22" ry="22" fill="#38bdf8" opacity="0.25"/>
+        <circle cx="50" cy="49" r="18" fill="url(#wOrb)" stroke="#e0f2fe" stroke-width="1.6"/>
+        <ellipse cx="44" cy="42" rx="6" ry="3.8" fill="#ffffff" opacity="0.72" transform="rotate(-28 44 42)"/>
+        <path d="M27 42 L35 47 L31 54 M73 41 L64 47 L69 55 M38 31 L45 36 M62 67 L55 61" fill="none" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round"/>
+        <rect x="25" y="28" width="50" height="42" rx="11" fill="url(#wGlass)"/>
+        <rect x="20" y="25" width="7" height="48" rx="3" fill="url(#wBrass)" stroke="#291506" stroke-width="1.5"/>
+        <rect x="73" y="25" width="7" height="48" rx="3" fill="url(#wBrass)" stroke="#291506" stroke-width="1.5"/>
+        <path d="M20 20 V29 A30 10 0 0 0 80 29 V20 Z" fill="url(#wBrass)" stroke="#2b1706" stroke-width="1.8"/>
+        <ellipse cx="50" cy="20" rx="30" ry="10" fill="url(#wCap)" stroke="#fef08a" stroke-width="1.6"/>
+        <ellipse cx="50" cy="20" rx="16" ry="5" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.5"/>
+        <ellipse cx="50" cy="19.5" rx="9" ry="2.6" fill="#ffffff" opacity="0.8"/>
+        <circle cx="29" cy="26" r="2" fill="#fef08a"/><circle cx="71" cy="26" r="2" fill="#fef08a"/>
+        <circle cx="29" cy="76" r="2" fill="#fef08a"/><circle cx="71" cy="76" r="2" fill="#fef08a"/>
+      `),
+      scatter: toSvgUri(`
+        <defs>
+          <linearGradient id="sGold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff7c2"/>
+            <stop offset="32%" stop-color="#f6be3b"/>
+            <stop offset="68%" stop-color="#b46312"/>
+            <stop offset="100%" stop-color="#4e2306"/>
+          </linearGradient>
+          <radialGradient id="sDial" cx="40%" cy="32%" r="70%">
+            <stop offset="0%" stop-color="#7dd3fc"/>
+            <stop offset="45%" stop-color="#1d4ed8"/>
+            <stop offset="85%" stop-color="#1e1b4b"/>
+            <stop offset="100%" stop-color="#09071a"/>
+          </radialGradient>
+          <linearGradient id="sSand" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fef9c3"/>
+            <stop offset="55%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#b45309"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="89" rx="30" ry="7" fill="#000000" opacity="0.55"/>
+        <rect x="44" y="6" width="12" height="10" rx="3" fill="url(#sGold)" stroke="#3b1905" stroke-width="1.6"/>
+        <circle cx="50" cy="8" r="5" fill="none" stroke="#fde047" stroke-width="2.2"/>
+        <rect x="70" y="15" width="9" height="8" rx="2.5" fill="url(#sGold)" stroke="#3b1905" stroke-width="1.5" transform="rotate(36 74 19)"/>
+        <circle cx="50" cy="54" r="35" fill="#431d05"/>
+        <circle cx="50" cy="50" r="35" fill="url(#sGold)" stroke="#3a1904" stroke-width="2.2"/>
+        <circle cx="50" cy="50" r="28" fill="url(#sDial)" stroke="#fef08a" stroke-width="2"/>
+        <ellipse cx="50" cy="50" rx="39" ry="14" fill="none" stroke="#38bdf8" stroke-width="2.4" opacity="0.85" transform="rotate(-24 50 50)"/>
+        <path d="M37 31 H63 L53 50 L63 69 H37 L47 50 Z" fill="#e0f2fe" fill-opacity="0.22" stroke="#bae6fd" stroke-width="1.8" stroke-linejoin="round"/>
+        <polygon points="41,34 59,34 50,48" fill="url(#sSand)"/>
+        <polygon points="40,67 60,67 50,55" fill="url(#sSand)"/>
+        <line x1="50" y1="48" x2="50" y2="62" stroke="#fef08a" stroke-width="2.2" stroke-linecap="round"/>
+        <rect x="35" y="28" width="30" height="4.5" rx="2" fill="url(#sGold)" stroke="#451a03" stroke-width="1"/>
+        <rect x="35" y="67.5" width="30" height="4.5" rx="2" fill="url(#sGold)" stroke="#451a03" stroke-width="1"/>
+        <path d="M29 39 A24 24 0 0 1 63 29" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity="0.58"/>
+        <circle cx="50" cy="18" r="2.2" fill="#fffbeb"/><circle cx="82" cy="50" r="2.2" fill="#fffbeb"/>
+        <circle cx="50" cy="82" r="2.2" fill="#fde68a"/><circle cx="18" cy="50" r="2.2" fill="#fffbeb"/>
+      `),
+      diamond: toSvgUri(`
+        <defs>
+          <linearGradient id="dTop" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="55%" stop-color="#bae6fd"/>
+            <stop offset="100%" stop-color="#38bdf8"/>
+          </linearGradient>
+          <linearGradient id="dLeft" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#7dd3fc"/>
+            <stop offset="100%" stop-color="#1d4ed8"/>
+          </linearGradient>
+          <linearGradient id="dMid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#e0f2fe"/>
+            <stop offset="45%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#1e40af"/>
+          </linearGradient>
+          <linearGradient id="dRight" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#2563eb"/>
+            <stop offset="100%" stop-color="#172554"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="89" rx="24" ry="6" fill="#000000" opacity="0.48"/>
+        <polygon points="28,15 72,15 88,37 50,87 12,37" fill="#0f2862" stroke="#e0f2fe" stroke-width="2.2" stroke-linejoin="round"/>
+        <polygon points="28,15 72,15 64,29 36,29" fill="url(#dTop)"/>
+        <polygon points="28,15 36,29 12,37" fill="#bae6fd"/>
+        <polygon points="72,15 88,37 64,29" fill="#38bdf8"/>
+        <polygon points="36,29 64,29 70,37 30,37" fill="#ffffff" opacity="0.72"/>
+        <polygon points="12,37 30,37 36,29" fill="#7dd3fc"/>
+        <polygon points="88,37 64,29 70,37" fill="#0284c7"/>
+        <polygon points="12,37 30,37 50,87" fill="url(#dLeft)"/>
+        <polygon points="30,37 50,37 50,87" fill="url(#dMid)"/>
+        <polygon points="50,37 70,37 50,87" fill="#2563eb"/>
+        <polygon points="70,37 88,37 50,87" fill="url(#dRight)"/>
+        <polyline points="12,37 88,37" stroke="#f0f9ff" stroke-width="1.8" opacity="0.85"/>
+        <polyline points="30,37 50,87 70,37" fill="none" stroke="#bae6fd" stroke-width="1.4" opacity="0.7"/>
+        <path d="M31 20 L33 25 L38 27 L33 29 L31 34 L29 29 L24 27 L29 25 Z" fill="#ffffff"/>
+        <path d="M68 33 L69.5 36.5 L73 38 L69.5 39.5 L68 43 L66.5 39.5 L63 38 L66.5 36.5 Z" fill="#ffffff" opacity="0.9"/>
+      `),
+      ingot: toSvgUri(`
+        <defs>
+          <linearGradient id="iFaceTop" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fffde0"/>
+            <stop offset="35%" stop-color="#fde047"/>
+            <stop offset="72%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#d97706"/>
+          </linearGradient>
+          <linearGradient id="iFaceLeft" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#92400e"/>
+          </linearGradient>
+          <linearGradient id="iFaceRight" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#b45309"/>
+            <stop offset="100%" stop-color="#451a03"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="52" cy="84" rx="36" ry="9" fill="#000000" opacity="0.55"/>
+        <polygon points="10,63 54,19 88,31 90,45 44,85 12,73" fill="#4a1e04"/>
+        <polygon points="14,57 54,19 84,30 44,68" fill="url(#iFaceTop)" stroke="#fef9c3" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="22,55 54,25 74,32 42,62" fill="none" stroke="#b45309" stroke-width="2" opacity="0.65"/>
+        <polygon points="14,57 44,68 44,83 11,71" fill="url(#iFaceLeft)" stroke="#fde68a" stroke-width="1.5" stroke-linejoin="round"/>
+        <polygon points="44,68 84,30 89,44 44,83" fill="url(#iFaceRight)" stroke="#d97706" stroke-width="1.5" stroke-linejoin="round"/>
+        <polygon points="46,43 56,37 60,44 50,50" fill="none" stroke="#92400e" stroke-width="2" opacity="0.72"/>
+        <path d="M24 53 L53 26" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" opacity="0.75"/>
+        <path d="M54 19 L56 24 L61 26 L56 28 L54 33 L52 28 L47 26 L52 24 Z" fill="#ffffff"/>
+      `),
+      coil: toSvgUri(`
+        <defs>
+          <linearGradient id="cMetal" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#334155"/>
+            <stop offset="30%" stop-color="#e2e8f0"/>
+            <stop offset="55%" stop-color="#94a3b8"/>
+            <stop offset="85%" stop-color="#f8fafc"/>
+            <stop offset="100%" stop-color="#1e293b"/>
+          </linearGradient>
+          <linearGradient id="cWire" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#431407"/>
+            <stop offset="28%" stop-color="#fb923c"/>
+            <stop offset="48%" stop-color="#fed7aa"/>
+            <stop offset="72%" stop-color="#c2410c"/>
+            <stop offset="100%" stop-color="#2c0b03"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="87" rx="34" ry="8" fill="#000000" opacity="0.58"/>
+        <path d="M18 71 V78 A32 10 0 0 0 82 78 V71 Z" fill="url(#cMetal)" stroke="#0f172a" stroke-width="1.8"/>
+        <ellipse cx="50" cy="71" rx="32" ry="10" fill="#cbd5e1" stroke="#334155" stroke-width="1.8"/>
+        <rect x="26" y="25" width="48" height="46" rx="4" fill="url(#cWire)" stroke="#431407" stroke-width="1.8"/>
+        <path d="M26 32 Q50 38 74 32 M26 39 Q50 45 74 39 M26 46 Q50 52 74 46 M26 53 Q50 59 74 53 M26 60 Q50 66 74 60" fill="none" stroke="#7c2d12" stroke-width="2.4"/>
+        <path d="M28 30 Q50 36 72 30 M28 37 Q50 43 72 37 M28 44 Q50 50 72 44 M28 51 Q50 57 72 51 M28 58 Q50 64 72 58" fill="none" stroke="#fdba74" stroke-width="1.4" opacity="0.7"/>
+        <path d="M20 41 L37 37 L46 47 L63 40 L80 46" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+        <path d="M20 41 L37 37 L46 47 L63 40 L80 46" fill="none" stroke="#fef9c3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M22 57 L41 53 L53 62 L76 54" fill="none" stroke="#fbbf24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+        <path d="M22 57 L41 53 L53 62 L76 54" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M18 19 V26 A32 10 0 0 0 82 26 V19 Z" fill="url(#cMetal)" stroke="#0f172a" stroke-width="1.8"/>
+        <ellipse cx="50" cy="19" rx="32" ry="10" fill="#e2e8f0" stroke="#475569" stroke-width="1.8"/>
+        <ellipse cx="50" cy="19" rx="14" ry="4.5" fill="#475569" stroke="#f8fafc" stroke-width="1.4"/>
+      `),
+      crystal: toSvgUri(`
+        <defs>
+          <linearGradient id="crL" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#e0f2fe"/>
+            <stop offset="50%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#4f46e5"/>
+          </linearGradient>
+          <linearGradient id="crM" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#a5f3fc"/>
+            <stop offset="45%" stop-color="#6366f1"/>
+            <stop offset="100%" stop-color="#581c87"/>
+          </linearGradient>
+          <linearGradient id="crR" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#9333ea"/>
+            <stop offset="100%" stop-color="#2e1065"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="90" rx="22" ry="5.5" fill="#000000" opacity="0.5"/>
+        <g transform="rotate(14 50 50)">
+          <polygon points="50,8 71,28 66,74 50,91 34,74 29,28" fill="#1e1b4b" stroke="#e0e7ff" stroke-width="2" stroke-linejoin="round"/>
+          <polygon points="50,8 41,28 29,28" fill="#ffffff" opacity="0.9"/>
+          <polygon points="50,8 59,28 41,28" fill="#7dd3fc"/>
+          <polygon points="50,8 71,28 59,28" fill="#818cf8"/>
+          <polygon points="29,28 41,28 41,73 34,74" fill="url(#crL)"/>
+          <polygon points="41,28 59,28 59,73 41,73" fill="url(#crM)"/>
+          <polygon points="59,28 71,28 66,74 59,73" fill="url(#crR)"/>
+          <polygon points="34,74 41,73 50,91" fill="#38bdf8"/>
+          <polygon points="41,73 59,73 50,91" fill="#6366f1"/>
+          <polygon points="59,73 66,74 50,91" fill="#3b0764"/>
+          <line x1="41" y1="28" x2="41" y2="73" stroke="#ffffff" stroke-width="1.6" opacity="0.8"/>
+          <line x1="59" y1="28" x2="59" y2="73" stroke="#c4b5fd" stroke-width="1.2" opacity="0.65"/>
+          <path d="M40 25 L42 29 L46 31 L42 33 L40 37 L38 33 L34 31 L38 29 Z" fill="#ffffff"/>
+        </g>
+      `),
+      gear: toSvgUri(`
+        <defs>
+          <linearGradient id="gFace" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fde68a"/>
+            <stop offset="38%" stop-color="#cd8c42"/>
+            <stop offset="75%" stop-color="#854d1e"/>
+            <stop offset="100%" stop-color="#3f2109"/>
+          </linearGradient>
+          <linearGradient id="gRim" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#9a5c28"/>
+            <stop offset="100%" stop-color="#2c1506"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="87" rx="34" ry="8" fill="#000000" opacity="0.55"/>
+        <g transform="translate(0, 5)">
+          <circle cx="50" cy="48" r="32" fill="none" stroke="#361a07" stroke-width="15" stroke-dasharray="14 11"/>
+          <circle cx="50" cy="48" r="28" fill="#2e1606"/>
+        </g>
+        <g>
+          <circle cx="50" cy="48" r="32" fill="none" stroke="url(#gFace)" stroke-width="14" stroke-dasharray="14 11"/>
+          <circle cx="50" cy="48" r="29" fill="url(#gFace)" stroke="#4a250a" stroke-width="2.2"/>
+          <circle cx="50" cy="48" r="22" fill="url(#gRim)" stroke="#fde68a" stroke-width="1.5"/>
+          <circle cx="50" cy="48" r="15" fill="url(#gFace)" stroke="#3e1e08" stroke-width="2"/>
+          <circle cx="50" cy="48" r="8" fill="#0c121e" stroke="#f6c873" stroke-width="2.5"/>
+          <circle cx="50" cy="29" r="2.6" fill="#fef3c7" stroke="#451a03" stroke-width="1"/>
+          <circle cx="69" cy="48" r="2.6" fill="#fef3c7" stroke="#451a03" stroke-width="1"/>
+          <circle cx="50" cy="67" r="2.6" fill="#d97706" stroke="#451a03" stroke-width="1"/>
+          <circle cx="31" cy="48" r="2.6" fill="#fef3c7" stroke="#451a03" stroke-width="1"/>
+          <path d="M29 34 A25 25 0 0 1 66 28" fill="none" stroke="#fffbeb" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
+        </g>
+      `),
+      valve: toSvgUri(`
+        <defs>
+          <linearGradient id="vPipe" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f7d38c"/>
+            <stop offset="35%" stop-color="#b97836"/>
+            <stop offset="75%" stop-color="#693b14"/>
+            <stop offset="100%" stop-color="#2e1606"/>
+          </linearGradient>
+          <linearGradient id="vPipeV" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#5a3110"/>
+            <stop offset="35%" stop-color="#f3c674"/>
+            <stop offset="72%" stop-color="#9e5d24"/>
+            <stop offset="100%" stop-color="#361a07"/>
+          </linearGradient>
+          <linearGradient id="vWheel" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fca5a5"/>
+            <stop offset="40%" stop-color="#dc2626"/>
+            <stop offset="85%" stop-color="#7f1d1d"/>
+            <stop offset="100%" stop-color="#450a0a"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="50" cy="86" rx="34" ry="8" fill="#000000" opacity="0.55"/>
+        <rect x="20" y="54" width="60" height="22" rx="4" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
+        <ellipse cx="18" cy="65" rx="7" ry="15" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
+        <ellipse cx="18" cy="65" rx="3.5" ry="9" fill="#090d16" stroke="#fde68a" stroke-width="1"/>
+        <ellipse cx="82" cy="65" rx="7" ry="15" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
+        <ellipse cx="82" cy="65" rx="3.5" ry="9" fill="#090d16" stroke="#fde68a" stroke-width="1"/>
+        <rect x="40" y="34" width="20" height="26" rx="3" fill="url(#vPipeV)" stroke="#2b1405" stroke-width="1.8"/>
+        <rect x="35" y="42" width="30" height="8" rx="3" fill="url(#vPipe)" stroke="#2b1405" stroke-width="1.6"/>
+        <rect x="46" y="22" width="8" height="16" fill="url(#vPipeV)" stroke="#2b1405" stroke-width="1.4"/>
+        <ellipse cx="50" cy="24" rx="28" ry="11" fill="none" stroke="#450a0a" stroke-width="7"/>
+        <ellipse cx="50" cy="21" rx="28" ry="11" fill="none" stroke="url(#vWheel)" stroke-width="6.5"/>
+        <line x1="25" y1="21" x2="75" y2="21" stroke="#b91c1c" stroke-width="4.5"/>
+        <line x1="50" y1="11" x2="50" y2="31" stroke="#991b1b" stroke-width="4.5"/>
+        <ellipse cx="50" cy="21" rx="7" ry="4" fill="url(#vPipe)" stroke="#fef08a" stroke-width="1.4"/>
+        <path d="M27 17 A25 9 0 0 1 66 13" fill="none" stroke="#fecaca" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+      `)
+    };
+
+    /**
+     * Процедурный звуковой синтезатор на Web Audio API (усиленная громкость + лимитер)
+     */
+    class SoundEngine {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+        this.sfxBus = null;
+      }
+
+      _getCtx() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            this.ctx = new AC();
+            const comp = this.ctx.createDynamicsCompressor();
+            comp.threshold.value = -10;
+            comp.knee.value = 12;
+            comp.ratio.value = 4;
+            comp.attack.value = 0.003;
+            comp.release.value = 0.12;
+
+            const master = this.ctx.createGain();
+            master.gain.value = 2.4; // Усиленный уровень звуковых эффектов
+            master.connect(comp).connect(this.ctx.destination);
+            this.sfxBus = master;
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return this.ctx;
+      }
+
+      click() {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(560, t);
+        osc.frequency.exponentialRampToValueAtTime(190, t + 0.045);
+        g.gain.setValueAtTime(0.26, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        osc.connect(g).connect(this.sfxBus);
+        osc.start(t);
+        osc.stop(t + 0.055);
+      }
+
+      spinStart() {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+
+        // 1. Плотный механический импульс рычага
+        const thud = ctx.createOscillator();
+        const thudGain = ctx.createGain();
+        thud.type = 'sine';
+        thud.frequency.setValueAtTime(125, t);
+        thud.frequency.exponentialRampToValueAtTime(52, t + 0.09);
+        thudGain.gain.setValueAtTime(0.36, t);
+        thudGain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+        thud.connect(thudGain).connect(this.sfxBus);
+        thud.start(t);
+        thud.stop(t + 0.105);
+
+        // 2. Чёткий часовой щелчок храповика
+        const tick = ctx.createOscillator();
+        const tickGain = ctx.createGain();
+        tick.type = 'triangle';
+        tick.frequency.setValueAtTime(920, t + 0.015);
+        tick.frequency.exponentialRampToValueAtTime(420, t + 0.05);
+        tickGain.gain.setValueAtTime(0.16, t + 0.015);
+        tickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.055);
+        tick.connect(tickGain).connect(this.sfxBus);
+        tick.start(t + 0.015);
+        tick.stop(t + 0.06);
+
+        // 3. Воздушный шелест запуска барабанов
+        const bufSize = Math.floor(ctx.sampleRate * 0.12);
+        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1150, t);
+        filter.frequency.exponentialRampToValueAtTime(480, t + 0.12);
+        filter.Q.value = 1.6;
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.18, t);
+        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        noise.connect(filter).connect(nGain).connect(this.sfxBus);
+        noise.start(t);
+      }
+
+      reelStop(col = 0) {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(155 + col * 14, t);
+        osc.frequency.exponentialRampToValueAtTime(56, t + 0.07);
+        g.gain.setValueAtTime(0.38, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+        osc.connect(g).connect(this.sfxBus);
+        osc.start(t);
+        osc.stop(t + 0.085);
+      }
+
+      scatterHit(n = 1) {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const freq = 520 + n * 115;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.28, t + 0.24);
+        g.gain.setValueAtTime(0.38, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(g).connect(this.sfxBus);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      }
+
+      cascadeWin(multIdx = 0) {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        const base = 350 * Math.pow(1.11, Math.min(multIdx, 6));
+        // Гармонический звонкий аккорд с кристальным обертоном
+        [1, 1.25, 1.5, 2].forEach((ratio, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = i === 3 ? 'sine' : 'triangle';
+          const st = t + i * 0.04;
+          osc.frequency.setValueAtTime(base * ratio, st);
+          g.gain.setValueAtTime(i === 3 ? 0.18 : 0.3, st);
+          g.gain.exponentialRampToValueAtTime(0.001, st + 0.3);
+          osc.connect(g).connect(this.sfxBus);
+          osc.start(st);
+          osc.stop(st + 0.32);
+        });
+      }
+
+      clusterExplode(multIdx = 0) {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+
+        // 1. Плотный удар кузнечной детонации
+        const sub = ctx.createOscillator();
+        const subG = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(175 + multIdx * 18, t);
+        sub.frequency.exponentialRampToValueAtTime(42, t + 0.17);
+        subG.gain.setValueAtTime(0.42, t);
+        subG.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        sub.connect(subG).connect(this.sfxBus);
+        sub.start(t);
+        sub.stop(t + 0.19);
+
+        // 2. Искристый выброс пара и плазмы
+        const bufLen = Math.floor(ctx.sampleRate * 0.2);
+        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+        const ch = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) {
+          ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.6);
+        }
+        const noise = ctx.createBufferSource();
+        noise.buffer = buf;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(2200 + multIdx * 240, t);
+        bp.frequency.exponentialRampToValueAtTime(680, t + 0.19);
+        bp.Q.value = 1.2;
+        const nG = ctx.createGain();
+        nG.gain.setValueAtTime(0.24, t);
+        nG.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+        noise.connect(bp).connect(nG).connect(this.sfxBus);
+        noise.start(t);
+
+        // 3. Звон разлетающихся золотых и эфирных осколков
+        const pitchBase = 1350 + Math.min(multIdx, 5) * 180;
+        for (let k = 0; k < 4; k++) {
+          const st = t + 0.02 + k * 0.028;
+          const ping = ctx.createOscillator();
+          const pg = ctx.createGain();
+          ping.type = 'sine';
+          ping.frequency.setValueAtTime(pitchBase + k * 290 + Math.random() * 140, st);
+          pg.gain.setValueAtTime(0.14, st);
+          pg.gain.exponentialRampToValueAtTime(0.001, st + 0.13);
+          ping.connect(pg).connect(this.sfxBus);
+          ping.start(st);
+          ping.stop(st + 0.14);
+        }
+      }
+
+      bonusTriggerEpic(isSuper = false) {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+
+        const sub = ctx.createOscillator();
+        const subG = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(65, t);
+        sub.frequency.exponentialRampToValueAtTime(135, t + 0.45);
+        subG.gain.setValueAtTime(0.45, t);
+        subG.gain.exponentialRampToValueAtTime(0.001, t + 0.68);
+        sub.connect(subG).connect(this.sfxBus);
+        sub.start(t);
+        sub.stop(t + 0.7);
+
+        const notes = isSuper
+          ? [293.66, 440, 554.37, 659.25, 880, 1174.66]
+          : [261.63, 392, 523.25, 659.25, 783.99];
+        notes.forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          const st = t + i * 0.065;
+          osc.frequency.setValueAtTime(f, st);
+          g.gain.setValueAtTime(0.34, st);
+          g.gain.exponentialRampToValueAtTime(0.001, st + 0.58);
+          osc.connect(g).connect(this.sfxBus);
+          osc.start(st);
+          osc.stop(st + 0.6);
+        });
+      }
+
+      fanfare() {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+        [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, t + i * 0.08);
+          g.gain.setValueAtTime(0.38, t + i * 0.08);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.08 + 0.48);
+          osc.connect(g).connect(this.sfxBus);
+          osc.start(t + i * 0.08);
+          osc.stop(t + i * 0.08 + 0.5);
+        });
+      }
+
+      /**
+       * Победный звук в стиле казино Лас-Вегаса:
+       * яркая колокольная фанфара джекпота + медный аккорд + звонкий каскад золотых монет
+       */
+      vegasJackpotWin(isSuper = false) {
+        const ctx = this._getCtx();
+        if (!ctx) return;
+        const t = ctx.currentTime;
+
+        // 1. Быстрая восходящая фанфара-трель Лас-Вегаса (C5 → E5 → G5 → C6 → E6 → G6 → C7)
+        const melody = isSuper
+          ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0, 1567.98, 2093.0]
+          : [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
+
+        melody.forEach((freq, i) => {
+          const st = t + i * 0.075;
+          // Основной яркий тон (колокольчик/духовые)
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, st);
+          g.gain.setValueAtTime(0.001, st);
+          g.gain.linearRampToValueAtTime(0.34, st + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, st + (i === melody.length - 1 ? 0.72 : 0.34));
+          osc.connect(g).connect(this.sfxBus);
+          osc.start(st);
+          osc.stop(st + 0.76);
+
+          // Звенящий обертон казино-колокольчика
+          const bell = ctx.createOscillator();
+          const bg = ctx.createGain();
+          bell.type = 'sine';
+          bell.frequency.setValueAtTime(freq * 2, st);
+          bg.gain.setValueAtTime(0.14, st);
+          bg.gain.exponentialRampToValueAtTime(0.001, st + 0.28);
+          bell.connect(bg).connect(this.sfxBus);
+          bell.start(st);
+          bell.stop(st + 0.3);
+        });
+
+        // 2. Торжественный финальный мажорный аккорд (эффект «Big Win!»)
+        const chordTime = t + melody.length * 0.072;
+        [261.63, 329.63, 392.0, 523.25, 659.25, 1046.5].forEach((freq) => {
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, chordTime);
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(2400, chordTime);
+          filter.frequency.exponentialRampToValueAtTime(900, chordTime + 0.85);
+          g.gain.setValueAtTime(0.001, chordTime);
+          g.gain.linearRampToValueAtTime(0.11, chordTime + 0.025);
+          g.gain.exponentialRampToValueAtTime(0.001, chordTime + 0.9);
+          osc.connect(filter).connect(g).connect(this.sfxBus);
+          osc.start(chordTime);
+          osc.stop(chordTime + 0.92);
+        });
+
+        // 3. Звонкий каскад сыплющихся золотых монет в лоток автомата
+        const coinCount = isSuper ? 18 : 13;
+        for (let k = 0; k < coinCount; k++) {
+          const ct = t + 0.24 + k * 0.075 + Math.random() * 0.025;
+          const baseF = 2400 + Math.random() * 1400;
+          const coin = ctx.createOscillator();
+          const cg = ctx.createGain();
+          coin.type = 'sine';
+          coin.frequency.setValueAtTime(baseF, ct);
+          coin.frequency.setValueAtTime(baseF * 1.24, ct + 0.022);
+          cg.gain.setValueAtTime(0.15, ct);
+          cg.gain.exponentialRampToValueAtTime(0.001, ct + 0.095);
+          coin.connect(cg).connect(this.sfxBus);
+          coin.start(ct);
+          coin.stop(ct + 0.1);
+        }
+      }
+    }
+
+    /**
+     * Процедурный стимпанк-саундтрек на Web Audio API
+     */
+    class MusicEngine {
+      constructor() {
+        this.ctx = null;
+        this.bus = null;
+        this.playing = false;
+        this.intense = false;
+        this.step = 0;
+        this.timer = null;
+      }
+
+      start() {
+        if (this.playing) {
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return;
+        }
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.ratio.value = 3.5;
+
+          this.bus = this.ctx.createGain();
+          this.bus.gain.value = 0.28;
+          this.bus.connect(comp).connect(this.ctx.destination);
+
+          this.playing = true;
+          this._tick();
+        } catch (e) {
+          this.playing = false;
+        }
+      }
+
+      setIntense(flag) {
+        this.intense = !!flag;
+      }
+
+      _tick() {
+        if (!this.playing || !this.ctx) return;
+        if (this.ctx.state === 'running') {
+          const t = this.ctx.currentTime;
+          const bassSeq = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+          const arpSeq = [220, 261.63, 329.63, 440, 392, 329.63, 293.66, 329.63];
+          const idx = this.step % 8;
+
+          // Глубокий бас кузницы
+          if (this.step % 2 === 0) {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(bassSeq[idx], t);
+            g.gain.setValueAtTime(0.24, t);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+            osc.connect(g).connect(this.bus);
+            osc.start(t);
+            osc.stop(t + 0.36);
+          }
+
+          // Часовое арпеджио
+          const arp = this.ctx.createOscillator();
+          const ag = this.ctx.createGain();
+          arp.type = 'sine';
+          const freq = arpSeq[idx] * (this.intense ? 1.5 : 1);
+          arp.frequency.setValueAtTime(freq, t);
+          ag.gain.setValueAtTime(this.intense ? 0.16 : 0.11, t);
+          ag.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+          arp.connect(ag).connect(this.bus);
+          arp.start(t);
+          arp.stop(t + 0.24);
+
+          this.step++;
+        }
+        const interval = this.intense ? 190 : 260;
+        this.timer = setTimeout(() => this._tick(), interval);
+      }
+    }
+
+    /**
+     * Слой спецэффектов Canvas: фрактальные разряды, вспышки, осколки, энергетические сферы и фонтаны монет
+     */
+    class FXLayer {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.bolts = [];
+        this.waves = [];
+        this.particles = [];
+        this.flashes = [];
+        this.orbs = [];
+        this.active = false;
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+      }
+
+      resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        this.w = window.innerWidth;
+        this.h = window.innerHeight;
+        this.canvas.width = this.w * dpr;
+        this.canvas.height = this.h * dpr;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      _tierPalette(multIdx = 0) {
+        if (multIdx >= 3) {
+          return {
+            wave: '254, 240, 138',
+            waveAlt: '251, 113, 133',
+            bolt: '251, 113, 133',
+            colors: ['#ffffff', '#fef08a', '#fb7185', '#38bdf8', '#f59e0b']
+          };
+        }
+        if (multIdx === 2) {
+          return {
+            wave: '232, 121, 249',
+            waveAlt: '56, 189, 248',
+            bolt: '192, 132, 252',
+            colors: ['#fae8ff', '#e879f9', '#38bdf8', '#fde047', '#ffffff']
+          };
+        }
+        if (multIdx === 1) {
+          return {
+            wave: '56, 189, 248',
+            waveAlt: '253, 224, 71',
+            bolt: '56, 189, 248',
+            colors: ['#e0f2fe', '#38bdf8', '#fde047', '#ffffff', '#0ea5e9']
+          };
+        }
+        return {
+          wave: '251, 191, 36',
+          waveAlt: '251, 146, 60',
+          bolt: '251, 191, 36',
+          colors: ['#fffbeb', '#fef08a', '#f59e0b', '#fb923c', '#ffffff']
+        };
+      }
+
+      _buildFractalBolt(x1, y1, x2, y2, segments = 5, jitter = 18) {
+        const pts = [{ x: x1, y: y1 }];
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        for (let i = 1; i < segments; i++) {
+          const t = i / segments;
+          const off = (Math.random() - 0.5) * 2 * jitter;
+          pts.push({ x: x1 + dx * t + nx * off, y: y1 + dy * t + ny * off });
+        }
+        pts.push({ x: x2, y: y2 });
+        return pts;
+      }
+
+      _run() {
+        if (this.active) return;
+        this.active = true;
+
+        const frame = () => {
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, this.w, this.h);
+
+          // 1. Вспышки-звёзды в центрах сыгравших ячеек
+          for (let i = this.flashes.length - 1; i >= 0; i--) {
+            const fl = this.flashes[i];
+            fl.r += fl.grow;
+            fl.rot += fl.rotSpeed;
+            fl.a -= fl.decay;
+            if (fl.a <= 0) {
+              this.flashes.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.translate(fl.x, fl.y);
+            ctx.rotate(fl.rot);
+            ctx.globalAlpha = Math.max(0, fl.a);
+
+            const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, fl.r);
+            grad.addColorStop(0, '#ffffff');
+            grad.addColorStop(0.35, `rgba(${fl.rgb}, 0.85)`);
+            grad.addColorStop(1, `rgba(${fl.rgb}, 0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(0, 0, fl.r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 4-лучевая крестовая звезда
+            ctx.fillStyle = '#ffffff';
+            const arm = fl.r * 1.15;
+            const thick = Math.max(1.8, fl.r * 0.14);
+            for (let k = 0; k < 2; k++) {
+              ctx.rotate(Math.PI * 0.5);
+              ctx.beginPath();
+              ctx.moveTo(-arm, 0);
+              ctx.quadraticCurveTo(0, -thick, arm, 0);
+              ctx.quadraticCurveTo(0, thick, -arm, 0);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          // 2. Ударные кольца (обычные и стимпанк-шестерёнчатые пунктирные)
+          for (let i = this.waves.length - 1; i >= 0; i--) {
+            const wv = this.waves[i];
+            wv.r += wv.speed * 0.72;
+            wv.a -= (wv.decay || 0.024);
+            if (wv.rotSpeed) wv.rot = (wv.rot || 0) + wv.rotSpeed;
+            if (wv.a <= 0) {
+              this.waves.splice(i, 1);
+              continue;
+            }
+            ctx.save();
+            ctx.translate(wv.x, wv.y);
+            if (wv.rot) ctx.rotate(wv.rot);
+            if (wv.dashed) ctx.setLineDash([8, 6]);
+            ctx.strokeStyle = `rgba(${wv.rgb}, ${wv.a})`;
+            ctx.lineWidth = wv.lw || 2.8;
+            ctx.beginPath();
+            ctx.arc(0, 0, wv.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 3. Фрактальные энергетические дуги между символами кластера
+          for (let i = this.bolts.length - 1; i >= 0; i--) {
+            const b = this.bolts[i];
+            b.a -= (b.decay || 0.028);
+            if (b.a <= 0) {
+              this.bolts.splice(i, 1);
+              continue;
+            }
+            const rgb = b.rgb || '56, 189, 248';
+            const pts = b.points || [
+              { x: b.x1, y: b.y1 },
+              {
+                x: (b.x1 + b.x2) * 0.5 + (Math.random() - 0.5) * 24,
+                y: (b.y1 + b.y2) * 0.5 + (Math.random() - 0.5) * 24
+              },
+              { x: b.x2, y: b.y2 }
+            ];
+
+            ctx.save();
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let j = 1; j < pts.length; j++) {
+              const jitter = b.points ? (Math.random() - 0.5) * 3.5 : 0;
+              ctx.lineTo(pts[j].x + jitter, pts[j].y + jitter);
+            }
+            ctx.strokeStyle = `rgba(${rgb}, ${Math.min(1, b.a * 0.9)})`;
+            ctx.lineWidth = b.width || 4.8;
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(1, b.a)})`;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 4. Энергетические сферы, летящие от взорванного кластера в счётчик
+          for (let i = this.orbs.length - 1; i >= 0; i--) {
+            const o = this.orbs[i];
+            o.t += o.speed;
+            if (o.t >= 1) {
+              // Маленькая вспышка при попадании в цель
+              this.waves.push({ x: o.tx, y: o.ty, r: 4, speed: 3.6, a: 0.75, decay: 0.05, rgb: o.rgb, lw: 2 });
+              this.orbs.splice(i, 1);
+              continue;
+            }
+            const mt = 1 - o.t;
+            const x = mt * mt * o.sx + 2 * mt * o.t * o.cx + o.t * o.t * o.tx;
+            const y = mt * mt * o.sy + 2 * mt * o.t * o.cy + o.t * o.t * o.ty;
+            o.trail.push({ x, y });
+            if (o.trail.length > 8) o.trail.shift();
+
+            ctx.save();
+            for (let k = 0; k < o.trail.length; k++) {
+              const tp = o.trail[k];
+              const ratio = (k + 1) / o.trail.length;
+              ctx.globalAlpha = ratio * 0.65;
+              ctx.fillStyle = o.color;
+              ctx.beginPath();
+              ctx.arc(tp.x, tp.y, o.s * ratio, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(x, y, o.s * 0.65, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // 5. Искры-трассеры, кристальные осколки, клубы эфирного пара и золотые монеты
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += p.g;
+            if (p.drag) {
+              p.vx *= p.drag;
+              p.vy *= p.drag;
+            }
+            if (p.rotSpeed) p.rot = (p.rot || 0) + p.rotSpeed;
+            if (p.grow) p.s += p.grow;
+            p.a -= p.decay * 0.82;
+            if (p.a <= 0) {
+              this.particles.splice(i, 1);
+              continue;
+            }
+
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, p.a);
+            if (p.coin) {
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.ellipse(p.x, p.y, p.s, p.s * 0.68, p.x * 0.05, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#fef9c3';
+              ctx.lineWidth = 1.2;
+              ctx.stroke();
+            } else if (p.kind === 'streak') {
+              ctx.strokeStyle = p.color;
+              ctx.lineWidth = p.s;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(p.x - p.vx * 2.6, p.y - p.vy * 2.6);
+              ctx.stroke();
+            } else if (p.kind === 'shard') {
+              ctx.translate(p.x, p.y);
+              ctx.rotate(p.rot || 0);
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.moveTo(0, -p.s * 1.4);
+              ctx.lineTo(p.s * 0.85, 0);
+              ctx.lineTo(0, p.s * 1.4);
+              ctx.lineTo(-p.s * 0.85, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+              ctx.lineWidth = 0.8;
+              ctx.stroke();
+            } else if (p.kind === 'smoke') {
+              const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.s);
+              g.addColorStop(0, p.color);
+              g.addColorStop(1, 'rgba(0,0,0,0)');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.s, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          if (
+            this.waves.length ||
+            this.bolts.length ||
+            this.particles.length ||
+            this.flashes.length ||
+            this.orbs.length
+          ) {
+            requestAnimationFrame(frame);
+          } else {
+            this.active = false;
+          }
+        };
+
+        requestAnimationFrame(frame);
+      }
+
+      plasmaCluster(points, multIdx = 0) {
+        const pal = this._tierPalette(multIdx);
+
+        points.forEach((pt, idx) => {
+          // Звёздный блик захвата ячейки
+          this.flashes.push({
+            x: pt.x,
+            y: pt.y,
+            r: 14,
+            grow: 0.9,
+            rot: Math.random() * Math.PI,
+            rotSpeed: 0.04,
+            a: 0.9,
+            decay: 0.032,
+            rgb: pal.wave
+          });
+
+          // Вращающееся пунктирное кольцо кузницы
+          this.waves.push({
+            x: pt.x,
+            y: pt.y,
+            r: 10,
+            speed: 3.4,
+            a: 0.85,
+            decay: 0.026,
+            rgb: pal.wave,
+            dashed: true,
+            lw: 2.6,
+            rot: Math.random() * Math.PI,
+            rotSpeed: 0.05
+          });
+
+          // Фрактальная энергетическая дуга к предыдущей и соседней ячейке
+          if (idx > 0) {
+            const prev = points[idx - 1];
+            this.bolts.push({
+              points: this._buildFractalBolt(prev.x, prev.y, pt.x, pt.y, 5, 16),
+              a: 1.05,
+              decay: 0.026,
+              rgb: pal.bolt,
+              width: 5.2
+            });
+          }
+
+          // Восходящие золотые/эфирные угольки
+          for (let k = 0; k < 6; k++) {
+            const ang = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.8;
+            const spd = 1.6 + Math.random() * 3.8;
+            this.particles.push({
+              kind: 'streak',
+              x: pt.x + (Math.random() - 0.5) * 20,
+              y: pt.y + (Math.random() - 0.5) * 20,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 0.8,
+              g: 0.05,
+              drag: 0.96,
+              s: 1.8 + Math.random() * 1.4,
+              color: pal.colors[k % pal.colors.length],
+              a: 0.95,
+              decay: 0.032
+            });
+          }
+        });
+        this._run();
+      }
+
+      explodeCells(points, multIdx = 0, targetPt = null) {
+        const pal = this._tierPalette(multIdx);
+
+        points.forEach((pt, idx) => {
+          // Яркая вспышка-сверхновая в центре каждого символа
+          this.flashes.push({
+            x: pt.x,
+            y: pt.y,
+            r: 20,
+            grow: 2.2,
+            rot: Math.random() * Math.PI,
+            rotSpeed: 0.08,
+            a: 1,
+            decay: 0.045,
+            rgb: pal.wave
+          });
+
+          // Двойная ударная волна: сплошная + вращающаяся шестерёнчатая
+          this.waves.push({
+            x: pt.x,
+            y: pt.y,
+            r: 8,
+            speed: 6.4,
+            a: 0.95,
+            decay: 0.032,
+            rgb: pal.wave,
+            lw: 3.2
+          });
+          this.waves.push({
+            x: pt.x,
+            y: pt.y,
+            r: 12,
+            speed: 4.3,
+            a: 0.85,
+            decay: 0.028,
+            rgb: pal.waveAlt,
+            dashed: true,
+            lw: 2.4,
+            rot: 0,
+            rotSpeed: idx % 2 === 0 ? 0.09 : -0.09
+          });
+
+          // Тёплое облачко эфирного пара
+          this.particles.push({
+            kind: 'smoke',
+            x: pt.x,
+            y: pt.y,
+            vx: (Math.random() - 0.5) * 1.2,
+            vy: -0.9 - Math.random() * 1.1,
+            g: -0.02,
+            s: 16,
+            grow: 1.35,
+            color: `rgba(${pal.wave}, 0.28)`,
+            a: 0.85,
+            decay: 0.034
+          });
+
+          // Быстрые огненные/плазменные искры-трассеры
+          for (let k = 0; k < 10; k++) {
+            const ang = (Math.PI * 2 * k) / 10 + (Math.random() - 0.5) * 0.45;
+            const spd = 4.2 + Math.random() * 7.5;
+            this.particles.push({
+              kind: 'streak',
+              x: pt.x,
+              y: pt.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 1.2,
+              g: 0.16,
+              drag: 0.94,
+              s: 2 + Math.random() * 1.8,
+              color: pal.colors[k % pal.colors.length],
+              a: 1,
+              decay: 0.034 + Math.random() * 0.014
+            });
+          }
+
+          // Вращающиеся гранёные кристальные/золотые осколки
+          for (let k = 0; k < 5; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 2.4 + Math.random() * 5.2;
+            this.particles.push({
+              kind: 'shard',
+              x: pt.x + (Math.random() - 0.5) * 12,
+              y: pt.y + (Math.random() - 0.5) * 12,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 2.4,
+              g: 0.24,
+              drag: 0.97,
+              s: 3.4 + Math.random() * 2.8,
+              rot: Math.random() * Math.PI,
+              rotSpeed: (Math.random() - 0.5) * 0.32,
+              color: pal.colors[(k + 1) % pal.colors.length],
+              a: 1,
+              decay: 0.024 + Math.random() * 0.012
+            });
+          }
+
+          // Энергетические сферы, летящие по дуге в шкалу множителя / выигрыш
+          if (targetPt && idx < 7) {
+            const midX = (pt.x + targetPt.x) * 0.5 + (Math.random() - 0.5) * 160;
+            const midY = Math.min(pt.y, targetPt.y) - 40 - Math.random() * 60;
+            this.orbs.push({
+              sx: pt.x,
+              sy: pt.y,
+              cx: midX,
+              cy: midY,
+              tx: targetPt.x,
+              ty: targetPt.y,
+              t: 0,
+              speed: 0.032 + Math.random() * 0.014,
+              s: 4.5 + Math.min(multIdx, 3) * 0.6,
+              color: pal.colors[1],
+              rgb: pal.wave,
+              trail: []
+            });
+          }
+        });
+        this._run();
+      }
+
+      scatterBurst(pt, count = 1, prevPts = []) {
+        const boost = Math.min(count, 4);
+        const rgbMain = count >= 3 ? '254, 240, 138' : '251, 191, 36';
+        const rgbSub = '56, 189, 248';
+
+        // Яркая звёздная вспышка вокруг выпавшей Хроно-Сферы
+        this.flashes.push({
+          x: pt.x,
+          y: pt.y,
+          r: 22 + boost * 7,
+          grow: 2.0 + boost * 0.35,
+          rot: Math.random() * Math.PI,
+          rotSpeed: 0.07,
+          a: 1,
+          decay: 0.036,
+          rgb: rgbMain
+        });
+
+        // Двойные расходящиеся кольца
+        this.waves.push({
+          x: pt.x,
+          y: pt.y,
+          r: 10,
+          speed: 5.5 + boost * 0.9,
+          a: 1,
+          decay: 0.028,
+          rgb: rgbMain,
+          lw: 3.4
+        });
+        this.waves.push({
+          x: pt.x,
+          y: pt.y,
+          r: 14,
+          speed: 4.0 + boost * 0.7,
+          a: 0.9,
+          decay: 0.025,
+          rgb: rgbSub,
+          dashed: true,
+          lw: 2.4,
+          rot: 0,
+          rotSpeed: 0.08
+        });
+
+        // Связываем молнией с уже выпавшими на предыдущих барабанах Scatter
+        prevPts.forEach((prev) => {
+          this.bolts.push({
+            points: this._buildFractalBolt(prev.x, prev.y, pt.x, pt.y, 6, 18),
+            a: 1.15,
+            decay: 0.024,
+            rgb: count >= 3 ? '251, 191, 36' : '56, 189, 248',
+            width: 4.8
+          });
+        });
+
+        // Веер искр и лучей
+        const sparks = 14 + boost * 4;
+        for (let i = 0; i < sparks; i++) {
+          const ang = (Math.PI * 2 * i) / sparks + (Math.random() - 0.5) * 0.3;
+          const spd = 3.2 + Math.random() * (4.5 + boost);
+          this.particles.push({
+            kind: i % 3 === 0 ? 'shard' : 'streak',
+            x: pt.x,
+            y: pt.y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 0.6,
+            g: 0.1,
+            drag: 0.95,
+            s: i % 3 === 0 ? 3.5 : 2.2,
+            rot: Math.random() * Math.PI,
+            rotSpeed: (Math.random() - 0.5) * 0.28,
+            color: i % 2 === 0 ? '#fef08a' : '#38bdf8',
+            a: 1,
+            decay: 0.03
+          });
+        }
+        this._run();
+      }
+
+      bonusCelebration(points, isSuper = false) {
+        const cx = this.w * 0.5;
+        const cy = this.h * 0.46;
+        // Связываем все выпавшие Хроно-Сферы плазменными разрядами
+        for (let i = 0; i < points.length; i++) {
+          const pt = points[i];
+          this.waves.push({ x: pt.x, y: pt.y, r: 10, speed: 6.5, a: 1, rgb: isSuper ? '251, 191, 36' : '56, 189, 248' });
+          for (let j = i + 1; j < points.length; j++) {
+            this.bolts.push({ x1: pt.x, y1: pt.y, x2: points[j].x, y2: points[j].y, a: 1.25 });
+          }
+          for (let k = 0; k < 14; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 2.6 + Math.random() * 6.5;
+            this.particles.push({
+              x: pt.x,
+              y: pt.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 1.2,
+              g: 0.14,
+              s: 2.5 + Math.random() * 3,
+              color: k % 2 === 0 ? '#fde047' : '#38bdf8',
+              a: 1,
+              decay: 0.025,
+              coin: false
+            });
+          }
+        }
+        // Центральный салют волн и золотых монет
+        this.waves.push({ x: cx, y: cy, r: 22, speed: 12, a: 1, rgb: '251, 191, 36' });
+        this.waves.push({ x: cx, y: cy, r: 10, speed: 8.5, a: 0.9, rgb: '56, 189, 248' });
+        this.coinFountain(isSuper ? 72 : 50);
+        this._run();
+      }
+
+      coinFountain(count = 48) {
+        const cx = this.w * 0.5;
+        const cy = this.h * 0.48;
+        this.waves.push({ x: cx, y: cy, r: 16, speed: 9, a: 0.95, rgb: '251, 191, 36' });
+        for (let i = 0; i < count; i++) {
+          const ang = -Math.PI * 0.5 + (Math.random() - 0.5) * 2.1;
+          const spd = 4.5 + Math.random() * 8.5;
+          this.particles.push({
+            x: cx + (Math.random() - 0.5) * 120,
+            y: cy + (Math.random() - 0.5) * 40,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 2.5,
+            g: 0.25,
+            s: 5 + Math.random() * 3.5,
+            color: i % 3 === 0 ? '#fef08a' : '#f59e0b',
+            a: 1,
+            decay: 0.015,
+            coin: true
+          });
+        }
+        this._run();
+      }
+    }
+
+    /**
+     * Игровой движок 5×5 «Эфирная Кузница»
+     */
+    class AetherForgeSlot {
+      constructor() {
+        this.balance = 5000;
+        this.betIdx = 2; // 20
+        this.win = 0;
+        this.multIdx = 0;
+        this.spinning = false;
+        this.turbo = false;
+        this.auto = false;
+
+        this.inBonus = false;
+        this.bonusTier = 'regular';
+        this.fsLeft = 0;
+        this.bonusWinTotal = 0;
+        this.pendingBonusResolve = null;
+
+        this.sound = new SoundEngine();
+        this.music = new MusicEngine();
+        this.fx = new FXLayer(document.getElementById('fx-canvas'));
+
+        this.grid = Array.from({ length: COLS }, () => Array(ROWS).fill('gear'));
+        this.nodes = Array.from({ length: COLS }, () => Array(ROWS).fill(null));
+        this.layers = [];
+        this.strips = [];
+
+        this._cacheDOM();
+        this._initReels();
+        this._fillPaytable();
+        this._bindEvents();
+        this._seedBoard();
+        this._renderUI();
+      }
+
+      _cacheDOM() {
+        this.dom = {
+          cabinet: document.querySelector('.cabinet-frame'),
+          cols: Array.from(document.querySelectorAll('.reel-col')),
+          multNodes: Array.from(document.querySelectorAll('.mult-node')),
+          balance: document.getElementById('ui-balance'),
+          win: document.getElementById('ui-win'),
+          bet: document.getElementById('ui-bet'),
+          btnBetMinus: document.getElementById('btn-bet-minus'),
+          btnBetPlus: document.getElementById('btn-bet-plus'),
+          btnTurbo: document.getElementById('btn-turbo'),
+          btnAuto: document.getElementById('btn-auto'),
+          btnSpin: document.getElementById('btn-spin'),
+          spinLabel: document.getElementById('spin-label'),
+          spinLabelShadow: document.getElementById('spin-label-shadow'),
+          btnBuyBonus: document.getElementById('btn-buy-bonus'),
+          btnInfo: document.getElementById('btn-info'),
+          overloadBadge: document.getElementById('overload-badge'),
+          overloadLabel: document.getElementById('overload-label'),
+          fsLeft: document.getElementById('fs-left'),
+          toast: document.getElementById('toast-msg'),
+          screenFlash: document.getElementById('screen-flash'),
+          modalBuyBonus: document.getElementById('modal-buy-bonus'),
+          buyBetVal: document.getElementById('buy-bet-val'),
+          priceRegular: document.getElementById('price-regular'),
+          priceSuper: document.getElementById('price-super'),
+          btnCloseBuy: document.getElementById('btn-close-buy'),
+          btnConfirmRegular: document.getElementById('btn-confirm-regular'),
+          btnConfirmSuper: document.getElementById('btn-confirm-super'),
+          modalBonus: document.getElementById('modal-bonus'),
+          modalBonusCard: document.getElementById('modal-bonus-card'),
+          bonusEpicRays: document.getElementById('bonus-epic-rays'),
+          bonusModalBadge: document.getElementById('bonus-modal-badge'),
+          bonusModalTitle: document.getElementById('bonus-modal-title'),
+          bonusModalPills: document.getElementById('bonus-modal-pills'),
+          bonusModalDesc: document.getElementById('bonus-modal-desc'),
+          btnStartBonus: document.getElementById('btn-start-bonus'),
+          modalBonusEnd: document.getElementById('modal-bonus-end'),
+          bonusEndAmount: document.getElementById('bonus-end-amount'),
+          btnCloseBonusEnd: document.getElementById('btn-close-bonus-end'),
+          modalInfo: document.getElementById('modal-info'),
+          btnCloseInfo: document.getElementById('btn-close-info'),
+          paytableGrid: document.getElementById('paytable-grid')
+        };
+      }
+
+      _bet() {
+        return BETS[this.betIdx];
+      }
+
+      _toast(msg) {
+        clearTimeout(this.toastTimer);
+        this.dom.toast.textContent = msg;
+        this.dom.toast.classList.remove('hidden');
+        this.toastTimer = setTimeout(() => {
+          this.dom.toast.classList.add('hidden');
+        }, 2000);
+      }
+
+      _pickSymbol(allowScatter = true, wildBoost = 1) {
+        const pool = allowScatter ? ALL_KEYS : ALL_KEYS.filter((k) => k !== 'scatter');
+        const getW = (k) => (k === 'wild' ? SYMBOLS[k].weight * wildBoost : SYMBOLS[k].weight);
+        const total = pool.reduce((s, k) => s + getW(k), 0);
+        let r = Math.random() * total;
+        for (const k of pool) {
+          r -= getW(k);
+          if (r <= 0) return k;
+        }
+        return pool[pool.length - 1];
+      }
+
+      _generateBoard() {
+        const board = Array.from({ length: COLS }, () => Array(ROWS).fill(null));
+        const isSuper = this.inBonus && this.bonusTier === 'super';
+        const wildBoost = isSuper ? 1.4 : (this.inBonus ? 1.15 : 1);
+
+        for (let c = 0; c < COLS; c++) {
+          let colHasScatter = false;
+          for (let r = 0; r < ROWS; r++) {
+            const sym = this._pickSymbol(!colHasScatter, wildBoost);
+            if (sym === 'scatter') colHasScatter = true;
+            board[c][r] = sym;
+          }
+        }
+
+        // Аккуратная балансировка бонуса: формируем связный кластер из 5–6 соседних ячеек
+        const bonusCost = this._bet() * (isSuper ? 160 : 80);
+        if (this.inBonus && this.bonusWinTotal < bonusCost * 1.15) {
+          const boostChance = isSuper ? 0.36 : 0.28;
+          if (Math.random() < boostChance) {
+            const pool = isSuper ? ['gear', 'valve', 'crystal', 'coil', 'ingot'] : ['gear', 'valve', 'crystal', 'coil'];
+            const targetKey = pool[Math.floor(Math.random() * pool.length)];
+            const targetSize = 5 + (Math.random() < 0.3 ? 1 : 0);
+            const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+
+            const sc = 1 + Math.floor(Math.random() * (COLS - 2));
+            const sr = 1 + Math.floor(Math.random() * (ROWS - 2));
+            const cluster = [[sc, sr]];
+            const used = new Set([`${sc},${sr}`]);
+
+            while (cluster.length < targetSize) {
+              const candidates = [];
+              for (const [cc, rr] of cluster) {
+                for (const [dc, dr] of dirs) {
+                  const nc = cc + dc;
+                  const nr = rr + dr;
+                  const id = `${nc},${nr}`;
+                  if (nc >= 0 && nc < COLS && nr >= 0 && nr < ROWS && !used.has(id) && board[nc][nr] !== 'scatter') {
+                    candidates.push([nc, nr]);
+                  }
+                }
+              }
+              if (!candidates.length) break;
+              const pick = candidates[Math.floor(Math.random() * candidates.length)];
+              used.add(`${pick[0]},${pick[1]}`);
+              cluster.push(pick);
+            }
+
+            if (cluster.length >= 5) {
+              cluster.forEach(([cc, rr]) => {
+                if (board[cc][rr] !== 'wild') board[cc][rr] = targetKey;
+              });
+            }
+          }
+        }
+        return board;
+      }
+
+      _generateBonusTriggerBoard(isSuper) {
+        const board = Array.from({ length: COLS }, () => Array(ROWS).fill(null));
+        for (let c = 0; c < COLS; c++) {
+          for (let r = 0; r < ROWS; r++) {
+            board[c][r] = this._pickSymbol(false, isSuper ? 1.6 : 1.2);
+          }
+        }
+        // Расставляем 3 (обычный) или 4 (супер) Хроно-Сферы так, чтобы красиво сработал Anticipation Mode
+        const cols = isSuper ? [0, 1, 3, 4] : [0, 2, 4];
+        cols.forEach((c) => {
+          const r = 1 + Math.floor(Math.random() * (ROWS - 2));
+          board[c][r] = 'scatter';
+        });
+        return board;
+      }
+
+      _flashScreen() {
+        this.dom.screenFlash.classList.add('active');
+        setTimeout(() => this.dom.screenFlash.classList.remove('active'), 140);
+      }
+
+      _initReels() {
+        this.dom.cols.forEach((colEl) => {
+          const strip = document.createElement('div');
+          strip.className = 'spin-strip';
+          for (let i = 0; i < 16; i++) {
+            const item = document.createElement('div');
+            item.className = 'spin-strip-item';
+            const img = document.createElement('img');
+            img.src = SPRITES[ALL_KEYS[i % ALL_KEYS.length]];
+            img.alt = '';
+            item.appendChild(img);
+            strip.appendChild(item);
+          }
+          colEl.appendChild(strip);
+          this.strips.push(strip);
+
+          const layer = document.createElement('div');
+          layer.className = 'reel-layer';
+          colEl.appendChild(layer);
+          this.layers.push(layer);
+        });
+      }
+
+      _makeCell(key, row) {
+        const cell = document.createElement('div');
+        cell.className = 'slot-cell';
+        cell.dataset.sym = key;
+        cell.style.transform = `translate3d(0, ${row * 100}%, 0)`;
+
+        const box = document.createElement('div');
+        box.className = 'cell-box';
+
+        const img = document.createElement('img');
+        img.src = SPRITES[key];
+        img.alt = SYMBOLS[key].name;
+        box.appendChild(img);
+
+        if (key === 'wild' || key === 'scatter') {
+          const tag = document.createElement('span');
+          tag.className = `cell-tag ${key === 'wild' ? 'tag-wild' : 'tag-scatter'}`;
+          tag.textContent = key === 'wild' ? 'WILD' : 'SCATTER';
+          box.appendChild(tag);
+        }
+
+        cell.appendChild(box);
+        return cell;
+      }
+
+      _seedBoard() {
+        const initial = this._generateBoard();
+        for (let c = 0; c < COLS; c++) {
+          const layer = this.layers[c];
+          layer.innerHTML = '';
+          for (let r = 0; r < ROWS; r++) {
+            this.grid[c][r] = initial[c][r];
+            const node = this._makeCell(initial[c][r], r);
+            layer.appendChild(node);
+            this.nodes[c][r] = node;
+          }
+        }
+      }
+
+      _spawnWinPopup(x, y, amount, mult = 1, multIdx = 0) {
+        const el = document.createElement('div');
+        const tier = Math.min(multIdx, 3);
+        el.className = `float-win-popup tier-${tier}`;
+        el.innerHTML = mult > 1
+          ? `<span>+${formatMoney(amount)}</span><span class="float-win-mult">×${mult}</span>`
+          : `<span>+${formatMoney(amount)}</span>`;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 1240);
+      }
+
+      _shakeCabinet(strong = false) {
+        const cab = this.dom.cabinet;
+        if (!cab) return;
+        cab.classList.remove('win-shake', 'win-shake-big');
+        void cab.offsetWidth;
+        cab.classList.add(strong ? 'win-shake-big' : 'win-shake');
+      }
+
+      _renderUI() {
+        this.dom.balance.textContent = formatMoney(this.balance);
+        this.dom.win.textContent = formatMoney(this.win);
+        this.dom.bet.textContent = this._bet();
+
+        this.dom.multNodes.forEach((n, idx) => {
+          n.classList.toggle('active', idx === this.multIdx);
+        });
+
+        const isSuper = this.inBonus && this.bonusTier === 'super';
+        document.body.classList.toggle('overload-mode', this.inBonus);
+        document.body.classList.toggle('super-overload-mode', isSuper);
+        this.dom.overloadBadge.classList.toggle('hidden', !this.inBonus);
+        this.dom.overloadLabel.textContent = isSuper ? 'ЗОЛОТАЯ ПЕРЕГРУЗКА' : 'ЭФИРНЫЙ ПРОРЫВ';
+        this.dom.fsLeft.textContent = this.fsLeft;
+
+        const locked = this.spinning || this.inBonus;
+        this.dom.btnBetMinus.disabled = locked || this.betIdx === 0;
+        this.dom.btnBetPlus.disabled = locked || this.betIdx === BETS.length - 1;
+        this.dom.btnBuyBonus.disabled = locked;
+        this.dom.btnSpin.disabled = locked;
+
+        const labelText = this.inBonus ? `ФС ${this.fsLeft}` : 'СПИН';
+        this.dom.spinLabel.textContent = labelText;
+        this.dom.spinLabelShadow.textContent = labelText;
+
+        this.music.setIntense(this.inBonus);
+      }
+
+      _openBuyModal() {
+        const bet = this._bet();
+        this.dom.buyBetVal.textContent = bet;
+        this.dom.priceRegular.textContent = formatMoney(bet * 80);
+        this.dom.priceSuper.textContent = formatMoney(bet * 160);
+        this.dom.modalBuyBonus.classList.remove('hidden');
+      }
+
+      async buyBonus(tier) {
+        if (this.spinning || this.inBonus) return;
+        const isSuper = tier === 'super';
+        const cost = this._bet() * (isSuper ? 160 : 80);
+
+        if (this.balance < cost) {
+          this._toast('НЕДОСТАТОЧНО СРЕДСТВ ДЛЯ ПОКУПКИ');
+          return;
+        }
+
+        this.sound.click();
+        this.dom.modalBuyBonus.classList.add('hidden');
+
+        this.balance -= cost;
+        this.win = 0;
+        this.multIdx = isSuper ? 1 : 0; // ×2 для Супер, ×1 для Обычного
+        this.spinning = true;
+        this._renderUI();
+        this.sound.spinStart();
+
+        // Красивый гарантированный триггер-спин с выпадением Хроно-Сфер и Anticipation Mode
+        const triggerBoard = this._generateBonusTriggerBoard(isSuper);
+        await this._animateSpin(triggerBoard);
+
+        // Эпичная подсветка и плазменная паутина между всеми Хроно-Сферами
+        const scatterPts = [];
+        for (let c = 0; c < COLS; c++) {
+          for (let r = 0; r < ROWS; r++) {
+            if (this.grid[c][r] === 'scatter') {
+              const node = this.nodes[c][r];
+              if (node) {
+                node.classList.add('scatter-epic');
+                const rect = node.getBoundingClientRect();
+                scatterPts.push({ x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 });
+              }
+            }
+          }
+        }
+
+        this._flashScreen();
+        this.sound.vegasJackpotWin(isSuper);
+        this.fx.bonusCelebration(scatterPts, isSuper);
+        this._toast(isSuper ? 'ЗОЛОТАЯ ПЕРЕГРУЗКА АКТИВИРОВАНА!' : 'ЭФИРНЫЙ ПРОРЫВ АКТИВИРОВАН!');
+
+        await sleep(this.turbo ? 750 : 1450);
+
+        this.spinning = false;
+        this._renderUI();
+        await this._startBonusMode(tier);
+      }
+
+      _bindEvents() {
+        const unlockMusic = () => {
+          this.music.start();
+        };
+        window.addEventListener('pointerdown', unlockMusic);
+        window.addEventListener('keydown', unlockMusic);
+
+        this.dom.btnSpin.addEventListener('click', () => {
+          this.music.start();
+          if (!this.spinning) this.spin();
+        });
+
+        window.addEventListener('keydown', (e) => {
+          if (e.code === 'Space' && !this.spinning && !this.inBonus && this.dom.modalBonus.classList.contains('hidden')) {
+            e.preventDefault();
+            this.spin();
+          }
+        });
+
+        this.dom.btnBetMinus.addEventListener('click', () => {
+          if (this.betIdx > 0) {
+            this.betIdx--;
+            this.sound.click();
+            this._renderUI();
+          }
+        });
+
+        this.dom.btnBetPlus.addEventListener('click', () => {
+          if (this.betIdx < BETS.length - 1) {
+            this.betIdx++;
+            this.sound.click();
+            this._renderUI();
+          }
+        });
+
+        this.dom.btnTurbo.addEventListener('click', () => {
+          this.turbo = !this.turbo;
+          this.dom.btnTurbo.classList.toggle('active-toggle', this.turbo);
+          this.sound.click();
+          this._toast(this.turbo ? 'ТУРБО-УСКОРЕНИЕ ВКЛ' : 'ОБЫЧНАЯ СКОРОСТЬ');
+        });
+
+        this.dom.btnAuto.addEventListener('click', () => {
+          this.auto = !this.auto;
+          this.dom.btnAuto.classList.toggle('active-toggle', this.auto);
+          this.sound.click();
+          this._toast(this.auto ? 'АВТОСПИН ВКЛЮЧЁН' : 'АВТОСПИН ОСТАНОВЛЕН');
+          if (this.auto && !this.spinning && !this.inBonus) {
+            this.spin();
+          }
+        });
+
+        this.dom.btnInfo.addEventListener('click', () => {
+          this.sound.click();
+          this.dom.modalInfo.classList.remove('hidden');
+        });
+
+        this.dom.btnBuyBonus.addEventListener('click', () => {
+          if (this.spinning || this.inBonus) return;
+          this.sound.click();
+          this._openBuyModal();
+        });
+
+        this.dom.btnCloseBuy.addEventListener('click', () => {
+          this.sound.click();
+          this.dom.modalBuyBonus.classList.add('hidden');
+        });
+
+        this.dom.btnConfirmRegular.addEventListener('click', () => this.buyBonus('regular'));
+        this.dom.btnConfirmSuper.addEventListener('click', () => this.buyBonus('super'));
+
+        this.dom.btnCloseInfo.addEventListener('click', () => {
+          this.sound.click();
+          this.dom.modalInfo.classList.add('hidden');
+        });
+
+        this.dom.btnStartBonus.addEventListener('click', () => {
+          this.sound.click();
+          this.dom.modalBonus.classList.add('hidden');
+          if (this.pendingBonusResolve) {
+            const fn = this.pendingBonusResolve;
+            this.pendingBonusResolve = null;
+            fn();
+          }
+        });
+
+        this.dom.btnCloseBonusEnd.addEventListener('click', () => {
+          this.sound.click();
+          this.dom.modalBonusEnd.classList.add('hidden');
+        });
+      }
+
+      async spin() {
+        if (this.spinning) return;
+        const bet = this._bet();
+
+        if (!this.inBonus) {
+          if (this.balance < bet) {
+            this.auto = false;
+            this.dom.btnAuto.classList.remove('active-toggle');
+            this._toast('НЕДОСТАТОЧНО СРЕДСТВ');
+            return;
+          }
+          this.balance -= bet;
+          this.win = 0;
+          this.multIdx = 0;
+        }
+
+        this.spinning = true;
+        this._renderUI();
+        this.sound.spinStart();
+
+        const nextBoard = this._generateBoard();
+        await this._animateSpin(nextBoard);
+
+        let spinWin = 0;
+
+        // Каскадный цикл кластерных выплат (5+ одинаковых символов рядом вплотную)
+        while (true) {
+          const clusters = this._findClusters();
+          if (clusters.length === 0) break;
+
+          const mult = MULT_STEPS[this.multIdx];
+          const tierClass = `win-tier-${Math.min(this.multIdx, 3)}`;
+          let stepWin = 0;
+          const pts = [];
+          const seenPts = new Set();
+
+          clusters.forEach((cl) => {
+            const sym = SYMBOLS[cl.key];
+            const sz = cl.cells.length;
+            let coef = sym.payouts[5];
+            if (sz >= 12) coef = sym.payouts[12];
+            else if (sz >= 9) coef = sym.payouts[9];
+            else if (sz >= 7) coef = sym.payouts[7];
+
+            const extra = Math.max(0, sz - 12);
+            const clWin = bet * (coef + extra * 0.12) * mult;
+            stepWin += clWin;
+
+            let sumX = 0;
+            let sumY = 0;
+            let cnt = 0;
+
+            cl.cells.forEach(([c, r]) => {
+              const node = this.nodes[c][r];
+              const id = `${c},${r}`;
+              if (node) {
+                const rect = node.getBoundingClientRect();
+                const cx = rect.left + rect.width * 0.5;
+                const cy = rect.top + rect.height * 0.5;
+                sumX += cx;
+                sumY += cy;
+                cnt++;
+                if (!seenPts.has(id)) {
+                  seenPts.add(id);
+                  node.classList.add('win-glow', tierClass);
+                  pts.push({ x: cx, y: cy });
+                }
+              }
+            });
+
+            if (cnt > 0) {
+              this._spawnWinPopup(sumX / cnt, sumY / cnt, clWin, mult, this.multIdx);
+            }
+          });
+
+          spinWin += stepWin;
+          this.win += stepWin;
+          this.balance += stepWin;
+          if (this.inBonus) this.bonusWinTotal += stepWin;
+
+          this.sound.cascadeWin(this.multIdx);
+          this.fx.plasmaCluster(pts, this.multIdx);
+          this._renderUI();
+
+          await sleep(this.turbo ? 320 : 780);
+
+          // Детонация кластера: звук удара с осколками, дрожь корпуса и полёт сфер в счётчик множителя
+          const nextMultNode = this.dom.multNodes[Math.min(this.multIdx + 1, this.dom.multNodes.length - 1)] || this.dom.win;
+          const tRect = nextMultNode.getBoundingClientRect();
+          const targetPt = { x: tRect.left + tRect.width * 0.5, y: tRect.top + tRect.height * 0.5 };
+
+          this.sound.clusterExplode(this.multIdx);
+          this._shakeCabinet(this.multIdx >= 2 || pts.length >= 8);
+          this.fx.explodeCells(pts, this.multIdx, targetPt);
+
+          clusters.forEach((cl) => {
+            cl.cells.forEach(([c, r]) => {
+              const node = this.nodes[c][r];
+              if (node) {
+                node.classList.remove('win-glow');
+                node.classList.add('win-pop');
+              }
+            });
+          });
+
+          await sleep(this.turbo ? 280 : 580);
+          await this._cascadeGravity(clusters);
+
+          if (this.multIdx < MULT_STEPS.length - 1) {
+            this.multIdx++;
+            this._renderUI();
+            await sleep(this.turbo ? 130 : 280);
+          }
+        }
+
+        if (spinWin >= bet * 10) {
+          this.sound.fanfare();
+          this.fx.coinFountain(48);
+        }
+
+        // Проверка выпадения 3+ Хроно-Сфер (Scatter)
+        const scatters = this._countScatters();
+        if (scatters >= 3) {
+          const sCoef = scatters >= 5
+            ? SYMBOLS.scatter.payouts[5]
+            : (scatters === 4 ? SYMBOLS.scatter.payouts[4] : SYMBOLS.scatter.payouts[3]);
+          const sWin = bet * sCoef;
+          this.win += sWin;
+          this.balance += sWin;
+
+          if (this.inBonus) {
+            this.bonusWinTotal += sWin;
+            this.fsLeft += 4;
+            this.sound.vegasJackpotWin(this.bonusTier === 'super');
+            this._toast('РЕТРИГГЕР! +4 ФРИСПИНА!');
+            this._renderUI();
+            await sleep(this.turbo ? 650 : 1200);
+          } else {
+            // Эпичная подсветка выпавших Хроно-Сфер и победный салют в стиле Лас-Вегаса
+            const scatterPts = [];
+            for (let c = 0; c < COLS; c++) {
+              for (let r = 0; r < ROWS; r++) {
+                if (this.grid[c][r] === 'scatter') {
+                  const node = this.nodes[c][r];
+                  if (node) {
+                    node.classList.add('scatter-epic');
+                    const rect = node.getBoundingClientRect();
+                    scatterPts.push({ x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 });
+                  }
+                }
+              }
+            }
+            this._flashScreen();
+            this.sound.vegasJackpotWin(false);
+            this.fx.bonusCelebration(scatterPts, false);
+            this._toast('БОНУС ВЫИГРАН — ЭФИРНЫЙ ПРОРЫВ!');
+            await sleep(this.turbo ? 700 : 1350);
+
+            this.spinning = false;
+            this._renderUI();
+            await this._startBonusMode('regular');
+            return;
+          }
+        }
+
+        this.spinning = false;
+        this._renderUI();
+
+        if (this.auto && !this.inBonus) {
+          setTimeout(() => {
+            if (this.auto && !this.spinning && !this.inBonus) this.spin();
+          }, this.turbo ? 380 : 950);
+        }
+      }
+
+      async _startBonusMode(tier = 'regular') {
+        const isSuper = tier === 'super';
+        this.bonusTier = tier;
+
+        // Настраиваем поздравительную плашку о выигрыше бонуса под «Эфирный Прорыв» или «Золотую Перегрузку»
+        this.dom.bonusEpicRays.classList.toggle('super-rays', isSuper);
+        this.dom.modalBonusCard.style.borderColor = isSuper ? '#fbbf24' : '#38bdf8';
+        this.dom.bonusModalBadge.textContent = isSuper ? 'ЗОЛОТАЯ ПЕРЕГРУЗКА' : 'ЭФИРНЫЙ ПРОРЫВ';
+        this.dom.bonusModalBadge.className = isSuper
+          ? 'inline-block px-3.5 py-1 rounded-full bg-amber-500/20 border border-amber-300/75 text-amber-200 text-xs font-black tracking-widest uppercase'
+          : 'inline-block px-3.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/70 text-sky-300 text-xs font-black tracking-widest uppercase';
+        this.dom.bonusModalTitle.textContent = '8 ФРИСПИНОВ';
+        this.dom.bonusModalPills.innerHTML = isSuper
+          ? '<span class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 text-[11px] font-black">СТАРТ ×2</span><span class="px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/60 text-sky-200 text-[11px] font-black">БОЛЬШЕ WILD</span>'
+          : '<span class="px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/60 text-sky-200 text-[11px] font-black">СТАРТ ×1</span><span class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 text-[11px] font-black">НЕСГОРАЕМЫЙ ×</span>';
+        this.dom.bonusModalDesc.innerHTML = isSuper
+          ? 'Вы выиграли <b>«Золотую Перегрузку»</b>! 8 бесплатных вращений с несгораемым множителем со старта <b>×2</b> и повышенным шансом Wild-реакторов.'
+          : 'Вы выиграли <b>«Эфирный Прорыв»</b>! Во время всех 8 бесплатных вращений множитель каскадов <b>не сбрасывается</b> между спинами.';
+
+        this._flashScreen();
+        this.sound.vegasJackpotWin(isSuper);
+        this.fx.coinFountain(isSuper ? 85 : 65);
+        this.dom.modalBonus.classList.remove('hidden');
+
+        await new Promise((resolve) => {
+          this.pendingBonusResolve = resolve;
+        });
+
+        this.inBonus = true;
+        this.fsLeft = 8;
+        this.bonusWinTotal = 0;
+        this.multIdx = isSuper ? 1 : 0; // ×2 для Супер, ×1 для Обычного
+        this._renderUI();
+
+        while (this.fsLeft > 0) {
+          this.fsLeft--;
+          this._renderUI();
+          await sleep(this.turbo ? 340 : 820);
+          await this.spin();
+        }
+
+        this.inBonus = false;
+        this.bonusTier = 'regular';
+        this.multIdx = 0;
+        this._renderUI();
+
+        this._flashScreen();
+        this.sound.fanfare();
+        this.fx.coinFountain(85);
+        this.dom.bonusEndAmount.textContent = formatMoney(this.bonusWinTotal);
+        this.dom.modalBonusEnd.classList.remove('hidden');
+      }
+
+      _animateSpin(nextBoard) {
+        return new Promise((resolve) => {
+          const speed = this.turbo ? 0.5 : 1;
+          const colH = this.dom.cols[0].clientHeight || 360;
+          const cellH = colH / ROWS;
+          const loopH = cellH * 8;
+
+          this.strips.forEach((strip, c) => {
+            for (let i = 0; i < strip.children.length; i++) {
+              strip.children[i].style.height = `${cellH}px`;
+            }
+            strip.classList.add('active');
+            this.layers[c].style.visibility = 'hidden';
+          });
+
+          let landedScatters = 0;
+          const plan = [];
+          let tStop = 620 * speed;
+          for (let c = 0; c < COLS; c++) {
+            const ant = landedScatters >= 2;
+            tStop += (ant ? 920 : 290) * speed;
+            plan.push({ time: tStop, anticipation: ant });
+            if (nextBoard[c].includes('scatter')) landedScatters++;
+          }
+
+          const done = Array(COLS).fill(false);
+          const hitScatters = [];
+          const pos = Array.from({ length: COLS }, (_, c) => (loopH - ((c * 58) % loopH)) % loopH);
+          const t0 = performance.now();
+          let prev = t0;
+
+          const step = (now) => {
+            const elapsed = now - t0;
+            const dt = Math.min((now - prev) / 1000, 0.033);
+            prev = now;
+            let allStopped = true;
+
+            for (let c = 0; c < COLS; c++) {
+              if (done[c]) continue;
+              const rem = plan[c].time - elapsed;
+
+              if (plan[c].anticipation && (c === 0 || done[c - 1])) {
+                this.dom.cols[c].classList.add('anticipation');
+              }
+
+              if (rem <= 0) {
+                done[c] = true;
+                this.dom.cols[c].classList.remove('anticipation');
+                this.strips[c].classList.remove('active');
+                this.strips[c].style.transform = '';
+
+                const layer = this.layers[c];
+                const frag = document.createDocumentFragment();
+                const landedScatterNodes = [];
+
+                for (let r = 0; r < ROWS; r++) {
+                  const key = nextBoard[c][r];
+                  this.grid[c][r] = key;
+                  const cell = this._makeCell(key, r);
+                  if (key === 'scatter') {
+                    cell.classList.add('scatter-land');
+                    landedScatterNodes.push(cell);
+                  }
+                  frag.appendChild(cell);
+                  this.nodes[c][r] = cell;
+                }
+
+                layer.innerHTML = '';
+                layer.appendChild(frag);
+                layer.style.visibility = 'visible';
+                layer.classList.remove('reel-bounce');
+                void layer.offsetWidth;
+                layer.classList.add('reel-bounce');
+
+                this.sound.reelStop(c);
+                if (landedScatterNodes.length) {
+                  landedScatterNodes.forEach((sNode) => {
+                    const rect = sNode.getBoundingClientRect();
+                    const pt = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
+                    const prevPts = hitScatters.slice();
+                    hitScatters.push(pt);
+                    this.fx.scatterBurst(pt, hitScatters.length, prevPts);
+                  });
+                  this.sound.scatterHit(hitScatters.length);
+                }
+              } else {
+                allStopped = false;
+                const vel = this.turbo ? 2100 : 1220;
+                pos[c] = (pos[c] - vel * dt) % loopH;
+                if (pos[c] < 0) pos[c] += loopH;
+                this.strips[c].style.transform = `translate3d(0, ${-pos[c]}px, 0)`;
+              }
+            }
+
+            if (allStopped) {
+              setTimeout(resolve, this.turbo ? 130 : 340);
+            } else {
+              requestAnimationFrame(step);
+            }
+          };
+
+          requestAnimationFrame(step);
+        });
+      }
+
+      _findClusters() {
+        const found = [];
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        const usedWilds = new Set();
+
+        // Поиск связных групп (вплотную по вертикали/горизонтали) для каждого обычного символа + Wild
+        for (const key of REG_KEYS) {
+          const visited = Array.from({ length: COLS }, () => Array(ROWS).fill(false));
+
+          for (let c = 0; c < COLS; c++) {
+            for (let r = 0; r < ROWS; r++) {
+              if (visited[c][r] || this.grid[c][r] !== key) continue;
+
+              const comp = [];
+              const queue = [[c, r]];
+              visited[c][r] = true;
+
+              while (queue.length > 0) {
+                const [cc, rr] = queue.shift();
+                comp.push([cc, rr]);
+
+                for (const [dc, dr] of dirs) {
+                  const nc = cc + dc;
+                  const nr = rr + dr;
+                  if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS || visited[nc][nr]) continue;
+                  const sym = this.grid[nc][nr];
+                  if (sym === key || sym === 'wild') {
+                    visited[nc][nr] = true;
+                    queue.push([nc, nr]);
+                  }
+                }
+              }
+
+              if (comp.length >= 5) {
+                found.push({ key, cells: comp });
+                comp.forEach(([wc, wr]) => {
+                  if (this.grid[wc][wr] === 'wild') usedWilds.add(`${wc},${wr}`);
+                });
+              }
+            }
+          }
+        }
+
+        // Проверка чистых кластеров из 5+ соседних Wild, не вошедших в другие кластеры
+        const visitedW = Array.from({ length: COLS }, () => Array(ROWS).fill(false));
+        for (let c = 0; c < COLS; c++) {
+          for (let r = 0; r < ROWS; r++) {
+            if (visitedW[c][r] || this.grid[c][r] !== 'wild' || usedWilds.has(`${c},${r}`)) continue;
+            const comp = [];
+            const queue = [[c, r]];
+            visitedW[c][r] = true;
+
+            while (queue.length > 0) {
+              const [cc, rr] = queue.shift();
+              comp.push([cc, rr]);
+              for (const [dc, dr] of dirs) {
+                const nc = cc + dc;
+                const nr = rr + dr;
+                if (nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS || visitedW[nc][nr]) continue;
+                if (this.grid[nc][nr] === 'wild' && !usedWilds.has(`${nc},${nr}`)) {
+                  visitedW[nc][nr] = true;
+                  queue.push([nc, nr]);
+                }
+              }
+            }
+
+            if (comp.length >= 5) {
+              found.push({ key: 'wild', cells: comp });
+            }
+          }
+        }
+
+        return found;
+      }
+
+      async _cascadeGravity(clusters) {
+        const remove = Array.from({ length: COLS }, () => Array(ROWS).fill(false));
+        clusters.forEach((cl) => cl.cells.forEach(([c, r]) => { remove[c][r] = true; }));
+
+        const dur = this.turbo ? 230 : 480;
+
+        for (let c = 0; c < COLS; c++) {
+          const layer = this.layers[c];
+
+          for (let r = 0; r < ROWS; r++) {
+            if (remove[c][r]) {
+              if (this.nodes[c][r]) this.nodes[c][r].remove();
+              this.nodes[c][r] = null;
+              this.grid[c][r] = null;
+            }
+          }
+
+          let target = ROWS - 1;
+          for (let r = ROWS - 1; r >= 0; r--) {
+            if (this.grid[c][r] !== null) {
+              if (target !== r) {
+                const node = this.nodes[c][r];
+                this.grid[c][target] = this.grid[c][r];
+                this.nodes[c][target] = node;
+                this.grid[c][r] = null;
+                this.nodes[c][r] = null;
+                node.style.transition = `transform ${dur}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+                node.style.transform = `translate3d(0, ${target * 100}%, 0)`;
+              }
+              target--;
+            }
+          }
+
+          const spawned = [];
+          let offset = 1;
+          for (let r = target; r >= 0; r--) {
+            const sym = this._pickSymbol(false);
+            this.grid[c][r] = sym;
+            const node = this._makeCell(sym, -offset++);
+            layer.appendChild(node);
+            this.nodes[c][r] = node;
+            spawned.push({ node, row: r });
+          }
+
+          if (spawned.length) {
+            requestAnimationFrame(() => {
+              spawned.forEach(({ node, row }) => {
+                node.style.transition = `transform ${dur + 60}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+                node.style.transform = `translate3d(0, ${row * 100}%, 0)`;
+              });
+            });
+          }
+        }
+
+        await sleep(dur + (this.turbo ? 100 : 220));
+      }
+
+      _countScatters() {
+        let n = 0;
+        for (let c = 0; c < COLS; c++) {
+          for (let r = 0; r < ROWS; r++) {
+            if (this.grid[c][r] === 'scatter') n++;
+          }
+        }
+        return n;
+      }
+
+      _fillPaytable() {
+        ALL_KEYS.forEach((key) => {
+          const s = SYMBOLS[key];
+          const pText = key === 'scatter'
+            ? `3 шт: ${s.payouts[3]}× + 8 ФС • 4 шт: ${s.payouts[4]}× • 5 шт: ${s.payouts[5]}×`
+            : `5–6 шт: ${s.payouts[5]}× • 7–8 шт: ${s.payouts[7]}× • 9–11 шт: ${s.payouts[9]}× • 12+: ${s.payouts[12]}×`;
+
+          const row = document.createElement('div');
+          row.className = 'flex items-center gap-3 p-2 rounded-2xl bg-slate-900/80 border border-amber-500/25';
+          row.innerHTML = `
+            <div class="pay-thumb w-12 h-12 rounded-xl flex items-center justify-center shrink-0" data-sym="${key}">
+              <img src="${SPRITES[key]}" alt="" class="w-10 h-10 object-contain relative z-10" />
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-black text-amber-200 truncate">${s.name}</div>
+              <div class="text-[10px] text-slate-400">${s.desc}</div>
+              <div class="text-[11px] font-extrabold text-sky-300 mt-0.5">${pText}</div>
+            </div>
+          `;
+          this.dom.paytableGrid.appendChild(row);
+        });
+      }
+    }
+
+    const bootSlot = () => {
+      if (window.aetherSlot) return;
+      try {
+        window.aetherSlot = new AetherForgeSlot();
+      } catch (err) {
+        console.error('Ошибка запуска слота:', err);
+      }
+    };
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', bootSlot);
+    } else {
+      bootSlot();
+    }
+  </script>
+</body>
+</html>
