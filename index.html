@@ -448,29 +448,30 @@
     font-weight: 800;
   }
 
-  /* Ровная сетка карточек в 2 колонки без обрезки по краям */
-  .games-grid,
-  .wins-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    width: 100%;
-  }
-
-  .game-card,
-  .win-card {
-    width: 100%;
-    min-width: 0;
-    background: var(--bg-card);
-    border: 1px solid rgba(0,229,255,0.22);
-    border-radius: 12px;
-    overflow: hidden;
+  /* Горизонтальный свайп вправо для игр и последних выигрышей */
+  .h-scroll {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
   }
+  .h-scroll::-webkit-scrollbar { display: none; }
 
   .game-card {
+    flex: 0 0 184px;
+    min-width: 184px;
+    scroll-snap-align: start;
+    background: var(--bg-card);
+    border: 1px solid rgba(0,229,255,0.22);
+    border-radius: 13px;
+    overflow: hidden;
     cursor: pointer;
+    display: flex;
+    flex-direction: column;
     transition: border-color 0.2s, transform 0.2s;
   }
 
@@ -479,20 +480,15 @@
     transform: translateY(-2px);
   }
 
-  .game-thumb-wrap,
-  .win-thumb-wrap {
+  .game-thumb-wrap {
     position: relative;
     width: 100%;
-    height: 112px;
+    height: 126px;
     background: #090f1c;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     overflow: hidden;
   }
 
-  .game-thumb,
-  .win-thumb {
+  .game-thumb {
     width: 100%;
     height: 100%;
     object-fit: cover;
@@ -501,41 +497,65 @@
   }
 
   .game-card-body {
-    padding: 8px 10px;
+    padding: 9px 11px;
     display: flex;
-    align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    align-items: center;
     background: #141926;
     border-top: 1px solid rgba(255,255,255,0.05);
   }
 
   .game-name {
     font-size: 13px;
-    font-weight: 800;
+    font-weight: 900;
     color: #fff;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .game-play-dot {
-    width: 22px;
-    height: 22px;
-    flex-shrink: 0;
-    border-radius: 7px;
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
     background: rgba(0,229,255,0.16);
     color: var(--accent);
     font-size: 10px;
+    font-weight: 900;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
+  .win-card {
+    flex: 0 0 172px;
+    min-width: 172px;
+    scroll-snap-align: start;
+    background: var(--bg-card);
+    border: 1px solid rgba(0,229,255,0.2);
+    border-radius: 13px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .win-thumb-wrap {
+    position: relative;
+    width: 100%;
+    height: 114px;
+    background: #090f1c;
+    overflow: hidden;
+  }
+
+  .win-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 20%;
+    display: block;
+  }
+
   .win-mult-badge {
     position: absolute;
-    top: 6px;
-    left: 6px;
+    top: 7px;
+    left: 7px;
     background: rgba(9, 13, 24, 0.88);
     border: 1px solid rgba(0,229,255,0.45);
     color: var(--accent);
@@ -546,7 +566,7 @@
   }
 
   .win-info {
-    padding: 8px 10px;
+    padding: 9px 11px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -555,13 +575,14 @@
   }
 
   .win-sum {
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 900;
     color: var(--accent-green);
   }
 
   .win-id {
     font-size: 11px;
+    font-weight: 700;
     color: var(--text-muted);
   }
 
@@ -1061,20 +1082,20 @@
       </div>
     </div>
 
-    <!-- Игры Kingwin -->
+    <!-- Игры Kingwin (свайп вправо) -->
     <div class="panel">
       <div class="sec-head">
         <div class="sec-title">Игры Kingwin</div>
       </div>
-      <div class="games-grid" id="homeGamesScroll"></div>
+      <div class="h-scroll" id="homeGamesScroll"></div>
     </div>
 
-    <!-- Последние выигрыши -->
+    <!-- Последние выигрыши (свайп вправо) -->
     <div class="panel">
       <div class="sec-head">
         <div class="sec-title">Последние выигрыши</div>
       </div>
-      <div class="wins-grid" id="recentWinsScroll"></div>
+      <div class="h-scroll" id="recentWinsScroll"></div>
     </div>
 
   </section>
@@ -1085,7 +1106,7 @@
       <div class="sec-head">
         <div class="sec-title">Все игры Kingwin</div>
       </div>
-      <div class="games-grid" id="allGamesScroll"></div>
+      <div class="h-scroll" id="allGamesScroll"></div>
     </div>
   </section>
 
