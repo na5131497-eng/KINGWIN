@@ -931,32 +931,85 @@
     box-shadow: 0 0 14px rgba(0,229,255,0.5), 0 0 24px rgba(0,119,255,0.32);
   }
 
-  /* Модалки */
+  /* Плавные модалки */
   .modal-bg {
     position: fixed;
     inset: 0;
-    background: rgba(0,0,0,0.78);
-    display: none;
+    background: rgba(0,0,0,0);
+    backdrop-filter: blur(0px);
+    display: flex;
     align-items: center;
     justify-content: center;
     padding: 16px;
     z-index: 300;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.24s ease, background 0.24s ease, backdrop-filter 0.24s ease;
   }
-  .modal-bg.open { display: flex; }
+  .modal-bg.open {
+    opacity: 1;
+    pointer-events: auto;
+    background: rgba(0,0,0,0.78);
+    backdrop-filter: blur(6px);
+  }
 
   .modal-card {
     width: 100%;
-    max-width: 390px;
+    max-width: 400px;
     background: var(--bg-panel);
     border: 1px solid rgba(0,229,255,0.25);
-    border-radius: 16px;
+    border-radius: 18px;
     padding: 20px;
+    transform: translateY(16px) scale(0.97);
+    opacity: 0;
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  }
+  .modal-bg.open .modal-card {
+    transform: translateY(0) scale(1);
+    opacity: 1;
   }
 
-  .preset-row {
+  .step-lbl {
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 6px;
+  }
+
+  .bank-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .bank-btn {
+    background: var(--bg-dark);
+    border: 1px solid var(--border);
+    color: #fff;
+    padding: 11px 6px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 900;
+    cursor: pointer;
+    transition: border-color 0.18s, color 0.18s, background 0.18s, transform 0.15s;
+  }
+  .bank-btn:hover {
+    transform: translateY(-1px);
+  }
+  .bank-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,229,255,0.1);
+    box-shadow: 0 0 14px rgba(0,229,255,0.18);
+  }
+
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
     margin-bottom: 10px;
   }
 
@@ -964,16 +1017,17 @@
     background: var(--bg-dark);
     border: 1px solid var(--border);
     color: #fff;
-    padding: 8px 4px;
-    border-radius: 8px;
+    padding: 9px 6px;
+    border-radius: 9px;
     font-size: 12px;
     font-weight: 800;
     cursor: pointer;
+    transition: border-color 0.18s, color 0.18s, background 0.18s;
   }
   .preset-btn.active {
     border-color: var(--accent);
     color: var(--accent);
-    background: rgba(0,229,255,0.08);
+    background: rgba(0,229,255,0.1);
   }
 
   .auth-switch {
@@ -1043,17 +1097,18 @@
     position: fixed;
     top: 72px;
     left: 50%;
-    transform: translateX(-50%) translateY(-16px);
+    transform: translateX(-50%) translateY(-18px);
     background: var(--bg-panel);
     border: 1px solid var(--accent);
+    box-shadow: 0 10px 28px rgba(0, 229, 255, 0.22);
     color: #fff;
-    padding: 10px 16px;
-    border-radius: 10px;
-    font-size: 12px;
+    padding: 11px 18px;
+    border-radius: 11px;
+    font-size: 13px;
     font-weight: 800;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.2s, transform 0.2s;
+    transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     z-index: 400;
     max-width: 90vw;
     text-align: center;
@@ -1176,7 +1231,7 @@
         <div class="sec-title">Топ игроков недели</div>
         <div class="sec-tag">Фонд 800 ₽</div>
       </div>
-      <p class="bonus-sub" style="margin-bottom:12px;">Недельный рейтинг с учётом текущей кассы и индивидуального RTP игроков.</p>
+      <p class="bonus-sub" style="margin-bottom:12px;">Недельный рейтинг участников по активности и результатам в играх.</p>
       <div class="lb-list" id="weeklyLeaderboard"></div>
     </div>
   </section>
@@ -1227,7 +1282,7 @@
             <div class="avatar-box" id="profAvatar">K</div>
             <div>
               <div class="bonus-title" id="profName" style="margin-bottom:2px;">Игрок</div>
-              <div class="bonus-sub">ID: <span id="profId">—</span> · Индивидуальный RTP: <span id="profRtp">80%</span></div>
+              <div class="bonus-sub">ID: <span id="profId">—</span></div>
             </div>
           </div>
           <button class="btn-danger" onclick="logoutAccount()">Выйти</button>
@@ -1305,7 +1360,7 @@
     <svg viewBox="0 0 24 24"><path d="M6 9H4a2 2 0 0 1-2-2V5h4"/><path d="M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
     <span>Турниры</span>
   </button>
-  <button class="hotbar-plus-btn" id="hotbarPlusBtn" onclick="openPaymentFlow()" title="Оплата" aria-label="Оплата">+</button>
+  <button class="hotbar-plus-btn" id="hotbarPlusBtn" onclick="openPaymentFlow()" title="Пополнить баланс" aria-label="Пополнить баланс">+</button>
   <button class="hotbar-btn" data-nav="bonuses" onclick="navigate('bonuses')">
     <svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
     <span>Бонусы</span>
@@ -1316,27 +1371,40 @@
   </button>
 </nav>
 
-<!-- Модалка выбора суммы для перехода на страницу оплаты (/pay.html) -->
-<div class="modal-bg" id="paymentModal">
+<!-- Всплывающее окно пополнения: банк -> сумма (50..1000 ₽) -->
+<div class="modal-bg" id="paymentModal" onclick="handleBackdropClick(event, 'paymentModal')">
   <div class="modal-card">
     <h3>Пополнение баланса</h3>
-    <p>Выберите сумму или введите свою и перейдите на страницу оплаты.</p>
-    <div class="preset-row">
-      <button type="button" class="preset-btn" onclick="selectPayPreset(200, this)">200 ₽</button>
-      <button type="button" class="preset-btn active" onclick="selectPayPreset(500, this)">500 ₽</button>
-      <button type="button" class="preset-btn" onclick="selectPayPreset(1000, this)">1000 ₽</button>
-      <button type="button" class="preset-btn" onclick="selectPayPreset(2000, this)">2000 ₽</button>
+    <p>Выберите банк отправителя и сумму от 50 ₽ до 1000 ₽.</p>
+
+    <div class="step-lbl">1. С какого банка перевод</div>
+    <div class="bank-grid" id="bankGrid">
+      <button type="button" class="bank-btn active" data-bank="Т-Банк" onclick="selectBank('Т-Банк', this)">Т-Банк</button>
+      <button type="button" class="bank-btn" data-bank="Альфа" onclick="selectBank('Альфа', this)">Альфа</button>
+      <button type="button" class="bank-btn" data-bank="Сбер" onclick="selectBank('Сбер', this)">Сбер</button>
     </div>
-    <input type="number" class="modal-input" id="payAmountInput" value="500" placeholder="Сумма в ₽" min="10" step="10">
+
+    <div class="step-lbl">2. Сумма (от 50 ₽ до 1000 ₽)</div>
+    <div class="preset-grid" id="presetGrid">
+      <button type="button" class="preset-btn active" onclick="selectPayPreset(51, this)">51 ₽</button>
+      <button type="button" class="preset-btn" onclick="selectPayPreset(55, this)">55 ₽</button>
+      <button type="button" class="preset-btn" onclick="selectPayPreset(153, this)">153 ₽</button>
+      <button type="button" class="preset-btn" onclick="selectPayPreset(257, this)">257 ₽</button>
+      <button type="button" class="preset-btn" onclick="selectPayPreset(512, this)">512 ₽</button>
+      <button type="button" class="preset-btn" onclick="selectPayPreset(834, this)">834 ₽</button>
+    </div>
+
+    <input type="number" class="modal-input" id="payAmountInput" value="51" placeholder="Введите сумму (50–1000 ₽)" min="50" max="1000" step="1">
+
     <div class="modal-actions">
-      <button class="promo-btn" style="flex:1; padding:11px;" onclick="goToPaymentPage()">Перейти к оплате</button>
+      <button class="promo-btn" style="flex:1; padding:12px;" onclick="goToPaymentPage()">Перейти к оплате</button>
       <button class="btn-outline" onclick="closePaymentModal()">Закрыть</button>
     </div>
   </div>
 </div>
 
 <!-- Модалка входа и регистрации -->
-<div class="modal-bg" id="authModal">
+<div class="modal-bg" id="authModal" onclick="handleBackdropClick(event, 'authModal')">
   <div class="modal-card">
     <div class="auth-switch">
       <button class="auth-switch-btn active" id="tabLoginMode" onclick="setAuthMode('login')">Вход</button>
@@ -1362,8 +1430,11 @@
   const USERS_DB_KEY = 'kingwin_users_db_v2';
   const COOLDOWN_MS = 30 * 60 * 1000;
   const MAX_CLAIMS_PER_DAY = 10;
+  const MIN_PAY_AMOUNT = 50;
+  const MAX_PAY_AMOUNT = 1000;
 
   let authMode = 'login';
+  let selectedBank = 'Т-Банк';
 
   const GAMES = [
     { id: 'crash', name: 'Crash', img: 'crash_card.jpg', href: '/crash.html', c1: '#00e5ff', c2: '#0077ff' },
@@ -1388,6 +1459,50 @@
   ];
 
   let state = loadState();
+
+  // Единый баланс для всех страниц и игр
+  function getTotalBalance() {
+    if (!state.user) return 0;
+    const real = Number(state.user.realBalance) || 0;
+    const bonus = Number(state.user.bonusBalance) || 0;
+    return Number((real + bonus).toFixed(2));
+  }
+
+  function setTotalBalance(newTotal, gameLabel = 'Игра') {
+    if (!state.user) return false;
+    const clamped = Math.max(0, Number(newTotal) || 0);
+    const prevTotal = getTotalBalance();
+    const diff = Number((clamped - prevTotal).toFixed(2));
+
+    state.user.realBalance = Number(clamped.toFixed(2));
+    state.user.bonusBalance = 0;
+
+    if (diff !== 0) {
+      state.user.bets = state.user.bets || [];
+      state.user.bets.unshift({
+        game: gameLabel,
+        mult: diff > 0 ? 'WIN' : 'BET',
+        sum: `${diff > 0 ? '+' : ''}${diff.toFixed(2)} ₽`
+      });
+    }
+
+    saveState();
+    renderAll();
+    window.dispatchEvent(new CustomEvent('kingwin:balance-updated', {
+      detail: { balance: getTotalBalance(), realBalance: state.user.realBalance, bonusBalance: state.user.bonusBalance }
+    }));
+    return true;
+  }
+
+  function addBalance(delta, gameLabel = 'Игра') {
+    return setTotalBalance(getTotalBalance() + Number(delta || 0), gameLabel);
+  }
+
+  window.KingwinBalance = {
+    get: getTotalBalance,
+    set: setTotalBalance,
+    add: addBalance
+  };
 
   function getRealPlayersOnlineCount() {
     const db = loadUsersDb();
@@ -1559,7 +1674,14 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(showToast._t);
-    showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 3200);
+  }
+
+  function handleBackdropClick(e, modalId) {
+    if (e.target && e.target.id === modalId) {
+      if (modalId === 'paymentModal') closePaymentModal();
+      if (modalId === 'authModal') closeAuthModal();
+    }
   }
 
   function openDrawer() {
@@ -1600,19 +1722,25 @@
     document.getElementById('paymentModal').classList.remove('open');
   }
 
+  function selectBank(bankName, btn) {
+    selectedBank = bankName;
+    document.querySelectorAll('#bankGrid .bank-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+  }
+
   function selectPayPreset(val, btn) {
     document.getElementById('payAmountInput').value = val;
-    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('#presetGrid .preset-btn').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
   }
 
   function goToPaymentPage() {
     const amt = parseInt(document.getElementById('payAmountInput').value, 10);
-    if (!Number.isFinite(amt) || amt <= 0) {
-      showToast('Введите корректную сумму оплаты');
+    if (!Number.isFinite(amt) || amt < MIN_PAY_AMOUNT || amt > MAX_PAY_AMOUNT) {
+      showToast(`Сумма должна быть от ${MIN_PAY_AMOUNT} ₽ до ${MAX_PAY_AMOUNT} ₽`);
       return;
     }
-    window.location.href = `/pay.html?amount=${encodeURIComponent(amt)}&method=bonus`;
+    window.location.href = `/pay.html?bank=${encodeURIComponent(selectedBank)}&amount=${encodeURIComponent(amt)}&method=bonus`;
   }
 
   function switchSubTab(tab) {
@@ -1673,7 +1801,6 @@
       const newUser = {
         id: String(Math.floor(10000 + Math.random() * 89999)),
         name: login,
-        rtp: 80,
         realBalance: 0,
         bonusBalance: 0,
         ops: [],
@@ -1788,6 +1915,7 @@
   function launchGame(gameId) {
     const game = GAMES.find(g => g.id === gameId);
     if (!game) return;
+    saveState();
     window.location.href = game.href;
   }
 
@@ -1904,26 +2032,29 @@
     topAuthBtn.style.display = 'none';
     topBalGroup.classList.add('visible');
 
-    const totalBal = (state.user.realBalance + state.user.bonusBalance).toFixed(2);
+    const totalBal = getTotalBalance().toFixed(2);
     document.getElementById('topBalanceVal').textContent = totalBal;
 
     document.getElementById('profAvatar').textContent = state.user.name.charAt(0).toUpperCase();
     document.getElementById('profName').textContent = state.user.name;
     document.getElementById('profId').textContent = maskPlayerId(state.user.id);
-    document.getElementById('profRtp').textContent = `${state.user.rtp}%`;
-    document.getElementById('profRealBal').textContent = state.user.realBalance.toFixed(2);
-    document.getElementById('profBonusBal').textContent = state.user.bonusBalance.toFixed(2);
+    document.getElementById('profRealBal').textContent = (Number(state.user.realBalance) || 0).toFixed(2);
+    document.getElementById('profBonusBal').textContent = (Number(state.user.bonusBalance) || 0).toFixed(2);
 
-    document.getElementById('opsTableBody').innerHTML = state.user.ops.length
-      ? state.user.ops.map(o => `<tr><td>${o.title}</td><td>${o.amount}</td><td>${o.status}</td></tr>`).join('')
+    const ops = state.user.ops || [];
+    const bets = state.user.bets || [];
+    const promos = state.user.promos || [];
+
+    document.getElementById('opsTableBody').innerHTML = ops.length
+      ? ops.map(o => `<tr><td>${o.title}</td><td>${o.amount}</td><td>${o.status}</td></tr>`).join('')
       : `<tr><td colspan="3" style="color:var(--text-muted)">Операций пока нет</td></tr>`;
 
-    document.getElementById('betsTableBody').innerHTML = state.user.bets.length
-      ? state.user.bets.map(b => `<tr><td>${b.game}</td><td>${b.mult}</td><td>${b.sum}</td></tr>`).join('')
+    document.getElementById('betsTableBody').innerHTML = bets.length
+      ? bets.map(b => `<tr><td>${b.game}</td><td>${b.mult}</td><td>${b.sum}</td></tr>`).join('')
       : `<tr><td colspan="3" style="color:var(--text-muted)">Ставок пока нет</td></tr>`;
 
-    document.getElementById('promosTableBody').innerHTML = state.user.promos.length
-      ? state.user.promos.map(p => `<tr><td>${p.code}</td><td>${p.amount}</td><td>${p.status}</td></tr>`).join('')
+    document.getElementById('promosTableBody').innerHTML = promos.length
+      ? promos.map(p => `<tr><td>${p.code}</td><td>${p.amount}</td><td>${p.status}</td></tr>`).join('')
       : `<tr><td colspan="3" style="color:var(--text-muted)">Промокоды не активированы</td></tr>`;
   }
 
@@ -1934,6 +2065,26 @@
     renderLeaderboard();
     updateBonusTimers();
     renderProfile();
+  }
+
+  // Синхронизация баланса между вкладками и при возврате из игр
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY || e.key === USERS_DB_KEY) {
+      state = loadState();
+      renderAll();
+    }
+  });
+
+  window.addEventListener('pageshow', () => {
+    state = loadState();
+    renderAll();
+  });
+
+  // Проверяем редирект после оплаты
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.get('pendingDeposit') === '1') {
+    setTimeout(() => showToast('Ожидайте зачисления'), 160);
+    window.history.replaceState({}, '', '/');
   }
 
   renderAll();
