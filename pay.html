@@ -64,27 +64,6 @@
   .btn.ghost:hover { border-color: #00e5ff; color: #00e5ff; box-shadow: none; transform: none; }
   .btn:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 
-  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85);
-    backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center;
-    z-index: 3000; padding: 20px; overflow-y: auto; }
-  .modal-overlay.show { display: flex; }
-  .modal { background: linear-gradient(135deg, #111625, #0a0d14); border: 2px solid #3fbf7f;
-    border-radius: 24px; padding: 36px 28px; max-width: 400px; width: 100%; text-align: center;
-    box-shadow: 0 0 60px rgba(63,191,127,.4); margin: auto; }
-  .modal-logo { font-size: 36px; font-weight: 900; letter-spacing: 4px;
-    background: linear-gradient(135deg, #00e5ff, #0077ff);
-    -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 6px; }
-  .modal-sub { font-size: 10px; color: #8fa2b8; letter-spacing: 3px;
-    text-transform: uppercase; margin-bottom: 22px; }
-  .modal-title { font-size: 22px; font-weight: 900; margin-bottom: 12px; }
-  .modal-title span { color: #3fbf7f; }
-  .modal-text { font-size: 14px; color: #a0aec0; line-height: 1.6; margin-bottom: 14px; }
-  .modal-btn { background: #3fbf7f; color: #000; border: none; border-radius: 12px;
-    padding: 14px 40px; font-size: 15px; font-weight: 900; text-transform: uppercase;
-    letter-spacing: 1px; cursor: pointer; font-family: inherit;
-    box-shadow: 0 0 20px rgba(63,191,127,.4); transition: .3s; }
-  .modal-btn:hover { box-shadow: 0 0 30px rgba(63,191,127,.7); }
-
   .err { background: rgba(255,77,77,.12); border: 1px solid rgba(255,77,77,.4);
     color: #ff8a8a; border-radius: 12px; padding: 14px; text-align: center;
     font-weight: 600; margin: 12px 0; }
@@ -93,7 +72,6 @@
     body { padding: 14px 10px; }
     .amount-big { font-size: 36px; }
     .card { padding: 18px; }
-    .modal { padding: 28px 18px; }
   }
 </style>
 </head>
@@ -104,13 +82,13 @@
 
   <div class="card">
     <div class="amount-label">Сумма к оплате</div>
-    <div class="amount-big" id="payAmount">200 ₽</div>
-    <div class="amount-sub" id="payAmountSub">Переведите указанную сумму на карту</div>
+    <div class="amount-big" id="payAmount">51 ₽</div>
+    <div class="amount-sub" id="payAmountSub">Перевод с банка: Т-Банк</div>
 
     <div class="summary" id="summaryBox">
-      <div class="line real"><span>На реальный баланс</span><span id="realAmount">200 ₽</span></div>
+      <div class="line real"><span>На реальный баланс</span><span id="realAmount">51 ₽</span></div>
       <div class="line bonus" id="bonusLine" style="display:none"><span>Бонус новичкам</span><span id="bonusAmount">+100 ₽</span></div>
-      <div class="line total"><span>Итого получите</span><span id="totalAmount">200 ₽</span></div>
+      <div class="line total"><span>Итого получите</span><span id="totalAmount">51 ₽</span></div>
     </div>
 
     <div class="bonus-info" id="bonusInfo" style="display:none">
@@ -121,9 +99,8 @@
 
     <div class="card-info">
       <div class="t">Реквизиты для перевода</div>
-      <div class="row"><span>Способ:</span> <b>Перевод на карту</b></div>
+      <div class="row"><span>Способ:</span> <b>Перевод по карте</b></div>
       <div class="row"><span>Номер:</span> <b>2200 7009 2389 5931</b></div>
-      <div class="row"><span>Получатель:</span> <b></b></div>
     </div>
 
     <button class="btn" id="btnPay" onclick="confirmPayment()">Я оплатил(а)</button>
@@ -133,39 +110,16 @@
   </div>
 </div>
 
-<!-- МОДАЛКА УСПЕХА -->
-<div class="modal-overlay" id="successModal">
-  <div class="modal">
-    <div class="modal-logo">KINGWIN</div>
-    <div class="modal-sub">Success</div>
-    <div class="modal-title">Заявка <span>создана!</span></div>
-    <div class="modal-text">
-      Сумма: <b id="successSum" style="color:#fff;">200</b> ₽<br>
-      <span id="successBonusText" style="display:none;">Бонус: <b style="color:#00e5ff;">+100 ₽</b><br></span>
-      <small style="color:#8fa2b8;">Ожидайте подтверждения администратора. Обычно это занимает до 15 минут.</small>
-    </div>
-    <button class="modal-btn" onclick="window.location.href='/'">На главную</button>
-  </div>
-</div>
-
 <script>
 const params = new URLSearchParams(location.search);
-const amount = parseInt(params.get('amount')) || 500;
+const rawAmount = parseInt(params.get('amount'), 10);
+const amount = Number.isFinite(rawAmount) ? Math.min(1000, Math.max(50, rawAmount)) : 51;
+const bank = params.get('bank') || 'Т-Банк';
 const method = params.get('method') || 'bonus';
-const promo = params.get('promo') || '';
 
 const BONUS_MIN = 200;
 const BONUS_AMOUNT = 100;
 const BONUS_WAGER = 20;
-const BONUS_CONVERT = 2;
-
-let playerId = localStorage.getItem('kingwin_guest_id');
-
-// Проверка: первый ли это депозит? (фронт не может точно знать, но проверяем по наличию)
-// Реальное решение — на сервере. Фронт только отображает.
-// Если method=bonus — показываем бонус. Если бонус уже был — сервер не начислит повторно,
-// но фронт покажет. Поэтому лучше запросить /api/guest/me и проверить,
-// есть ли уже депозиты. Но для простоты — показываем бонус, если method=bonus и amount >= 200.
 
 const isBonus = (method === 'bonus' && amount >= BONUS_MIN);
 const realAmount = amount;
@@ -173,6 +127,7 @@ const bonusAmount = isBonus ? BONUS_AMOUNT : 0;
 const totalAmount = realAmount + bonusAmount;
 
 document.getElementById('payAmount').textContent = amount + ' ₽';
+document.getElementById('payAmountSub').textContent = 'Перевод с банка: ' + bank;
 document.getElementById('realAmount').textContent = realAmount + ' ₽';
 document.getElementById('totalAmount').textContent = totalAmount + ' ₽';
 
@@ -180,61 +135,69 @@ if (isBonus) {
   document.getElementById('bonusLine').style.display = 'flex';
   document.getElementById('bonusInfo').style.display = 'block';
   document.getElementById('bonusAmount').textContent = '+' + bonusAmount + ' ₽';
-  const wagerSum = bonusAmount * BONUS_WAGER;
-  document.getElementById('wagerAmount').textContent = wagerSum.toLocaleString('ru-RU') + ' ₽';
-} else {
-  document.getElementById('bonusLine').style.display = 'none';
-  document.getElementById('bonusInfo').style.display = 'none';
+  document.getElementById('wagerAmount').textContent = (bonusAmount * BONUS_WAGER).toLocaleString('ru-RU') + ' ₽';
+}
+
+function getCurrentPlayer() {
+  try {
+    const raw = localStorage.getItem('kingwin_account_v6');
+    if (raw) {
+      const st = JSON.parse(raw);
+      if (st && st.user && st.user.name) {
+        const id = String(st.user.id || localStorage.getItem('kingwin_guest_id') || 'guest');
+        return { id, name: st.user.name };
+      }
+    }
+  } catch (_) {}
+
+  const guestId = localStorage.getItem('kingwin_guest_id');
+  return guestId ? { id: guestId, name: 'Гость' } : { id: 'guest', name: 'Гость' };
+}
+
+function recordLocalPendingOp() {
+  try {
+    const raw = localStorage.getItem('kingwin_account_v6');
+    if (!raw) return;
+    const st = JSON.parse(raw);
+    if (!st.user) return;
+    st.user.ops = st.user.ops || [];
+    st.user.ops.unshift({
+      title: `Пополнение (${bank})`,
+      amount: `+${amount.toFixed(2)} ₽`,
+      status: 'Ожидает зачисления'
+    });
+    localStorage.setItem('kingwin_account_v6', JSON.stringify(st));
+  } catch (_) {}
 }
 
 async function confirmPayment() {
-  if (!playerId) {
-    document.getElementById('payErr').innerHTML = '<div class="err">Вы не вошли в аккаунт. <a href="/" style="color:#00e5ff;">Войти</a></div>';
-    return;
-  }
+  const errBox = document.getElementById('payErr');
+  errBox.innerHTML = '';
 
+  const currentPlayer = getCurrentPlayer();
   const btn = document.getElementById('btnPay');
-  btn.disabled = true; btn.textContent = 'Отправка...';
+  btn.disabled = true;
+  btn.textContent = 'Отправка...';
 
   try {
-    // получаем данные гостя (nick для депозита)
-    const meRes = await fetch('/api/guest/me?id=' + encodeURIComponent(playerId));
-    const meData = await meRes.json();
-    if (!meData.guest) {
-      document.getElementById('payErr').innerHTML = '<div class="err">Не удалось получить данные аккаунта</div>';
-      btn.disabled = false; btn.textContent = 'Я оплатил(а)';
-      return;
-    }
-    const nick = meData.guest.name;
-
-    // создаём депозит со статусом pending
-    const depRes = await fetch('/api/deposits', {
+    await fetch('/api/deposits', {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        date: new Date().toISOString().slice(0,10),
-        nick: nick,
+        date: new Date().toISOString().slice(0, 10),
+        nick: currentPlayer.name,
+        bank: bank,
         email: '',
         sum: amount,
         status: 'pending'
       })
-    });
-    const depData = await depRes.json();
-    if (!depRes.ok) {
-      document.getElementById('payErr').innerHTML = '<div class="err">' + (depData.error || 'Ошибка создания заявки') + '</div>';
-      btn.disabled = false; btn.textContent = 'Я оплатил(а)';
-      return;
-    }
+    }).catch(() => null);
 
-    // показываем успех
-    document.getElementById('successSum').textContent = amount;
-    if (isBonus) {
-      document.getElementById('successBonusText').style.display = 'block';
-    }
-    document.getElementById('successModal').classList.add('show');
-  } catch(e) {
-    document.getElementById('payErr').innerHTML = '<div class="err">Ошибка соединения. Попробуйте ещё раз.</div>';
-    btn.disabled = false; btn.textContent = 'Я оплатил(а)';
+    recordLocalPendingOp();
+    window.location.href = '/?pendingDeposit=1';
+  } catch (_) {
+    recordLocalPendingOp();
+    window.location.href = '/?pendingDeposit=1';
   }
 }
 </script>
