@@ -1456,15 +1456,19 @@ async function findGuestIdByKey(rawKey) {
   const key = String(rawKey || '').trim();
   if (!key) return '';
   const gRes = await db.query(
-    `SELECT id FROM guests WHERE id=$1 OR LOWER(name)=LOWER($1) OR card_code=$1 LIMIT 1`,
+    `SELECT id FROM guests WHERE LOWER(id)=LOWER($1) OR LOWER(name)=LOWER($1) OR LOWER(card_code)=LOWER($1) LIMIT 1`,
     [key]
   );
   if (gRes.rows.length) return gRes.rows[0].id;
   const uRes = await db.query(
-    `SELECT id FROM kw_users WHERE id=$1 OR username_key=LOWER($1) OR LOWER(name)=LOWER($1) LIMIT 1`,
+    `SELECT id, name FROM kw_users WHERE LOWER(id)=LOWER($1) OR username_key=LOWER($1) OR LOWER(name)=LOWER($1) LIMIT 1`,
     [key]
   );
-  if (uRes.rows.length) return uRes.rows[0].id;
+  if (uRes.rows.length) {
+    const uid = uRes.rows[0].id;
+    await db.withTransaction((q) => ensurePlayerRecords(q, uid, uRes.rows[0].name));
+    return uid;
+  }
   return '';
 }
 
@@ -2265,11 +2269,11 @@ async function handleApi(req, res, url, method) {
 
     let guest = null;
     if (rawGuestId) {
-      const gq = await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [rawGuestId]);
+      const gq = await db.query('SELECT * FROM guests WHERE LOWER(id)=LOWER($1) LIMIT 1', [rawGuestId]);
       if (gq.rows.length) guest = gq.rows[0];
     }
     if (!guest && rawNick) {
-      const gq = await db.query('SELECT * FROM guests WHERE LOWER(name)=LOWER($1) OR id=$1 OR card_code=$1 LIMIT 1', [rawNick]);
+      const gq = await db.query('SELECT * FROM guests WHERE LOWER(name)=LOWER($1) OR LOWER(id)=LOWER($1) OR LOWER(card_code)=LOWER($1) LIMIT 1', [rawNick]);
       if (gq.rows.length) guest = gq.rows[0];
     }
     if (!guest && (rawGuestId || rawNick)) {
@@ -2304,7 +2308,7 @@ async function handleApi(req, res, url, method) {
   if (url.startsWith('/api/deposits/') && (method === 'PUT' || method === 'POST')) {
     const id = url.split('/')[3];
     const depQ = await db.query('SELECT * FROM deposits WHERE id=$1', [id]);
-    if (!depQ.rows.length) return sendJSON(res, 404, { error: 'Заявка не найдена' });
+    if (!depQ.rows.length) return sendJSON(res, 404, { ok: false, error: 'Заявка не найдена' });
     const depRow = depQ.rows[0];
     const prevStatus = String(depRow.status || '').toLowerCase();
     const rawNextStatus = String(body.status || 'approved').toLowerCase();
@@ -2321,27 +2325,44 @@ async function handleApi(req, res, url, method) {
       const lookupKey = String(depRow.guest_id || body.guest_id || depRow.nick || body.nick || '').trim();
       targetGuestId = await findGuestIdByKey(lookupKey);
 
-      if (targetGuestId) {
-        const gRes = await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [targetGuestId]);
-        const g = gRes.rows[0];
-        const canGrantWelcome = Boolean(depRow.with_welcome_bonus) && !g.first_deposit_bonus_used;
-        const bonusToCredit = canGrantWelcome ? roundMoney(parseFloat(depRow.bonus_amount) || Math.min(sum, 5000)) : 0;
-        const wagerToAdd = roundMoney(bonusToCredit * 5);
-
-        const synced = await syncUserBalance(targetGuestId, {
-          action: 'deposit',
-          amount: sum,
-          bonusAmount: bonusToCredit,
-          wageringRequired: wagerToAdd,
-          markFirstDepositBonus: canGrantWelcome,
-          bank: 'Заявка #' + id,
-          note: `Зачисление заявки #${id}`,
-          ledgerNote: `Deposit approved #${id} (${targetGuestId})`
-        });
-        if (!synced.error) {
-          newBalance = synced.balance;
+      if (!targetGuestId && lookupKey) {
+        const uByLogin = await db.query(
+          `SELECT id, name FROM kw_users WHERE username_key=LOWER($1) OR LOWER(name)=LOWER($1) OR LOWER(id)=LOWER($1) LIMIT 1`,
+          [lookupKey]
+        );
+        if (uByLogin.rows.length) {
+          targetGuestId = uByLogin.rows[0].id;
+          await db.withTransaction((q) => ensurePlayerRecords(q, targetGuestId, uByLogin.rows[0].name));
         }
       }
+
+      if (!targetGuestId) {
+        return sendJSON(res, 400, {
+          ok: false,
+          error: `Не найден аккаунт игрока для заявки #${id} (guest_id: "${depRow.guest_id || ''}", nick: "${depRow.nick || ''}")`
+        });
+      }
+
+      const gRes = await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [targetGuestId]);
+      const g = gRes.rows[0];
+      const canGrantWelcome = Boolean(depRow.with_welcome_bonus) && !(g && g.first_deposit_bonus_used);
+      const bonusToCredit = canGrantWelcome ? roundMoney(parseFloat(depRow.bonus_amount) || Math.min(sum, 5000)) : 0;
+      const wagerToAdd = roundMoney(bonusToCredit * 5);
+
+      const synced = await syncUserBalance(targetGuestId, {
+        action: 'deposit',
+        amount: sum,
+        bonusAmount: bonusToCredit,
+        wageringRequired: wagerToAdd,
+        markFirstDepositBonus: canGrantWelcome,
+        bank: 'Заявка #' + id,
+        note: `Зачисление заявки #${id}`,
+        ledgerNote: `Deposit approved #${id} (${targetGuestId})`
+      });
+      if (synced.error) {
+        return sendJSON(res, synced.status || 400, { ok: false, error: synced.error });
+      }
+      newBalance = synced.balance;
     }
     await logAdminAction('deposit_' + nextStatus, 'deposit#' + id, JSON.stringify({ status: nextStatus, guestId: targetGuestId || null }));
     return sendJSON(res, 200, { ok: true, status: nextStatus, guest_id: targetGuestId || null, balance: newBalance });
@@ -2490,6 +2511,23 @@ async function handleApi(req, res, url, method) {
   }
 
   // --- АДМИН-ПАНЕЛЬ И ВЫДАЧА СРЕДСТВ ---
+  if (url === '/api/admin/pending-count' && method === 'GET') {
+    const dRes = await db.query(`SELECT COUNT(*)::int AS c FROM deposits WHERE status='pending'`);
+    const wRes = await db.query(`SELECT COUNT(*)::int AS c FROM withdrawals WHERE status='pending'`);
+    const depCount = Number(dRes.rows[0]?.c || 0);
+    const wCount = Number(wRes.rows[0]?.c || 0);
+    return sendJSON(res, 200, { ok: true, deposits: depCount, withdrawals: wCount, total: depCount + wCount });
+  }
+
+  if (url === '/api/admin/house/log' && method === 'GET') {
+    const u = new URL(req.url, 'http://x');
+    const pass = String(u.searchParams.get('pass') || '');
+    if (pass && pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    const limit = Math.min(200, Math.max(1, parseInt(u.searchParams.get('limit'), 10) || 50));
+    const r = await db.query(`SELECT * FROM online ORDER BY id DESC LIMIT $1`, [limit]);
+    return sendJSON(res, 200, r.rows);
+  }
+
   if (url === '/api/admin/house/add' && method === 'POST') {
     if (body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
     const amt = roundMoney(body.amount);
@@ -2515,6 +2553,161 @@ async function handleApi(req, res, url, method) {
     const income = parseFloat(r.rows[0].income) || 0;
     const expense = parseFloat(r.rows[0].expense) || 0;
     return sendJSON(res, 200, { treasury: income - expense, today: { turnover: income + expense, expense } });
+  }
+
+  if (url === '/api/admin/guest/dossier' && method === 'GET') {
+    const u = new URL(req.url, 'http://x');
+    const pass = String(u.searchParams.get('pass') || '');
+    if (pass && pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    const key = String(u.searchParams.get('id') || u.searchParams.get('guest_id') || u.searchParams.get('nick') || '').trim();
+    const guestId = await findGuestIdByKey(key);
+    if (!guestId) return sendJSON(res, 404, { error: 'Игрок не найден' });
+
+    const gRes = await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [guestId]);
+    const g = gRes.rows[0] || { id: guestId, name: guestId, rank: 'Bronze', deposit_balance: 0, bonus_balance: 0 };
+    delete g.pass;
+
+    const betsRes = await db.query(
+      `SELECT game, bet, result, multiplier, status, created_at
+       FROM game_history WHERE guest_id=$1 OR LOWER(player_name)=LOWER($2)
+       ORDER BY created_at DESC LIMIT 20`,
+      [guestId, g.name || guestId]
+    );
+    const depsRes = await db.query(
+      `SELECT id, sum, date, status, with_welcome_bonus, bonus_amount
+       FROM deposits WHERE guest_id=$1 OR LOWER(nick)=LOWER($2)
+       ORDER BY id DESC LIMIT 20`,
+      [guestId, g.name || guestId]
+    );
+    const wdsRes = await db.query(
+      `SELECT id, sum, fee, net, date, status
+       FROM withdrawals WHERE LOWER(nick)=LOWER($1) OR LOWER(nick)=LOWER($2)
+       ORDER BY id DESC LIMIT 20`,
+      [guestId, g.name || guestId]
+    );
+    const bonusRes = await db.query(
+      `SELECT action, target, details, created_at
+       FROM admin_actions WHERE action='guest_bonus' AND target=$1
+       ORDER BY created_at DESC LIMIT 20`,
+      [guestId]
+    );
+
+    const turnover = parseFloat(g.session_turnover) || 0;
+    const profit = parseFloat(g.session_profit) || 0;
+    const expectedLoss = roundMoney(turnover * (1 - (parseFloat(g.rtp) || 0.80)));
+    const realRtp = turnover > 0 ? Math.max(0, (turnover + profit) / turnover) : null;
+
+    return sendJSON(res, 200, {
+      ok: true,
+      guest: g,
+      finance: {
+        turnover,
+        profit,
+        expected_loss: expectedLoss,
+        real_rtp: realRtp
+      },
+      stats: {
+        bets_count: betsRes.rows.length
+      },
+      last_bets: betsRes.rows,
+      deposits: depsRes.rows,
+      withdrawals: wdsRes.rows,
+      bonuses: bonusRes.rows
+    });
+  }
+
+  if (url === '/api/admin/guest/reset-pass' && method === 'POST') {
+    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    const guestId = await findGuestIdByKey(body.id || body.guest_id);
+    if (!guestId) return sendJSON(res, 404, { error: 'Игрок не найден' });
+    const newPass = String(body.password || '1234').trim() || '1234';
+    const salt = crypto.randomBytes(16).toString('hex');
+    const pwHash = hashPassword(newPass, salt);
+    await db.query('UPDATE guests SET pass=$1 WHERE id=$2', [newPass, guestId]);
+    await db.query('UPDATE kw_users SET salt=$1, password_hash=$2 WHERE id=$3', [salt, pwHash, guestId]).catch(() => {});
+    await logAdminAction('reset_pass', guestId, newPass);
+    return sendJSON(res, 200, { ok: true, id: guestId });
+  }
+
+  if (url === '/api/admin/guest/create' && method === 'POST') {
+    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    const id = String(body.id || '').trim();
+    const name = String(body.name || id).trim();
+    const password = String(body.password || '1234').trim() || '1234';
+    const rank = String(body.rank || 'Bronze').trim();
+    const deposit = Math.max(0, roundMoney(body.deposit || 0));
+    const bonus = Math.max(0, roundMoney(body.bonus || 0));
+    const wagerMult = Math.max(0, parseFloat(body.wager) || 5);
+    const wagerReq = roundMoney(bonus * wagerMult);
+
+    if (!id || id.length < 2) return sendJSON(res, 400, { error: 'ID минимум 2 символа' });
+    if (!/^[A-Za-z0-9_\-\.]+$/.test(id)) return sendJSON(res, 400, { error: 'ID: только латиница, цифры, _ - .' });
+
+    const exists = await db.query('SELECT id FROM guests WHERE id=$1 LIMIT 1', [id]);
+    if (exists.rows.length) return sendJSON(res, 400, { error: 'Игрок с таким ID уже существует' });
+
+    const cardCode = String(body.card_code || '').trim() || (await generateUniqueCardCode());
+    const salt = crypto.randomBytes(16).toString('hex');
+    const pwHash = hashPassword(password, salt);
+    const totalBal = roundMoney(deposit + bonus);
+
+    await db.withTransaction(async (q) => {
+      await q(
+        `INSERT INTO guests (id, name, pass, rank, card_code, deposit_balance, bonus_balance, wagering_required)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [id, name, password, rank, cardCode, deposit, bonus, wagerReq]
+      );
+      await q(
+        `INSERT INTO kw_users (id, username_key, name, salt, password_hash, balance, ops_json, bets_json, promos_json, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, '[]', '[]', '[]', $7) ON CONFLICT (id) DO NOTHING`,
+        [id, id.toLowerCase(), name, salt, pwHash, totalBal, Date.now()]
+      );
+    });
+    await logAdminAction('create_guest', id, JSON.stringify({ name, rank, deposit, bonus }));
+    return sendJSON(res, 200, { ok: true, id, name, card_code: cardCode, balance: totalBal });
+  }
+
+  if (url === '/api/admin/promos' && method === 'GET') {
+    const r = await db.query('SELECT * FROM promo_codes ORDER BY id DESC');
+    return sendJSON(res, 200, r.rows);
+  }
+
+  if (url === '/api/admin/promo/create' && method === 'POST') {
+    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    const code = String(body.code || '').trim().toUpperCase();
+    const value = roundMoney(body.value);
+    const minDeposit = Math.max(0, roundMoney(body.min_deposit || 0));
+    const maxUses = Math.max(0, parseInt(body.max_uses, 10) || 0);
+    if (!code || code.length < 3) return sendJSON(res, 400, { error: 'Код минимум 3 символа' });
+    if (value <= 0) return sendJSON(res, 400, { error: 'Сумма должна быть больше 0' });
+
+    const exists = await db.query('SELECT id FROM promo_codes WHERE code=$1 LIMIT 1', [code]);
+    if (exists.rows.length) return sendJSON(res, 400, { error: 'Такой промокод уже существует' });
+
+    await db.query(
+      `INSERT INTO promo_codes (code, type, value, min_deposit, max_uses, used_count, active)
+       VALUES ($1, 'bonus', $2, $3, $4, 0, TRUE)`,
+      [code, value, minDeposit, maxUses]
+    );
+    await logAdminAction('promo_create', code, JSON.stringify({ value, minDeposit, maxUses }));
+    return sendJSON(res, 200, { ok: true, code });
+  }
+
+  if (url === '/api/admin/promo/toggle' && method === 'POST') {
+    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    const code = String(body.code || '').trim().toUpperCase();
+    const active = Boolean(body.active);
+    await db.query('UPDATE promo_codes SET active=$1 WHERE code=$2', [active, code]);
+    await logAdminAction('promo_toggle', code, String(active));
+    return sendJSON(res, 200, { ok: true, code, active });
+  }
+
+  if (url === '/api/admin/promo/delete' && method === 'POST') {
+    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    const code = String(body.code || '').trim().toUpperCase();
+    await db.query('DELETE FROM promo_codes WHERE code=$1', [code]);
+    await logAdminAction('promo_delete', code, null);
+    return sendJSON(res, 200, { ok: true, code });
   }
 
   if (url === '/api/admin/guest/bonus' && method === 'POST') {
@@ -2602,7 +2795,7 @@ async function handleApi(req, res, url, method) {
       : (await db.query(`SELECT * FROM deposits ORDER BY id DESC LIMIT $1`, [limit])).rows;
 
     const withdrawals = playerFilter
-      ? (await db.query(`SELECT * FROM withdrawals WHERE LOWER(nick)=LOWER($1) ORDER BY id DESC LIMIT $2`, [playerFilter, limit])).rows
+      ? (await db.query(`SELECT * FROM withdrawals WHERE LOWER(nick)=LOWER($1) OR LOWER(nick)=LOWER($2) ORDER BY id DESC LIMIT $2`, [playerFilter, limit])).rows
       : (await db.query(`SELECT * FROM withdrawals ORDER BY id DESC LIMIT $1`, [limit])).rows;
 
     const ledger = (await db.query(`SELECT * FROM online ORDER BY id DESC LIMIT $1`, [limit])).rows;
