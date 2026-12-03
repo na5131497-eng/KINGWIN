@@ -1,8 +1,8 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('tls');
-const tls = ;
+const crypto = require('crypto');
+const tls = require('tls');
 const net = require('net');
 
 let PgPool = null;
@@ -358,7 +358,6 @@ class WirePgClient {
   }
 }
 
-// Унифицированный адаптер БД (использует pg Pool при наличии, иначе WirePgClient)
 let db = null;
 
 async function createDbAdapter() {
@@ -428,10 +427,11 @@ function generateCardCode() {
   return `${seg()}-${seg()}-${seg()}-${seg()}`;
 }
 
-async function generateUniqueCardCode() {
+async function generateUniqueCardCode(qFn = null) {
+  const q = qFn || ((sql, p) => db.query(sql, p));
   for (let i = 0; i < 20; i++) {
     const code = generateCardCode();
-    const r = await db.query('SELECT 1 FROM guests WHERE card_code=$1 LIMIT 1', [code]);
+    const r = await q('SELECT 1 FROM guests WHERE card_code=$1 LIMIT 1', [code]);
     if (!r.rows.length) return code;
   }
   return `KW-${Date.now().toString().slice(-8)}`;
@@ -452,9 +452,10 @@ const FEEDBACK_K = 0.5;
 const MAX_WIN = 5000;
 const DRAIN_RTP_MAX = 0.95;
 
-async function getHouseBalance() {
+async function getHouseBalance(qFn = null) {
+  const q = qFn || ((sql, p) => db.query(sql, p));
   try {
-    const r = await db.query(`
+    const r = await q(`
       SELECT
         COALESCE(SUM(CASE WHEN type='доход' THEN sum ELSE 0 END),0)::numeric AS income,
         COALESCE(SUM(CASE WHEN type='расход' THEN sum ELSE 0 END),0)::numeric AS expense
@@ -468,16 +469,17 @@ async function getHouseBalance() {
   }
 }
 
-async function applyDrain(rtp) {
-  const house = await getHouseBalance();
+async function applyDrain(rtp, qFn = null) {
+  const house = await getHouseBalance(qFn);
   if (house.balance >= 0) return rtp;
   const deficit = Math.abs(house.balance);
   const boost = Math.min(0.15, (deficit / 1000) * 0.15);
   return Math.min(DRAIN_RTP_MAX, Math.max(rtp, rtp + boost));
 }
 
-async function getPlayerRTP(guestId) {
-  const r = await db.query('SELECT rtp, session_profit, session_turnover FROM guests WHERE id=$1', [guestId]);
+async function getPlayerRTP(guestId, qFn = null) {
+  const q = qFn || ((sql, p) => db.query(sql, p));
+  const r = await q('SELECT rtp, session_profit, session_turnover FROM guests WHERE id=$1', [guestId]);
   if (!r.rows.length) return BASE_RTP;
   const g = r.rows[0];
   const profit = parseFloat(g.session_profit) || 0;
@@ -488,16 +490,17 @@ async function getPlayerRTP(guestId) {
     rtp = BASE_RTP - (realRTP - BASE_RTP) * FEEDBACK_K;
     rtp = Math.min(BASE_RTP, Math.max(MIN_RTP, rtp));
   }
-  rtp = await applyDrain(rtp);
+  rtp = await applyDrain(rtp, q);
   try {
-    await db.query('UPDATE guests SET rtp=$1, last_rtp_update=NOW() WHERE id=$2', [rtp, guestId]);
+    await q('UPDATE guests SET rtp=$1, last_rtp_update=NOW() WHERE id=$2', [rtp, guestId]);
   } catch (_) {}
   return rtp;
 }
 
-async function recordSession(guestId, bet, win) {
+async function recordSession(guestId, bet, win, qFn = null) {
+  const q = qFn || ((sql, p) => db.query(sql, p));
   try {
-    await db.query(
+    await q(
       `UPDATE guests
        SET session_turnover = COALESCE(session_turnover,0) + $1,
            session_profit = COALESCE(session_profit,0) + $2
@@ -510,11 +513,12 @@ async function recordSession(guestId, bet, win) {
 const JACKPOT_BASE = 1000;
 const JACKPOT_CONTRIBUTION = 0.01;
 
-async function addToJackpot(amount) {
+async function addToJackpot(amount, qFn = null) {
+  const q = qFn || ((sql, p) => db.query(sql, p));
   try {
     const contribute = Math.round(amount * JACKPOT_CONTRIBUTION * 100) / 100;
     if (contribute <= 0) return;
-    await db.query(`UPDATE jackpot SET amount = amount + $1 WHERE id = 1`, [contribute]);
+    await q(`UPDATE jackpot SET amount = amount + $1 WHERE id = 1`, [contribute]);
   } catch (e) {
     console.error('jackpot add error:', e.message);
   }
@@ -530,95 +534,241 @@ async function getJackpotAmount() {
 }
 
 // ============================================================
-// БАЛАНС ГОСТЯ И СИНХРОНИЗАЦИЯ С KW_USERS
+// ЕДИНЫЙ БАЛАНС (ТРАНЗАКЦИОННАЯ СИНХРОНИЗАЦИЯ GUESTS + KW_USERS)
 // ============================================================
-async function debitBet(guestId, amount) {
-  const r = await db.query('SELECT bonus_balance, deposit_balance FROM guests WHERE id=$1', [guestId]);
-  if (!r.rows.length) return { error: 'not_found' };
-  let bonus = parseFloat(r.rows[0].bonus_balance) || 0;
-  let dep = parseFloat(r.rows[0].deposit_balance) || 0;
-  if (bonus + dep < amount) return { error: 'insufficient' };
-  let rem = amount;
-  let fromBonus = 0;
-  let fromDeposit = 0;
-  if (dep >= rem) {
-    fromDeposit = rem;
-    dep -= rem;
-    rem = 0;
-  } else {
-    fromDeposit = dep;
-    rem -= dep;
-    dep = 0;
-    fromBonus = rem;
-    bonus -= rem;
-  }
-  await db.query('UPDATE guests SET bonus_balance=$1, deposit_balance=$2 WHERE id=$3', [bonus, dep, guestId]);
-  await db.query('UPDATE kw_users SET balance=$1 WHERE id=$2', [roundMoney(bonus + dep), guestId]).catch(() => {});
-  return { fromBonus, fromDeposit };
+function hashPassword(password, salt) {
+  return crypto.scryptSync(String(password), salt, 64).toString('hex');
 }
 
-async function creditWin(guestId, winAmount, betAmount) {
-  if (winAmount <= 0) return;
-  if (winAmount > MAX_WIN) winAmount = MAX_WIN;
+function safeJsonArray(raw) {
   try {
-    const g = await db.query('SELECT wagering_required, wagering_done, bonus_balance FROM guests WHERE id=$1', [guestId]);
-    if (!g.rows.length) return;
-    const req_ = parseFloat(g.rows[0].wagering_required) || 0;
-    const done = parseFloat(g.rows[0].wagering_done) || 0;
-    const bonusBal = parseFloat(g.rows[0].bonus_balance) || 0;
-    if (req_ > 0 && done < req_) {
-      const newDone = done + (betAmount || 0);
-      await db.query('UPDATE guests SET bonus_balance = bonus_balance + $1, wagering_done = $2 WHERE id=$3', [winAmount, newDone, guestId]);
-      if (newDone >= req_) {
-        const cashback = bonusBal + winAmount;
-        await db.query(
-          `UPDATE guests
-           SET deposit_balance = deposit_balance + $1,
-               bonus_balance = 0,
-               wagering_required = 0,
-               wagering_done = 0
-           WHERE id=$2`,
-          [cashback, guestId]
-        );
-        await db.query(
-          `INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`,
-          [todayStr(), cashback, `Bonus Wager Complete (${guestId})`]
-        );
-      }
-    } else {
-      await db.query('UPDATE guests SET deposit_balance = deposit_balance + $1 WHERE id=$2', [winAmount, guestId]);
-    }
-    const bal = await getBalance(guestId);
-    await db.query('UPDATE kw_users SET balance=$1 WHERE id=$2', [roundMoney(bal.total), guestId]).catch(() => {});
-  } catch (e) {
-    console.error('creditWin:', e.message);
+    const parsed = JSON.parse(raw || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
   }
 }
 
-async function getBalance(guestId) {
-  const r = await db.query(
-    'SELECT deposit_balance, bonus_balance, wagering_required, wagering_done, first_deposit_bonus_used FROM guests WHERE id=$1',
+async function ensurePlayerRecords(q, guestId, fallbackName = null) {
+  const id = String(guestId || '').trim();
+  if (!id) return false;
+  const gRes = await q('SELECT * FROM guests WHERE id=$1 LIMIT 1 FOR UPDATE', [id]);
+  const uRes = await q('SELECT * FROM kw_users WHERE id=$1 LIMIT 1 FOR UPDATE', [id]);
+
+  if (!gRes.rows.length && !uRes.rows.length) return false;
+
+  if (!gRes.rows.length && uRes.rows.length) {
+    const u = uRes.rows[0];
+    const code = await generateUniqueCardCode(q);
+    await q(
+      `INSERT INTO guests (id, name, pass, rank, card_code, deposit_balance, bonus_balance)
+       VALUES ($1, $2, '1234', 'Bronze', $3, $4, 0) ON CONFLICT (id) DO NOTHING`,
+      [id, u.name || fallbackName || id, code, roundMoney(u.balance)]
+    );
+  } else if (gRes.rows.length && !uRes.rows.length) {
+    const g = gRes.rows[0];
+    const total = roundMoney((parseFloat(g.deposit_balance) || 0) + (parseFloat(g.bonus_balance) || 0));
+    const salt = crypto.randomBytes(16).toString('hex');
+    const pwHash = hashPassword(String(g.pass || '1234'), salt);
+    await q(
+      `INSERT INTO kw_users (id, username_key, name, salt, password_hash, balance, ops_json, bets_json, promos_json, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, '[]', '[]', '[]', $7) ON CONFLICT (id) DO NOTHING`,
+      [id, id.toLowerCase(), g.name || fallbackName || id, salt, pwHash, total, Date.now()]
+    );
+  }
+  return true;
+}
+
+async function readBalanceSnapshot(q, guestId) {
+  const r = await q(
+    'SELECT deposit_balance, bonus_balance, wagering_required, wagering_done, first_deposit_bonus_used FROM guests WHERE id=$1 LIMIT 1',
     [guestId]
   );
   if (!r.rows.length) {
     return { total: 0, deposit: 0, bonus: 0, first_deposit_bonus_used: false, wagering: { required: 0, done: 0, left: 0 } };
   }
   const g = r.rows[0];
-  const dep = parseFloat(g.deposit_balance) || 0;
-  const bon = parseFloat(g.bonus_balance) || 0;
+  const dep = roundMoney(parseFloat(g.deposit_balance) || 0);
+  const bon = roundMoney(parseFloat(g.bonus_balance) || 0);
   const req_ = parseFloat(g.wagering_required) || 0;
   const done = parseFloat(g.wagering_done) || 0;
   return {
     total: roundMoney(dep + bon),
-    deposit: roundMoney(dep),
-    bonus: roundMoney(bon),
+    deposit: dep,
+    bonus: bon,
     first_deposit_bonus_used: Boolean(g.first_deposit_bonus_used),
     wagering: { required: req_, done, left: Math.max(0, req_ - done) }
   };
 }
 
+async function pushBalanceToKwUsers(q, guestId, totalBalance, appendOp = null, appendBet = null) {
+  const uRes = await q('SELECT ops_json, bets_json FROM kw_users WHERE id=$1 LIMIT 1', [guestId]);
+  if (!uRes.rows.length) return;
+  let ops = safeJsonArray(uRes.rows[0].ops_json);
+  let bets = safeJsonArray(uRes.rows[0].bets_json);
+  if (appendOp) ops = [appendOp, ...ops].slice(0, 50);
+  if (appendBet) bets = [appendBet, ...bets].slice(0, 100);
+  await q('UPDATE kw_users SET balance=$1, ops_json=$2, bets_json=$3 WHERE id=$4', [
+    roundMoney(totalBalance),
+    JSON.stringify(ops),
+    JSON.stringify(bets),
+    guestId
+  ]);
+}
+
+async function syncUserBalance(guestId, opts = {}) {
+  const id = String(guestId || '').trim();
+  if (!id) return { error: 'Войдите в аккаунт', status: 400 };
+
+  return db.withTransaction(async (q) => {
+    const ok = await ensurePlayerRecords(q, id);
+    if (!ok) return { error: 'Гость не найден', status: 404 };
+
+    const gRow = (await q('SELECT * FROM guests WHERE id=$1 LIMIT 1 FOR UPDATE', [id])).rows[0];
+    let bonus = parseFloat(gRow.bonus_balance) || 0;
+    let dep = parseFloat(gRow.deposit_balance) || 0;
+    let req_ = parseFloat(gRow.wagering_required) || 0;
+    let done = parseFloat(gRow.wagering_done) || 0;
+
+    const action = opts.action || 'get';
+    let appendOp = null;
+    let appendBet = null;
+
+    if (action === 'bet') {
+      const amount = roundMoney(opts.amount);
+      if (amount <= 0) return { error: 'Ставка должна быть больше 0', status: 400 };
+      if (roundMoney(bonus + dep) < amount) {
+        return { error: 'Недостаточно средств', status: 400, balance: roundMoney(bonus + dep) };
+      }
+      let rem = amount;
+      if (dep >= rem) {
+        dep -= rem;
+        rem = 0;
+      } else {
+        rem -= dep;
+        dep = 0;
+        bonus -= rem;
+      }
+      await q('UPDATE guests SET bonus_balance=$1, deposit_balance=$2 WHERE id=$3', [bonus, dep, id]);
+      const gameCode = String(opts.game || 'game').toUpperCase();
+      const multLabel = String(opts.mult || 'BET').slice(0, 16);
+      appendBet = { game: gameCode, mult: multLabel, sum: `-${amount.toFixed(2)} ₽` };
+      if (opts.ledgerNote) {
+        await q(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), amount, opts.ledgerNote]);
+      }
+      if (opts.countJackpot !== false) {
+        await addToJackpot(amount, q);
+      }
+    } else if (action === 'win') {
+      const winAmount = roundMoney(opts.amount);
+      const betAmount = roundMoney(opts.betAmount || 0);
+      if (winAmount < 0) return { error: 'Некорректная сумма выигрыша', status: 400 };
+      const cappedWin = Math.min(MAX_WIN, winAmount);
+      if (cappedWin > 0) {
+        if (req_ > 0 && done < req_) {
+          const newDone = done + betAmount;
+          bonus += cappedWin;
+          done = newDone;
+          if (newDone >= req_) {
+            const cashback = bonus;
+            dep += cashback;
+            bonus = 0;
+            req_ = 0;
+            done = 0;
+            await q(
+              `UPDATE guests SET deposit_balance=$1, bonus_balance=0, wagering_required=0, wagering_done=0 WHERE id=$2`,
+              [dep, id]
+            );
+            await q(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), cashback, `Bonus Wager Complete (${id})`]);
+          } else {
+            await q('UPDATE guests SET bonus_balance=$1, wagering_done=$2 WHERE id=$3', [bonus, done, id]);
+          }
+        } else {
+          dep += cappedWin;
+          await q('UPDATE guests SET deposit_balance=$1 WHERE id=$2', [dep, id]);
+        }
+        const gameCode = String(opts.game || 'game').toUpperCase();
+        const multLabel = String(opts.mult || 'WIN').slice(0, 16);
+        appendBet = { game: gameCode, mult: multLabel, sum: `+${cappedWin.toFixed(2)} ₽` };
+        if (opts.ledgerNote) {
+          await q(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), cappedWin, opts.ledgerNote]);
+        }
+      }
+      if (opts.recordSession !== false) {
+        await recordSession(id, betAmount, cappedWin, q);
+      }
+    } else if (action === 'deposit') {
+      const amount = roundMoney(opts.amount);
+      if (amount <= 0 || amount > 1000000) return { error: 'Некорректная сумма пополнения', status: 400 };
+      dep += amount;
+      await q('UPDATE guests SET deposit_balance=$1 WHERE id=$2', [dep, id]);
+      const bank = String(opts.bank || 'Т-Банк').slice(0, 32);
+      appendOp = { title: `Пополнение (${bank})`, amount: `+${amount.toFixed(2)} ₽`, status: 'Зачислено' };
+      await q(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), amount, `Deposit (${bank}) (${id})`]);
+    } else if (action === 'set') {
+      const targetBal = roundMoney(opts.balance);
+      if (targetBal < 0 || targetBal > 10000000) return { error: 'Некорректное значение баланса', status: 400 };
+      const prevTotal = roundMoney(dep + bonus);
+      const diff = roundMoney(targetBal - prevTotal);
+      dep = targetBal;
+      bonus = 0;
+      await q('UPDATE guests SET deposit_balance=$1, bonus_balance=0 WHERE id=$2', [dep, id]);
+      if (diff !== 0) {
+        const gameCode = String(opts.game || 'sync').toUpperCase();
+        const multLabel = String(opts.mult || 'SET').slice(0, 16);
+        appendBet = { game: gameCode, mult: multLabel, sum: `${diff > 0 ? '+' : ''}${diff.toFixed(2)} ₽` };
+      }
+    }
+
+    const bal = await readBalanceSnapshot(q, id);
+    await pushBalanceToKwUsers(q, id, bal.total, appendOp, appendBet);
+
+    const uRow = (await q('SELECT * FROM kw_users WHERE id=$1 LIMIT 1', [id])).rows[0];
+    return {
+      status: 200,
+      balance: bal.total,
+      deposit_balance: bal.deposit,
+      bonus_balance: bal.bonus,
+      wagering: bal.wagering,
+      user: {
+        id,
+        name: gRow.name || (uRow && uRow.name) || id,
+        balance: bal.total,
+        realBalance: bal.total,
+        bonusBalance: 0,
+        ops: uRow ? safeJsonArray(uRow.ops_json).slice(0, 50) : [],
+        bets: uRow ? safeJsonArray(uRow.bets_json).slice(0, 100) : [],
+        promos: uRow ? safeJsonArray(uRow.promos_json).slice(0, 50) : []
+      }
+    };
+  });
+}
+
+async function debitBet(guestId, amount, extra = {}) {
+  return syncUserBalance(guestId, { action: 'bet', amount, ...extra });
+}
+
+async function creditWin(guestId, winAmount, betAmount = 0, extra = {}) {
+  if (winAmount <= 0) return syncUserBalance(guestId, { action: 'get' });
+  return syncUserBalance(guestId, { action: 'win', amount: winAmount, betAmount, ...extra });
+}
+
+async function getBalance(guestId) {
+  const res = await syncUserBalance(guestId, { action: 'get' });
+  if (res.error) {
+    return { total: 0, deposit: 0, bonus: 0, first_deposit_bonus_used: false, wagering: { required: 0, done: 0, left: 0 } };
+  }
+  return {
+    total: res.balance,
+    deposit: res.deposit_balance,
+    bonus: res.bonus_balance,
+    first_deposit_bonus_used: false,
+    wagering: res.wagering
+  };
+}
+
 // ============================================================
-// РУЛЕТКА — РАСЧЁТ ВЫПЛАТ
+// РУЛЕТКА, КРАШ, ЭФИРНАЯ КУЗНИЦА, ПЛИНКО, КЕЙСЫ
 // ============================================================
 const RED_NUMS_ARR = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
 const RED_NUMS = new Set(RED_NUMS_ARR);
@@ -649,9 +799,6 @@ function calcRoulettePayout(betType, betValue, amount, result) {
   }
 }
 
-// ============================================================
-// КРАШ, ЭФИРНАЯ КУЗНИЦА, ПЛИНКО, КЕЙСЫ
-// ============================================================
 const CRASH_WAIT_MS = 7000;
 const CRASH_FLY_MAX_MS = 60000;
 const CRASH_PAUSE_MS = 3000;
@@ -1166,21 +1313,8 @@ async function initDatabase() {
 }
 
 // ============================================================
-// АВТОРИЗАЦИЯ И ПОЛЬЗОВАТЕЛИ
+// СЕССИИ И ПОЛЬЗОВАТЕЛИ
 // ============================================================
-function hashPassword(password, salt) {
-  return crypto.scryptSync(String(password), salt, 64).toString('hex');
-}
-
-function safeJsonArray(raw) {
-  try {
-    const parsed = JSON.parse(raw || '[]');
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_) {
-    return [];
-  }
-}
-
 function sanitizeUser(user) {
   const bal = roundMoney(user.balance);
   return {
@@ -1241,29 +1375,9 @@ async function resolveUser(req, bodyObj) {
   }
   if (!targetId) return { user: null, token };
 
-  const uRes = await db.query('SELECT * FROM kw_users WHERE id = $1 LIMIT 1', [targetId]);
-  const gRes = await db.query('SELECT * FROM guests WHERE id = $1 LIMIT 1', [targetId]);
-
-  if (!uRes.rows.length && !gRes.rows.length) return { user: null, token };
-
-  const gBal = gRes.rows.length ? await getBalance(targetId) : null;
-  const uRow = uRes.rows[0] || null;
-  const gRow = gRes.rows[0] || null;
-
-  const balance = gBal ? gBal.total : roundMoney(uRow ? uRow.balance : 0);
-  const name = (gRow && gRow.name) || (uRow && uRow.name) || targetId;
-
-  return {
-    user: {
-      id: targetId,
-      name,
-      balance,
-      ops: uRow ? safeJsonArray(uRow.ops_json) : [],
-      bets: uRow ? safeJsonArray(uRow.bets_json) : [],
-      promos: uRow ? safeJsonArray(uRow.promos_json) : []
-    },
-    token
-  };
+  const snap = await syncUserBalance(targetId, { action: 'get' });
+  if (snap.error) return { user: null, token };
+  return { user: snap.user, token };
 }
 
 function sendJSON(resObj, code, data, extraHeaders = {}) {
@@ -1481,7 +1595,7 @@ async function handleApi(req, res, url, method) {
     );
   }
 
-  // --- Единый баланс (/api/me и /api/balance/*) ---
+  // --- Единый баланс (/api/me, /api/balance/*) ---
   if (url === '/api/me' && method === 'GET') {
     const { user, token } = await resolveUser(req, {});
     if (!user) return sendJSON(res, 401, { ok: false, error: 'Требуется авторизация' });
@@ -1491,118 +1605,88 @@ async function handleApi(req, res, url, method) {
   if (url === '/api/balance/deposit' && method === 'POST') {
     const { user, token } = await resolveUser(req, body);
     if (!user) return sendJSON(res, 401, { ok: false, error: 'Требуется авторизация' });
-    const amount = roundMoney(body.amount);
-    if (amount <= 0 || amount > 1000000) return sendJSON(res, 400, { ok: false, error: 'Некорректная сумма пополнения' });
-    const bank = String(body.bank || 'Т-Банк').slice(0, 32);
-
-    await db.query('UPDATE guests SET deposit_balance = COALESCE(deposit_balance,0) + $1 WHERE id=$2', [amount, user.id]);
-    const bal = await getBalance(user.id);
-    const nextOps = [{ title: `Пополнение (${bank})`, amount: `+${amount.toFixed(2)} ₽`, status: 'Зачислено' }, ...user.ops].slice(0, 50);
-    await db.query('UPDATE kw_users SET balance=$1, ops_json=$2 WHERE id=$3', [bal.total, JSON.stringify(nextOps), user.id]).catch(() => {});
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), amount, `Deposit (${bank}) (${user.id})`]).catch(() => {});
-
-    const updatedUser = { ...user, balance: bal.total, ops: nextOps };
-    return sendJSON(res, 200, { ok: true, token, balance: bal.total, user: sanitizeUser(updatedUser) });
+    const resSync = await syncUserBalance(user.id, {
+      action: 'deposit',
+      amount: body.amount,
+      bank: body.bank
+    });
+    if (resSync.error) return sendJSON(res, resSync.status || 400, { ok: false, error: resSync.error });
+    return sendJSON(res, 200, { ok: true, token, balance: resSync.balance, user: sanitizeUser(resSync.user) });
   }
 
   if (url === '/api/balance/bet' && method === 'POST') {
     const { user, token } = await resolveUser(req, body);
     if (!user) return sendJSON(res, 401, { ok: false, error: 'Требуется авторизация' });
-    const amount = roundMoney(body.amount);
     const game = ALLOWED_MODES.has(body.game) ? body.game : 'game';
-    const mult = String(body.mult || 'BET').slice(0, 16);
-    if (amount <= 0) return sendJSON(res, 400, { ok: false, error: 'Ставка должна быть больше 0' });
-
-    const debited = await debitBet(user.id, amount);
-    if (debited.error) {
-      return sendJSON(res, 400, { ok: false, error: 'Недостаточно средств на балансе', balance: user.balance });
+    const resSync = await syncUserBalance(user.id, {
+      action: 'bet',
+      amount: body.amount,
+      game,
+      mult: body.mult,
+      ledgerNote: `${game} bet (${user.id})`
+    });
+    if (resSync.error) {
+      return sendJSON(res, resSync.status || 400, { ok: false, error: resSync.error, balance: resSync.balance });
     }
-    const bal = await getBalance(user.id);
-    const nextBets = [{ game: game.toUpperCase(), mult, sum: `-${amount.toFixed(2)} ₽` }, ...user.bets].slice(0, 100);
-    await db.query('UPDATE kw_users SET balance=$1, bets_json=$2 WHERE id=$3', [bal.total, JSON.stringify(nextBets), user.id]).catch(() => {});
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), amount, `${game} bet (${user.id})`]).catch(() => {});
-    await addToJackpot(amount);
-
-    const updatedUser = { ...user, balance: bal.total, bets: nextBets };
-    return sendJSON(res, 200, { ok: true, token, balance: bal.total, user: sanitizeUser(updatedUser) });
+    return sendJSON(res, 200, { ok: true, token, balance: resSync.balance, user: sanitizeUser(resSync.user) });
   }
 
   if (url === '/api/balance/win' && method === 'POST') {
     const { user, token } = await resolveUser(req, body);
     if (!user) return sendJSON(res, 401, { ok: false, error: 'Требуется авторизация' });
-    const amount = roundMoney(body.amount);
-    const betAmt = roundMoney(body.bet_amount || 0);
     const game = ALLOWED_MODES.has(body.game) ? body.game : 'game';
-    const mult = String(body.mult || 'WIN').slice(0, 16);
-    if (amount < 0 || amount > 10000000) return sendJSON(res, 400, { ok: false, error: 'Некорректная сумма выигрыша' });
-
-    if (amount > 0) await creditWin(user.id, amount, betAmt);
-    await recordSession(user.id, betAmt, amount);
-    const bal = await getBalance(user.id);
-    const nextBets =
-      amount > 0 ? [{ game: game.toUpperCase(), mult, sum: `+${amount.toFixed(2)} ₽` }, ...user.bets].slice(0, 100) : user.bets;
-    await db.query('UPDATE kw_users SET balance=$1, bets_json=$2 WHERE id=$3', [bal.total, JSON.stringify(nextBets), user.id]).catch(() => {});
-    if (amount > 0) {
-      await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), amount, `${game} win (${user.id})`]).catch(() => {});
-    }
-
-    const updatedUser = { ...user, balance: bal.total, bets: nextBets };
-    return sendJSON(res, 200, { ok: true, token, balance: bal.total, user: sanitizeUser(updatedUser) });
+    const winAmt = roundMoney(body.amount);
+    const resSync = await syncUserBalance(user.id, {
+      action: 'win',
+      amount: winAmt,
+      betAmount: body.bet_amount,
+      game,
+      mult: body.mult,
+      ledgerNote: winAmt > 0 ? `${game} win (${user.id})` : null
+    });
+    if (resSync.error) return sendJSON(res, resSync.status || 400, { ok: false, error: resSync.error });
+    return sendJSON(res, 200, { ok: true, token, balance: resSync.balance, user: sanitizeUser(resSync.user) });
   }
 
   if (url === '/api/balance/set' && method === 'POST') {
     const { user, token } = await resolveUser(req, body);
     if (!user) return sendJSON(res, 401, { ok: false, error: 'Требуется авторизация' });
-    const nextBalance = roundMoney(body.balance);
     const game = ALLOWED_MODES.has(body.game) ? body.game : 'sync';
-    const mult = String(body.mult || 'SET').slice(0, 16);
-    if (nextBalance < 0 || nextBalance > 10000000) return sendJSON(res, 400, { ok: false, error: 'Некорректное значение баланса' });
-
-    const diff = roundMoney(nextBalance - user.balance);
-    await db.query('UPDATE guests SET deposit_balance=$1, bonus_balance=0 WHERE id=$2', [nextBalance, user.id]);
-    await db.query('UPDATE kw_users SET balance=$1 WHERE id=$2', [nextBalance, user.id]).catch(() => {});
-    const nextBets =
-      diff !== 0
-        ? [{ game: game.toUpperCase(), mult, sum: `${diff > 0 ? '+' : ''}${diff.toFixed(2)} ₽` }, ...user.bets].slice(0, 100)
-        : user.bets;
-    await db.query('UPDATE kw_users SET bets_json=$1 WHERE id=$2', [JSON.stringify(nextBets), user.id]).catch(() => {});
-
-    const updatedUser = { ...user, balance: nextBalance, bets: nextBets };
-    return sendJSON(res, 200, { ok: true, token, balance: nextBalance, user: sanitizeUser(updatedUser) });
+    const resSync = await syncUserBalance(user.id, {
+      action: 'set',
+      balance: body.balance,
+      game,
+      mult: body.mult
+    });
+    if (resSync.error) return sendJSON(res, resSync.status || 400, { ok: false, error: resSync.error });
+    return sendJSON(res, 200, { ok: true, token, balance: resSync.balance, user: sanitizeUser(resSync.user) });
   }
 
   if (url === '/api/balance/sync' && method === 'POST') {
     const guestId = String(body.guest_id || body.player_id || '').trim();
     const action = String(body.action || 'get').trim();
-    if (!guestId) return sendJSON(res, 400, { error: 'Войдите в аккаунт' });
-    const exists = await db.query('SELECT id FROM guests WHERE id=$1 LIMIT 1', [guestId]);
-    if (!exists.rows.length) return sendJSON(res, 404, { error: 'Гость не найден' });
-
-    if (action === 'bet') {
-      const amt = roundMoney(body.amount);
-      if (amt <= 0) return sendJSON(res, 400, { error: 'Ставка должна быть > 0' });
-      const debited = await debitBet(guestId, amt);
-      if (debited.error) return sendJSON(res, 400, { error: 'Недостаточно средств' });
-      await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), amt, `${String(body.game || 'game')} bet (${guestId})`]);
-      await addToJackpot(amt);
-    } else if (action === 'win') {
-      const winAmt = roundMoney(body.amount);
-      const betAmt = roundMoney(body.bet_amount || 0);
-      if (winAmt < 0) return sendJSON(res, 400, { error: 'Некорректная сумма' });
-      if (winAmt > 0) await creditWin(guestId, winAmt, betAmt);
-      await recordSession(guestId, betAmt, winAmt);
-      if (winAmt > 0) {
-        await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), winAmt, `${String(body.game || 'game')} win (${guestId})`]);
-      }
-    }
-
-    const bal = await getBalance(guestId);
+    const game = ALLOWED_MODES.has(body.game) ? body.game : 'game';
+    const resSync = await syncUserBalance(guestId, {
+      action,
+      amount: body.amount,
+      betAmount: body.bet_amount,
+      balance: body.balance,
+      game,
+      ledgerNote:
+        action === 'bet'
+          ? `${game} bet (${guestId})`
+          : action === 'win' && roundMoney(body.amount) > 0
+            ? `${game} win (${guestId})`
+            : null
+    });
+    if (resSync.error) return sendJSON(res, resSync.status || 400, { error: resSync.error });
     return sendJSON(res, 200, {
       ok: true,
-      balance: bal.total,
-      deposit_balance: bal.deposit,
-      bonus_balance: bal.bonus,
-      wagering: bal.wagering
+      balance: resSync.balance,
+      deposit_balance: resSync.deposit_balance,
+      bonus_balance: resSync.bonus_balance,
+      wagering: resSync.wagering,
+      user: resSync.user
     });
   }
 
@@ -1614,36 +1698,42 @@ async function handleApi(req, res, url, method) {
     if (!guestId) return sendJSON(res, 400, { error: 'Войдите в аккаунт' });
     if (bet < 1) return sendJSON(res, 400, { error: 'Мин 1 ₽' });
 
-    const debited = await debitBet(guestId, bet);
-    if (!debited || debited.error) {
-      if (debited && debited.error === 'not_found') return sendJSON(res, 404, { error: 'Гость не найден' });
-      return sendJSON(res, 400, { error: 'Недостаточно средств' });
+    const debited = await debitBet(guestId, bet, {
+      game: 'ether_forge',
+      mult: 'SPIN',
+      ledgerNote: `Ether Forge bet (${guestId})`
+    });
+    if (debited.error) {
+      return sendJSON(res, debited.status || 400, { error: debited.error });
     }
 
     const rtp = await getPlayerRTP(guestId);
     const result = spinEtherForge(rtp, bet);
-    if (result.win > 0) await creditWin(guestId, result.win, bet);
+    let finalSync = debited;
+    if (result.win > 0) {
+      finalSync = await creditWin(guestId, result.win, bet, {
+        game: 'ether_forge',
+        mult: `${result.mult}x`,
+        ledgerNote: `Ether Forge win (${guestId})`,
+        recordSession: false
+      });
+    }
     await recordSession(guestId, bet, result.win);
     await db.query(
       `INSERT INTO game_history (game, player_name, bet, result, multiplier, status, guest_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       ['ether_forge', guestId, bet, result.win, result.mult, result.win > 0 ? 'win' : 'lose', guestId]
     );
-    const net = bet - result.win;
-    await db.query(
-      `INSERT INTO online (date, type, sum, note) VALUES ($1, $2, $3, $4)`,
-      [todayStr(), net >= 0 ? 'доход' : 'расход', Math.abs(net), `Ether Forge spin (${guestId})`]
-    );
-    await addToJackpot(bet);
-    const bal = await getBalance(guestId);
+
     return sendJSON(res, 200, {
       ok: true,
       reels: result.reels,
       multiplier: result.mult,
       win: result.win,
-      balance: bal.total,
-      deposit_balance: bal.deposit,
-      bonus_balance: bal.bonus,
-      wagering: bal.wagering
+      balance: finalSync.balance,
+      deposit_balance: finalSync.deposit_balance,
+      bonus_balance: finalSync.bonus_balance,
+      wagering: finalSync.wagering,
+      user: finalSync.user
     });
   }
 
@@ -1718,16 +1808,25 @@ async function handleApi(req, res, url, method) {
     if (crashState.status !== 'waiting') return sendJSON(res, 400, { error: 'Раунд уже начался' });
     const existing = await db.query(`SELECT id, amount FROM crash_bets WHERE guest_id=$1 AND round_id=$2 AND cashed_out=FALSE LIMIT 1`, [guestId, crashState.roundId]);
     if (existing.rows.length) return sendJSON(res, 400, { error: 'У вас уже есть ставка', bet_id: existing.rows[0].id, amount: parseFloat(existing.rows[0].amount) });
-    const debited = await debitBet(guestId, amt);
-    if (!debited || debited.error) {
-      if (debited && debited.error === 'not_found') return sendJSON(res, 404, { error: 'Гость не найден. Перезайдите в аккаунт.' });
-      return sendJSON(res, 400, { error: 'Недостаточно средств' });
+    const debited = await debitBet(guestId, amt, {
+      game: 'crash',
+      mult: 'BET',
+      ledgerNote: `Crash bet r#${crashState.roundId} (${guestId})`
+    });
+    if (debited.error) {
+      return sendJSON(res, debited.status || 400, { error: debited.error });
     }
     const r = await db.query(`INSERT INTO crash_bets (guest_id, amount, crash_point, round_id) VALUES ($1, $2, 0, $3) RETURNING id`, [guestId, amt, crashState.roundId]);
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), amt, `Crash bet r#${crashState.roundId} (${guestId})`]);
-    await addToJackpot(amt);
-    const bal = await getBalance(guestId);
-    return sendJSON(res, 200, { ok: true, bet_id: r.rows[0].id, amount: amt, round_id: crashState.roundId, balance: bal.total, deposit_balance: bal.deposit, bonus_balance: bal.bonus, wagering: bal.wagering });
+    return sendJSON(res, 200, {
+      ok: true,
+      bet_id: r.rows[0].id,
+      amount: amt,
+      round_id: crashState.roundId,
+      balance: debited.balance,
+      deposit_balance: debited.deposit_balance,
+      bonus_balance: debited.bonus_balance,
+      wagering: debited.wagering
+    });
   }
 
   if (url === '/api/crash/cashout' && method === 'POST') {
@@ -1742,12 +1841,20 @@ async function handleApi(req, res, url, method) {
     let win = Math.round(parseFloat(bet.amount) * mult * 100) / 100;
     if (win > MAX_WIN) win = MAX_WIN;
     await db.query('UPDATE crash_bets SET cashed_out=TRUE, cashout_mult=$1, crash_point=$2 WHERE id=$3', [mult, crashState.crashPoint, betId]);
-    await creditWin(guestId, win, parseFloat(bet.amount));
-    await recordSession(guestId, parseFloat(bet.amount), win);
-    const net = parseFloat(bet.amount) - win;
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, $2, $3, $4)`, [todayStr(), net >= 0 ? 'доход' : 'расход', Math.abs(net), `Crash cashout r#${crashState.roundId} (${guestId})`]);
-    const bal = await getBalance(guestId);
-    return sendJSON(res, 200, { ok: true, win, mult, balance: bal.total, deposit_balance: bal.deposit, bonus_balance: bal.bonus, wagering: bal.wagering });
+    const credited = await creditWin(guestId, win, parseFloat(bet.amount), {
+      game: 'crash',
+      mult: `${mult}x`,
+      ledgerNote: `Crash cashout r#${crashState.roundId} (${guestId})`
+    });
+    return sendJSON(res, 200, {
+      ok: true,
+      win,
+      mult,
+      balance: credited.balance,
+      deposit_balance: credited.deposit_balance,
+      bonus_balance: credited.bonus_balance,
+      wagering: credited.wagering
+    });
   }
 
   // --- MINER ---
@@ -1755,17 +1862,23 @@ async function handleApi(req, res, url, method) {
     const guestId = String(body.guest_id || '').trim();
     const bet = parseFloat(body.bet) || 0;
     if (bet < 1) return sendJSON(res, 400, { error: 'Мин 1 ₽' });
-    const debited = await debitBet(guestId, bet);
-    if (!debited || debited.error) {
-      if (debited && debited.error === 'not_found') return sendJSON(res, 404, { error: 'Гость не найден' });
-      return sendJSON(res, 400, { error: 'Недостаточно средств' });
+    const debited = await debitBet(guestId, bet, {
+      game: 'miner',
+      mult: 'BET',
+      ledgerNote: `Miner bet (${guestId})`
+    });
+    if (debited.error) {
+      return sendJSON(res, debited.status || 400, { error: debited.error });
     }
     const minePos = Math.floor(Math.random() * 25);
     const r = await db.query(`INSERT INTO miner_games (guest_id, bet, mine_pos, steps) VALUES ($1, $2, $3, 0) RETURNING id`, [guestId, bet, minePos]);
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), bet, `Miner bet (${guestId})`]);
-    await addToJackpot(bet);
-    const bal = await getBalance(guestId);
-    return sendJSON(res, 200, { ok: true, game_id: r.rows[0].id, balance: bal.total, deposit_balance: bal.deposit, bonus_balance: bal.bonus });
+    return sendJSON(res, 200, {
+      ok: true,
+      game_id: r.rows[0].id,
+      balance: debited.balance,
+      deposit_balance: debited.deposit_balance,
+      bonus_balance: debited.bonus_balance
+    });
   }
 
   if (url === '/api/miner/step' && method === 'POST') {
@@ -1805,14 +1918,21 @@ async function handleApi(req, res, url, method) {
     const mult = Math.pow(1.2, game.steps - 1);
     let win = Math.round(parseFloat(game.bet) * mult * 100) / 100;
     if (win > MAX_WIN) win = MAX_WIN;
-    await creditWin(guestId, win, parseFloat(game.bet));
-    await recordSession(guestId, parseFloat(game.bet), win);
+    const credited = await creditWin(guestId, win, parseFloat(game.bet), {
+      game: 'miner',
+      mult: `${Math.round(mult * 100) / 100}x`,
+      ledgerNote: `Miner cashout (${guestId})`
+    });
     await db.query('UPDATE miner_games SET cashed_out=TRUE WHERE id=$1', [gameId]);
     await db.query(`INSERT INTO game_history (game, player_name, bet, result, multiplier, status, guest_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`, ['miner', guestId, parseFloat(game.bet), win, Math.round(mult * 100) / 100, 'win', guestId]);
-    const net = parseFloat(game.bet) - win;
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, $2, $3, $4)`, [todayStr(), net >= 0 ? 'доход' : 'расход', Math.abs(net), `Miner cashout (${guestId})`]);
-    const bal = await getBalance(guestId);
-    return sendJSON(res, 200, { ok: true, win, balance: bal.total, deposit_balance: bal.deposit, bonus_balance: bal.bonus, mult: Math.round(mult * 100) / 100 });
+    return sendJSON(res, 200, {
+      ok: true,
+      win,
+      balance: credited.balance,
+      deposit_balance: credited.deposit_balance,
+      bonus_balance: credited.bonus_balance,
+      mult: Math.round(mult * 100) / 100
+    });
   }
 
   // --- PLINKO & CASES ---
@@ -1820,21 +1940,38 @@ async function handleApi(req, res, url, method) {
     const guestId = String(body.guest_id || '').trim();
     const bet = Math.round((parseFloat(body.bet) || 0) * 100) / 100;
     if (bet < 1) return sendJSON(res, 400, { error: 'Мин 1 ₽' });
-    const debited = await debitBet(guestId, bet);
-    if (!debited || debited.error) {
-      if (debited && debited.error === 'not_found') return sendJSON(res, 404, { error: 'Гость не найден' });
-      return sendJSON(res, 400, { error: 'Недостаточно средств' });
+    const debited = await debitBet(guestId, bet, {
+      game: 'plinko',
+      mult: 'DROP',
+      ledgerNote: `Plinko bet (${guestId})`
+    });
+    if (debited.error) {
+      return sendJSON(res, debited.status || 400, { error: debited.error });
     }
     const rtp = await getPlayerRTP(guestId);
     const result = spinWithRTP(rtp, bet, 'plinko', { risk: body.risk || 'medium' });
-    if (result.win > 0) await creditWin(guestId, result.win, bet);
+    let finalSync = debited;
+    if (result.win > 0) {
+      finalSync = await creditWin(guestId, result.win, bet, {
+        game: 'plinko',
+        mult: `${result.mult}x`,
+        ledgerNote: `Plinko win (${guestId})`,
+        recordSession: false
+      });
+    }
     await recordSession(guestId, bet, result.win);
     await db.query(`INSERT INTO game_history (game, player_name, bet, result, multiplier, status, guest_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`, ['plinko', guestId, bet, result.win, result.mult, result.win > bet ? 'win' : 'lose', guestId]);
-    const net = bet - result.win;
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, $2, $3, $4)`, [todayStr(), net >= 0 ? 'доход' : 'расход', Math.abs(net), `Plinko bet (${guestId})`]);
-    await addToJackpot(bet);
-    const bal = await getBalance(guestId);
-    return sendJSON(res, 200, { ok: true, path: result.path, slot: result.slot, multiplier: result.mult, win: result.win, balance: bal.total, deposit_balance: bal.deposit, bonus_balance: bal.bonus, wagering: bal.wagering });
+    return sendJSON(res, 200, {
+      ok: true,
+      path: result.path,
+      slot: result.slot,
+      multiplier: result.mult,
+      win: result.win,
+      balance: finalSync.balance,
+      deposit_balance: finalSync.deposit_balance,
+      bonus_balance: finalSync.bonus_balance,
+      wagering: finalSync.wagering
+    });
   }
 
   if (url === '/api/cases/open' && method === 'POST') {
@@ -1842,21 +1979,35 @@ async function handleApi(req, res, url, method) {
     if (!guest_id || !case_name) return sendJSON(res, 400, { error: 'no data' });
     const c = CASES[case_name];
     if (!c) return sendJSON(res, 400, { error: 'Кейс не найден' });
-    const debited = await debitBet(guest_id, c.price);
-    if (!debited || debited.error) {
-      if (debited && debited.error === 'not_found') return sendJSON(res, 404, { error: 'Гость не найден' });
-      return sendJSON(res, 400, { error: 'Недостаточно средств' });
+    const debited = await debitBet(guest_id, c.price, {
+      game: 'cases',
+      mult: case_name,
+      ledgerNote: `Case ${case_name} (${guest_id})`
+    });
+    if (debited.error) {
+      return sendJSON(res, debited.status || 400, { error: debited.error });
     }
     const rtp = await getPlayerRTP(guest_id);
     const result = spinWithRTP(rtp, c.price, 'case', { caseName: case_name });
     const prize = result.prize;
-    await creditWin(guest_id, prize, c.price);
+    let finalSync = debited;
+    if (prize > 0) {
+      finalSync = await creditWin(guest_id, prize, c.price, {
+        game: 'cases',
+        mult: case_name,
+        ledgerNote: `Case ${case_name} win (${guest_id})`,
+        recordSession: false
+      });
+    }
     await recordSession(guest_id, c.price, prize);
-    const net = c.price - prize;
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1,$2,$3,$4)`, [todayStr(), net >= 0 ? 'доход' : 'расход', Math.abs(net), `Case ${case_name} (${guest_id})`]);
-    await addToJackpot(c.price);
-    const bal = await getBalance(guest_id);
-    return sendJSON(res, 200, { ok: true, prize, balance: bal.total, deposit_balance: bal.deposit, bonus_balance: bal.bonus, wagering: bal.wagering });
+    return sendJSON(res, 200, {
+      ok: true,
+      prize,
+      balance: finalSync.balance,
+      deposit_balance: finalSync.deposit_balance,
+      bonus_balance: finalSync.bonus_balance,
+      wagering: finalSync.wagering
+    });
   }
 
   // --- LAST-WINS & LEADERBOARD ---
@@ -1975,8 +2126,7 @@ async function handleApi(req, res, url, method) {
            WHERE id=$4`,
           [sum, bonusToCredit, wagerToAdd, g.id]
         );
-        const bal = await getBalance(g.id);
-        await db.query('UPDATE kw_users SET balance=$1 WHERE id=$2', [bal.total, g.id]).catch(() => {});
+        await syncUserBalance(g.id, { action: 'get' });
         await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), sum, `Deposit approved #${id} (${g.id})`]);
         if (bonusToCredit > 0) {
           await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), bonusToCredit, `Welcome +100% bonus #${id} (${g.id})`]);
@@ -2000,8 +2150,7 @@ async function handleApi(req, res, url, method) {
     const dep = parseFloat(g.deposit_balance) || 0;
     if (dep < sum) return sendJSON(res, 400, { error: `Доступно: ${dep.toFixed(2)} ₽` });
     await db.query('UPDATE guests SET deposit_balance = deposit_balance - $1 WHERE id=$2', [sum, g.id]);
-    const bal = await getBalance(g.id);
-    await db.query('UPDATE kw_users SET balance=$1 WHERE id=$2', [bal.total, g.id]).catch(() => {});
+    await syncUserBalance(g.id, { action: 'get' });
     const fee = Math.round(sum * 0.15 * 100) / 100;
     const net = Math.round((sum - fee) * 100) / 100;
     const r = await db.query(`INSERT INTO withdrawals (date, nick, email, sum, fee, net, status) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [todayStr(), g.name, body.email || '', sum, fee, net, 'pending']);
@@ -2074,16 +2223,7 @@ async function handleApi(req, res, url, method) {
     const g = r.rows[0];
     if (String(pwd) !== String(g.pass || '1234')) return sendJSON(res, 401, { error: 'Неверный пароль' });
 
-    const bal = await getBalance(g.id);
-    const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHash = hashPassword(String(pwd), salt);
-    await db.query(
-      `INSERT INTO kw_users (id, username_key, name, salt, password_hash, balance, ops_json, bets_json, promos_json, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, '[]', '[]', '[]', $7)
-       ON CONFLICT (id) DO UPDATE SET balance = EXCLUDED.balance`,
-      [g.id, String(g.id).toLowerCase(), g.name || g.id, salt, passwordHash, bal.total, Date.now()]
-    ).catch(() => {});
-
+    const synced = await syncUserBalance(g.id, { action: 'get' });
     const token = crypto.randomBytes(24).toString('hex');
     await db.query('INSERT INTO kw_sessions (token, user_id, created_at) VALUES ($1, $2, $3)', [token, g.id, Date.now()]).catch(() => {});
 
@@ -2091,7 +2231,7 @@ async function handleApi(req, res, url, method) {
     return sendJSON(
       res,
       200,
-      { ok: true, token, guest: g, balance: bal.total },
+      { ok: true, token, guest: g, balance: synced.balance },
       { 'Set-Cookie': `kw_token=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000` }
     );
   }
@@ -2120,9 +2260,8 @@ async function handleApi(req, res, url, method) {
     );
     await db.query('UPDATE promo_codes SET used_count = used_count + 1 WHERE id=$1', [promo.id]);
     await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), amount, `Promo ${code} activated by ${guestId}`]);
-    const bal = await getBalance(guestId);
-    await db.query('UPDATE kw_users SET balance=$1 WHERE id=$2', [bal.total, guestId]).catch(() => {});
-    return sendJSON(res, 200, { ok: true, amount, wager: wagerReq, balance: bal.total, bonus_balance: bal.bonus, wagering: bal.wagering });
+    const synced = await syncUserBalance(guestId, { action: 'get' });
+    return sendJSON(res, 200, { ok: true, amount, wager: wagerReq, balance: synced.balance, bonus_balance: synced.bonus_balance, wagering: synced.wagering });
   }
 
   // --- АДМИН-ПАНЕЛЬ ---
@@ -2172,11 +2311,10 @@ async function handleApi(req, res, url, method) {
        WHERE id = $4`,
       [amount, wagerReq, title, guest.id]
     );
-    const bal = await getBalance(guest.id);
-    await db.query('UPDATE kw_users SET balance=$1 WHERE id=$2', [bal.total, guest.id]).catch(() => {});
+    const synced = await syncUserBalance(guest.id, { action: 'get' });
     await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), amount, `Admin bonus "${title}" to ${guest.id}`]);
     await logAdminAction('guest_bonus', guest.id, JSON.stringify({ amount, title, wager: wagerMult }));
-    return sendJSON(res, 200, { ok: true, guest_id: guest.id, bonus_added: amount, new_total_balance: bal.total });
+    return sendJSON(res, 200, { ok: true, guest_id: guest.id, bonus_added: amount, new_total_balance: synced.balance });
   }
 
   if (url === '/api/guests' && method === 'GET') {
@@ -2236,15 +2374,23 @@ async function handleApi(req, res, url, method) {
     const roundQ = await db.query(`SELECT * FROM roulette_rounds WHERE status='open' ORDER BY id DESC LIMIT 1`);
     if (!roundQ.rows.length) return sendJSON(res, 400, { error: 'Раунд не открыт' });
     const round = roundQ.rows[0];
-    const debited = await debitBet(guestId, amount);
-    if (!debited || debited.error) {
-      if (debited && debited.error === 'not_found') return sendJSON(res, 404, { error: 'Гость не найден' });
-      return sendJSON(res, 400, { error: 'Недостаточно средств' });
+    const debited = await debitBet(guestId, amount, {
+      game: 'roulette',
+      mult: betType.toUpperCase(),
+      ledgerNote: `Roulette bet #${round.id} ${betType} (${guestId})`
+    });
+    if (debited.error) {
+      return sendJSON(res, debited.status || 400, { error: debited.error });
     }
     const r = await db.query(`INSERT INTO roulette_bets (round_id, guest_id, bet_type, bet_value, amount) VALUES ($1,$2,$3,$4,$5) RETURNING id`, [round.id, guestId, betType, betValue, amount]);
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1,'доход',$2,$3)`, [todayStr(), amount, `Roulette bet #${round.id} ${betType} (${guestId})`]);
-    const bal = await getBalance(guestId);
-    return sendJSON(res, 200, { ok: true, bet_id: r.rows[0].id, round_id: round.id, balance: bal.total, deposit_balance: bal.deposit, bonus_balance: bal.bonus });
+    return sendJSON(res, 200, {
+      ok: true,
+      bet_id: r.rows[0].id,
+      round_id: round.id,
+      balance: debited.balance,
+      deposit_balance: debited.deposit_balance,
+      bonus_balance: debited.bonus_balance
+    });
   }
 
   if (url === '/api/roulette/state' && method === 'GET') {
@@ -2294,13 +2440,16 @@ async function handleApi(req, res, url, method) {
       const win = Math.round(calcRoulettePayout(bet.bet_type, bet.bet_value, amt, num) * 100) / 100;
       await db.query(`UPDATE roulette_bets SET win=$1, status=$2 WHERE id=$3`, [win, win > 0 ? 'won' : 'lost', bet.id]);
       if (win > 0) {
-        await creditWin(bet.guest_id, win, amt);
-        await recordSession(bet.guest_id, amt, win);
+        await creditWin(bet.guest_id, win, amt, {
+          game: 'roulette',
+          mult: `#${num}`,
+          ledgerNote: `Roulette win #${round.id} ${bet.bet_type} (${bet.guest_id})`
+        });
         totalPaid += win;
         winners++;
+      } else {
+        await recordSession(bet.guest_id, amt, 0);
       }
-      const net = amt - win;
-      await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, $2, $3, $4)`, [todayStr(), net >= 0 ? 'доход' : 'расход', Math.abs(net), `Roulette #${round.id} ${bet.bet_type} (${bet.guest_id})`]);
     }
     return sendJSON(res, 200, { ok: true, round_id: round.id, number: num, color, total_bets: bets.rows.length, winners, total_paid: totalPaid });
   }
