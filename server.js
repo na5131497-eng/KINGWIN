@@ -702,11 +702,43 @@ async function syncUserBalance(guestId, opts = {}) {
     } else if (action === 'deposit') {
       const amount = roundMoney(opts.amount);
       if (amount <= 0 || amount > 1000000) return { error: 'Некорректная сумма пополнения', status: 400 };
+      const bonusAdd = roundMoney(opts.bonusAmount || 0);
+      const wagerAdd = roundMoney(opts.wageringRequired || 0);
       dep += amount;
-      await q('UPDATE guests SET deposit_balance=$1 WHERE id=$2', [dep, id]);
+      bonus += bonusAdd;
+      req_ += wagerAdd;
+      await q(
+        `UPDATE guests
+         SET deposit_balance=$1,
+             bonus_balance=$2,
+             wagering_required=$3,
+             first_deposit_bonus_used = CASE WHEN $4 THEN TRUE ELSE first_deposit_bonus_used END
+         WHERE id=$5`,
+        [dep, bonus, req_, Boolean(opts.markFirstDepositBonus), id]
+      );
       const bank = String(opts.bank || 'Т-Банк').slice(0, 32);
       appendOp = { title: opts.note || `Пополнение (${bank})`, amount: `+${amount.toFixed(2)} ₽`, status: 'Зачислено' };
-      await q(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), amount, `Deposit (${bank}) (${id})`]);
+      if (bonusAdd > 0) {
+        appendOp = {
+          title: opts.note || `Пополнение (${bank}) + бонус`,
+          amount: `+${roundMoney(amount + bonusAdd).toFixed(2)} ₽`,
+          status: 'Зачислено'
+        };
+      }
+      if (opts.recordLedger !== false) {
+        await q(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [
+          todayStr(),
+          amount,
+          opts.ledgerNote || `Deposit (${bank}) (${id})`
+        ]);
+        if (bonusAdd > 0) {
+          await q(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [
+            todayStr(),
+            bonusAdd,
+            `Welcome bonus (${id})`
+          ]);
+        }
+      }
     } else if (action === 'grant') {
       const amount = roundMoney(opts.amount);
       if (!Number.isFinite(amount) || amount === 0) return { error: 'Сумма не должна быть равна 0', status: 400 };
@@ -2227,18 +2259,25 @@ async function handleApi(req, res, url, method) {
   if (url === '/api/deposits' && method === 'POST') {
     const amt = Math.round((parseFloat(body.sum) || 0) * 100) / 100;
     if (amt < 100) return sendJSON(res, 400, { error: 'Мин 100 ₽' });
-    const guestId = String(body.guest_id || '').trim();
-    const nick = String(body.nick || guestId || '').trim();
+    const rawGuestId = String(body.guest_id || body.playerId || body.userId || '').trim();
+    const rawNick = String(body.nick || body.name || rawGuestId || '').trim();
     const wantWelcomeBonus = Boolean(body.with_welcome_bonus);
 
     let guest = null;
-    if (guestId) {
-      const gq = await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [guestId]);
+    if (rawGuestId) {
+      const gq = await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [rawGuestId]);
       if (gq.rows.length) guest = gq.rows[0];
     }
-    if (!guest && nick) {
-      const gq = await db.query('SELECT * FROM guests WHERE LOWER(name)=LOWER($1) OR id=$1 LIMIT 1', [nick]);
+    if (!guest && rawNick) {
+      const gq = await db.query('SELECT * FROM guests WHERE LOWER(name)=LOWER($1) OR id=$1 OR card_code=$1 LIMIT 1', [rawNick]);
       if (gq.rows.length) guest = gq.rows[0];
+    }
+    if (!guest && (rawGuestId || rawNick)) {
+      const resolvedId = await findGuestIdByKey(rawGuestId || rawNick);
+      if (resolvedId) {
+        const gq = await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [resolvedId]);
+        if (gq.rows.length) guest = gq.rows[0];
+      }
     }
 
     let applyBonus = false;
@@ -2251,50 +2290,61 @@ async function handleApi(req, res, url, method) {
       bonusAmt = Math.min(amt, 5000);
     }
 
+    const finalGuestId = guest ? guest.id : (rawGuestId || null);
+    const finalNick = guest ? (guest.name || guest.id) : (rawNick || 'Игрок');
+
     const r = await db.query(
       `INSERT INTO deposits (date, nick, email, sum, guest_id, with_welcome_bonus, bonus_amount, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [todayStr(), guest ? guest.name || guest.id : nick, body.email || '', amt, guest ? guest.id : null, applyBonus, bonusAmt, 'pending']
+      [todayStr(), finalNick, body.email || '', amt, finalGuestId, applyBonus, bonusAmt, 'pending']
     );
     return sendJSON(res, 200, { ok: true, deposit: r.rows[0], with_welcome_bonus: applyBonus, bonus_amount: bonusAmt });
   }
 
-  if (url.startsWith('/api/deposits/') && method === 'PUT') {
+  if (url.startsWith('/api/deposits/') && (method === 'PUT' || method === 'POST')) {
     const id = url.split('/')[3];
     const depQ = await db.query('SELECT * FROM deposits WHERE id=$1', [id]);
     if (!depQ.rows.length) return sendJSON(res, 404, { error: 'Заявка не найдена' });
     const depRow = depQ.rows[0];
-    const prevStatus = depRow.status;
-    await db.query('UPDATE deposits SET status=$1 WHERE id=$2', [body.status, id]);
+    const prevStatus = String(depRow.status || '').toLowerCase();
+    const rawNextStatus = String(body.status || 'approved').toLowerCase();
+    const nextStatus = ['approved', 'paid', 'done', 'accept', 'accepted', 'confirm', 'confirmed'].includes(rawNextStatus)
+      ? 'approved'
+      : rawNextStatus;
 
-    if (body.status === 'approved' && prevStatus !== 'approved') {
-      const sum = parseFloat(depRow.sum) || 0;
-      const gRes = depRow.guest_id
-        ? await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [depRow.guest_id])
-        : await db.query('SELECT * FROM guests WHERE LOWER(name) = LOWER($1) OR id=$1 LIMIT 1', [depRow.nick]);
-      if (gRes.rows.length) {
+    await db.query('UPDATE deposits SET status=$1 WHERE id=$2', [nextStatus, id]);
+
+    let targetGuestId = '';
+    let newBalance = null;
+    if (nextStatus === 'approved' && prevStatus !== 'approved') {
+      const sum = roundMoney(parseFloat(depRow.sum) || 0);
+      const lookupKey = String(depRow.guest_id || body.guest_id || depRow.nick || body.nick || '').trim();
+      targetGuestId = await findGuestIdByKey(lookupKey);
+
+      if (targetGuestId) {
+        const gRes = await db.query('SELECT * FROM guests WHERE id=$1 LIMIT 1', [targetGuestId]);
         const g = gRes.rows[0];
         const canGrantWelcome = Boolean(depRow.with_welcome_bonus) && !g.first_deposit_bonus_used;
-        const bonusToCredit = canGrantWelcome ? parseFloat(depRow.bonus_amount) || Math.min(sum, 5000) : 0;
-        const wagerToAdd = bonusToCredit * 5;
-        await db.query(
-          `UPDATE guests
-           SET deposit_balance = COALESCE(deposit_balance,0) + $1,
-               bonus_balance = COALESCE(bonus_balance,0) + $2,
-               wagering_required = COALESCE(wagering_required,0) + $3,
-               first_deposit_bonus_used = TRUE
-           WHERE id=$4`,
-          [sum, bonusToCredit, wagerToAdd, g.id]
-        );
-        await syncUserBalance(g.id, { action: 'get' });
-        await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), sum, `Deposit approved #${id} (${g.id})`]);
-        if (bonusToCredit > 0) {
-          await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), bonusToCredit, `Welcome +100% bonus #${id} (${g.id})`]);
+        const bonusToCredit = canGrantWelcome ? roundMoney(parseFloat(depRow.bonus_amount) || Math.min(sum, 5000)) : 0;
+        const wagerToAdd = roundMoney(bonusToCredit * 5);
+
+        const synced = await syncUserBalance(targetGuestId, {
+          action: 'deposit',
+          amount: sum,
+          bonusAmount: bonusToCredit,
+          wageringRequired: wagerToAdd,
+          markFirstDepositBonus: canGrantWelcome,
+          bank: 'Заявка #' + id,
+          note: `Зачисление заявки #${id}`,
+          ledgerNote: `Deposit approved #${id} (${targetGuestId})`
+        });
+        if (!synced.error) {
+          newBalance = synced.balance;
         }
       }
     }
-    await logAdminAction('deposit_' + body.status, 'deposit#' + id, JSON.stringify({ status: body.status }));
-    return sendJSON(res, 200, { ok: true });
+    await logAdminAction('deposit_' + nextStatus, 'deposit#' + id, JSON.stringify({ status: nextStatus, guestId: targetGuestId || null }));
+    return sendJSON(res, 200, { ok: true, status: nextStatus, guest_id: targetGuestId || null, balance: newBalance });
   }
 
   if (url === '/api/withdrawals' && method === 'GET') {
