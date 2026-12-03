@@ -448,6 +448,21 @@ async function logAdminAction(action, target, details) {
   } catch (_) {}
 }
 
+function getProvidedPass(req, body = {}) {
+  const u = new URL(req.url || '/', 'http://x');
+  return String(
+    body.pass ||
+    body.admin_pass ||
+    u.searchParams.get('pass') ||
+    req.headers['x-admin-pass'] ||
+    ''
+  ).trim();
+}
+
+function isAdminAuthorized(req, body = {}) {
+  return getProvidedPass(req, body) === ADMIN_PASS;
+}
+
 const BASE_RTP = 0.80;
 const MIN_RTP = 0.50;
 const FEEDBACK_K = 0.5;
@@ -1367,8 +1382,8 @@ async function initDatabase() {
   if (Number(guestCount.rows[0].c) === 0) {
     const code = await generateUniqueCardCode();
     await db.query(
-      `INSERT INTO guests (id, name, pass, rank, deposit_balance, bonus_balance, card_code)
-       VALUES ('player001', 'Игрок 1', '1234', 'Bronze', 1000, 500, $1)
+      `INSERT INTO guests (id, name, pass, rank, card_code, deposit_balance, bonus_balance, card_code)
+       VALUES ('player001', 'Игрок 1', '1234', 'Bronze', $1, 1000, 500, $1)
        ON CONFLICT (id) DO NOTHING`,
       [code]
     );
@@ -2262,7 +2277,7 @@ async function handleApi(req, res, url, method) {
   }
   if (url === '/api/deposits' && method === 'POST') {
     const amt = Math.round((parseFloat(body.sum) || 0) * 100) / 100;
-    if (amt < 100) return sendJSON(res, 400, { error: 'Мин 100 ₽' });
+    if (amt < 50) return sendJSON(res, 400, { error: 'Мин 50 ₽' });
     const rawGuestId = String(body.guest_id || body.playerId || body.userId || '').trim();
     const rawNick = String(body.nick || body.name || rawGuestId || '').trim();
     const wantWelcomeBonus = Boolean(body.with_welcome_bonus);
@@ -2389,6 +2404,42 @@ async function handleApi(req, res, url, method) {
     return sendJSON(res, 200, { ok: true, withdrawal: r.rows[0] });
   }
 
+  if (url.startsWith('/api/withdrawals/') && (method === 'PUT' || method === 'POST')) {
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { ok: false, error: 'Нет доступа' });
+    const id = url.split('/')[3];
+    const wRes = await db.query('SELECT * FROM withdrawals WHERE id=$1 LIMIT 1', [id]);
+    if (!wRes.rows.length) return sendJSON(res, 404, { ok: false, error: 'Заявка на вывод не найдена' });
+    const wRow = wRes.rows[0];
+    const prevStatus = String(wRow.status || '').toLowerCase();
+    const rawNext = String(body.status || '').toLowerCase();
+    const nextStatus = ['approved', 'paid', 'done'].includes(rawNext)
+      ? 'approved'
+      : ['rejected', 'cancel', 'cancelled', 'decline'].includes(rawNext)
+        ? 'rejected'
+        : rawNext;
+    if (!['approved', 'rejected'].includes(nextStatus)) {
+      return sendJSON(res, 400, { ok: false, error: 'Некорректный статус вывода' });
+    }
+
+    if (nextStatus === 'rejected' && prevStatus === 'pending') {
+      const guestId = await findGuestIdByKey(wRow.nick);
+      const refundSum = roundMoney(parseFloat(wRow.sum) || 0);
+      if (guestId && refundSum > 0) {
+        await syncUserBalance(guestId, {
+          action: 'deposit',
+          amount: refundSum,
+          recordLedger: false,
+          bank: 'Возврат вывода #' + id,
+          note: `Возврат отклоненного вывода #${id}`
+        });
+      }
+    }
+
+    await db.query('UPDATE withdrawals SET status=$1 WHERE id=$2', [nextStatus, id]);
+    await logAdminAction('withdrawal_' + nextStatus, 'withdrawal#' + id, JSON.stringify({ status: nextStatus }));
+    return sendJSON(res, 200, { ok: true, id: Number(id), status: nextStatus });
+  }
+
   // --- ПРОФИЛЬ ГОСТЯ И ПРОМО ---
   if (url === '/api/guest/summary' && method === 'GET') {
     const u = new URL(req.url, 'http://x');
@@ -2510,7 +2561,7 @@ async function handleApi(req, res, url, method) {
     return sendJSON(res, 200, { ok: true, amount, wager: wagerReq, balance: synced.balance, bonus_balance: synced.bonus_balance, wagering: synced.wagering });
   }
 
-  // --- АДМИН-ПАНЕЛЬ И ВЫДАЧА СРЕДСТВ ---
+  // --- АДМИН-ПАНЕЛЬ, УДАЛЕНИЕ ИГРОКОВ И ПОЛНАЯ ОЧИСТКА ---
   if (url === '/api/admin/pending-count' && method === 'GET') {
     const dRes = await db.query(`SELECT COUNT(*)::int AS c FROM deposits WHERE status='pending'`);
     const wRes = await db.query(`SELECT COUNT(*)::int AS c FROM withdrawals WHERE status='pending'`);
@@ -2529,7 +2580,7 @@ async function handleApi(req, res, url, method) {
   }
 
   if (url === '/api/admin/house/add' && method === 'POST') {
-    if (body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const amt = roundMoney(body.amount);
     if (amt <= 0) return sendJSON(res, 400, { error: 'Сумма > 0' });
     await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), amt, `ADMIN MANUAL: добавление (${body.note || '—'})`]);
@@ -2539,7 +2590,7 @@ async function handleApi(req, res, url, method) {
   }
 
   if (url === '/api/admin/house/remove' && method === 'POST') {
-    if (body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const amt = roundMoney(body.amount);
     if (amt <= 0) return sendJSON(res, 400, { error: 'Сумма > 0' });
     await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), amt, `ADMIN MANUAL: списание (${body.note || '—'})`]);
@@ -2617,7 +2668,7 @@ async function handleApi(req, res, url, method) {
   }
 
   if (url === '/api/admin/guest/reset-pass' && method === 'POST') {
-    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const guestId = await findGuestIdByKey(body.id || body.guest_id);
     if (!guestId) return sendJSON(res, 404, { error: 'Игрок не найден' });
     const newPass = String(body.password || '1234').trim() || '1234';
@@ -2629,8 +2680,49 @@ async function handleApi(req, res, url, method) {
     return sendJSON(res, 200, { ok: true, id: guestId });
   }
 
+  if (url === '/api/admin/guest/delete' && method === 'POST') {
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { ok: false, error: 'Нет доступа' });
+    const rawKey = String(body.id || body.guest_id || body.playerId || '').trim();
+    if (!rawKey) return sendJSON(res, 400, { ok: false, error: 'Не указан ID игрока' });
+
+    const resolvedId = (await findGuestIdByKey(rawKey)) || rawKey;
+
+    await db.withTransaction(async (q) => {
+      await q('DELETE FROM kw_sessions WHERE user_id=$1', [resolvedId]).catch(() => {});
+      await q('DELETE FROM bonus_sessions WHERE user_id=$1', [resolvedId]).catch(() => {});
+      await q('DELETE FROM promo_activations WHERE guest_id=$1', [resolvedId]).catch(() => {});
+      await q('DELETE FROM miner_games WHERE guest_id=$1', [resolvedId]).catch(() => {});
+      await q('DELETE FROM crash_bets WHERE guest_id=$1', [resolvedId]).catch(() => {});
+      await q('DELETE FROM roulette_bets WHERE guest_id=$1', [resolvedId]).catch(() => {});
+      await q('DELETE FROM game_history WHERE guest_id=$1', [resolvedId]).catch(() => {});
+      await q('DELETE FROM deposits WHERE guest_id=$1', [resolvedId]).catch(() => {});
+      await q('DELETE FROM kw_users WHERE id=$1 OR LOWER(username_key)=LOWER($1)', [resolvedId]).catch(() => {});
+      await q('DELETE FROM guests WHERE id=$1', [resolvedId]);
+    });
+
+    await logAdminAction('delete_guest', resolvedId, null);
+    return sendJSON(res, 200, { ok: true, id: resolvedId });
+  }
+
+  if (url === '/api/admin/reset-all' && method === 'POST') {
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { ok: false, error: 'Нет доступа' });
+    if (String(body.confirm || '').trim().toUpperCase() !== 'RESET') {
+      return sendJSON(res, 400, { ok: false, error: 'Требуется подтверждение RESET' });
+    }
+
+    await db.withTransaction(async (q) => {
+      await q('TRUNCATE TABLE kw_sessions, bonus_sessions, promo_activations, promo_codes, miner_games, crash_bets, roulette_bets, roulette_rounds, roulette_sessions, blackjack_sessions, baccarat_sessions, game_history, deposits, withdrawals, online, daily_claims, dealer_reviews, news, admin_actions, kw_users, guests RESTART IDENTITY CASCADE');
+      await q('INSERT INTO jackpot (id, amount) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount', [JACKPOT_BASE]);
+      await q('INSERT INTO dealers (name, login, pass) VALUES ($1, $2, $3) ON CONFLICT (login) DO NOTHING', ['Дилер', 'dealer', ADMIN_PASS]);
+    });
+
+    crashState.bets.clear();
+    crashState.history = [];
+    return sendJSON(res, 200, { ok: true });
+  }
+
   if (url === '/api/admin/guest/create' && method === 'POST') {
-    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const id = String(body.id || '').trim();
     const name = String(body.name || id).trim();
     const password = String(body.password || '1234').trim() || '1234';
@@ -2673,7 +2765,7 @@ async function handleApi(req, res, url, method) {
   }
 
   if (url === '/api/admin/promo/create' && method === 'POST') {
-    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const code = String(body.code || '').trim().toUpperCase();
     const value = roundMoney(body.value);
     const minDeposit = Math.max(0, roundMoney(body.min_deposit || 0));
@@ -2694,7 +2786,7 @@ async function handleApi(req, res, url, method) {
   }
 
   if (url === '/api/admin/promo/toggle' && method === 'POST') {
-    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const code = String(body.code || '').trim().toUpperCase();
     const active = Boolean(body.active);
     await db.query('UPDATE promo_codes SET active=$1 WHERE code=$2', [active, code]);
@@ -2703,7 +2795,7 @@ async function handleApi(req, res, url, method) {
   }
 
   if (url === '/api/admin/promo/delete' && method === 'POST') {
-    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const code = String(body.code || '').trim().toUpperCase();
     await db.query('DELETE FROM promo_codes WHERE code=$1', [code]);
     await logAdminAction('promo_delete', code, null);
@@ -2711,7 +2803,7 @@ async function handleApi(req, res, url, method) {
   }
 
   if (url === '/api/admin/guest/bonus' && method === 'POST') {
-    if (body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const amount = roundMoney(body.amount);
     if (amount <= 0) return sendJSON(res, 400, { error: 'Сумма > 0' });
     const guestKey = String(body.guest_id || body.targetId || body.playerId || body.nick || '').trim();
@@ -2751,7 +2843,7 @@ async function handleApi(req, res, url, method) {
   }
 
   if (['/api/admin/grant', '/api/admin/balance', '/api/balance/grant', '/api/give-money'].includes(url) && method === 'POST') {
-    if (body.pass && body.pass !== ADMIN_PASS) return sendJSON(res, 401, { error: 'Нет доступа' });
+    if (body.pass && !isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const targetKey = String(body.targetId || body.playerId || body.guest_id || body.userId || body.id || body.nick || '').trim();
     if (!targetKey) return sendJSON(res, 400, { ok: false, error: 'Не указан ID/ник игрока' });
     const targetId = await findGuestIdByKey(targetKey);
