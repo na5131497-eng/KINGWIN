@@ -73,6 +73,17 @@
       font-size: 12px;
       font-weight: 600;
     }
+    .live-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--ok);
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
     .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
     .tab-btn {
       background: transparent;
@@ -107,18 +118,16 @@
       gap: 14px;
       margin-bottom: 20px;
     }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-      gap: 16px;
-      margin-bottom: 20px;
-    }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 18px;
       margin-bottom: 16px;
+    }
+    .danger-card {
+      border-color: rgba(239, 68, 68, 0.35);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.06), var(--panel) 45%);
     }
     .card h2, .card h3 { font-size: 15px; margin-bottom: 12px; }
     .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
@@ -240,6 +249,7 @@
       <div class="brand">
         <span>KingWin Admin</span>
         <span id="pendingBadge" class="badge-pill">Заявок: 0</span>
+        <span class="live-dot">AUTO 5s</span>
       </div>
       <nav class="tabs">
         <button class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">Обзор и касса</button>
@@ -298,6 +308,14 @@
             </table>
           </div>
         </div>
+
+        <div class="card danger-card">
+          <h3>Опасная зона: полная очистка данных</h3>
+          <p class="muted" style="margin-bottom: 12px;">
+            Удалит игроков, заявки на пополнение и вывод, финансовый лог и обнулит счётчики в базе. Действие нельзя отменить.
+          </p>
+          <button class="btn btn-err" onclick="openResetAllModal()">Очистить все данные</button>
+        </div>
       </section>
 
       <!-- ПОПОЛНЕНИЯ -->
@@ -315,6 +333,7 @@
                   <th>Дата</th>
                   <th>Игрок / Ник</th>
                   <th>Guest ID</th>
+                  <th>Способ</th>
                   <th>Сумма</th>
                   <th>Бонус +100%</th>
                   <th>Статус</th>
@@ -322,7 +341,7 @@
                 </tr>
               </thead>
               <tbody id="depositsBody">
-                <tr><td colspan="8" class="muted">Загрузка...</td></tr>
+                <tr><td colspan="9" class="muted">Загрузка...</td></tr>
               </tbody>
             </table>
           </div>
@@ -490,6 +509,24 @@
     </div>
   </div>
 
+  <!-- МОДАЛКА ПОЛНОЙ ОЧИСТКИ ДАННЫХ -->
+  <div id="resetAllModal" class="modal-backdrop" onclick="if (event.target === this) closeModal('resetAllModal');">
+    <div class="modal">
+      <h3 style="color: #fca5a5;">Полная очистка всех данных</h3>
+      <p class="muted" style="font-size: 13px; margin-bottom: 12px;">
+        Будут удалены все игроки, заявки на пополнение/вывод, ставки и логи. Введите <strong>RESET</strong> для подтверждения.
+      </p>
+      <div class="field">
+        <label for="resetConfirmWordInput">Введите RESET</label>
+        <input id="resetConfirmWordInput" type="text" placeholder="RESET" autocomplete="off" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('resetAllModal')">Отмена</button>
+        <button class="btn btn-err" onclick="submitResetAll()">Удалить всё</button>
+      </div>
+    </div>
+  </div>
+
   <!-- МОДАЛКА ПОДТВЕРЖДЕНИЯ -->
   <div id="confirmModal" class="modal-backdrop" onclick="if (event.target === this) closeConfirm(false);">
     <div class="modal">
@@ -510,6 +547,8 @@
     let bonusGuestId = '';
     let bonusGuestName = '';
     let confirmCallback = null;
+    let autoPollTimer = null;
+    let isLoggedIn = false;
 
     function $(id) {
       return document.getElementById(id);
@@ -579,6 +618,27 @@
       if (accepted && typeof cb === 'function') cb();
     }
 
+    function startAutoPoll() {
+      stopAutoPoll();
+      autoPollTimer = setInterval(() => {
+        if (!isLoggedIn || document.hidden) return;
+        refreshPendingBadge();
+        const activeTab = document.querySelector('.tab-btn.active');
+        const tabName = activeTab ? activeTab.dataset.tab : 'dashboard';
+        if (tabName === 'deposits') loadDeposits(true);
+        else if (tabName === 'players') loadPlayers(true);
+        else if (tabName === 'withdrawals') loadWithdrawals(true);
+        else if (tabName === 'dashboard') loadDashboard(true);
+      }, 5000);
+    }
+
+    function stopAutoPoll() {
+      if (autoPollTimer) {
+        clearInterval(autoPollTimer);
+        autoPollTimer = null;
+      }
+    }
+
     async function doLogin() {
       const pass = $('loginPassInput').value.trim();
       if (!pass) return showToast('Введите пароль', 'error');
@@ -592,16 +652,20 @@
           return showToast(errData.error || 'Ошибка входа', 'error');
         }
         setAdminPass(pass);
+        isLoggedIn = true;
         $('loginScreen').style.display = 'none';
         $('app').classList.add('active');
         showToast('Вход выполнен');
         refreshAll();
+        startAutoPoll();
       } catch (e) {
         showToast('Ошибка сети: ' + (e && e.message ? e.message : 'нет связи'), 'error');
       }
     }
 
     function logoutAdmin() {
+      isLoggedIn = false;
+      stopAutoPoll();
       setAdminPass('');
       $('app').classList.remove('active');
       $('loginScreen').style.display = 'flex';
@@ -631,7 +695,7 @@
       } catch (_) {}
     }
 
-    async function loadDashboard() {
+    async function loadDashboard(silent = false) {
       try {
         const [statsRes, logRes] = await Promise.all([
           fetch('/api/admin/house/stats'),
@@ -661,7 +725,7 @@
           )
           .join('');
       } catch (e) {
-        showToast('Ошибка загрузки кассы: ' + (e && e.message ? e.message : ''), 'error');
+        if (!silent) showToast('Ошибка загрузки кассы: ' + (e && e.message ? e.message : ''), 'error');
       }
     }
 
@@ -690,19 +754,49 @@
       }
     }
 
-    async function loadDeposits() {
+    function openResetAllModal() {
+      $('resetConfirmWordInput').value = '';
+      openModal('resetAllModal');
+    }
+
+    async function submitResetAll() {
+      const word = ($('resetConfirmWordInput').value || '').trim().toUpperCase();
+      if (word !== 'RESET') {
+        return showToast('Введите RESET для подтверждения', 'error');
+      }
+      try {
+        const res = await fetch('/api/admin/reset-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pass: getAdminPass(), confirm: 'RESET' })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          closeModal('resetAllModal');
+          showToast('Все данные очищены');
+          refreshAll();
+        } else {
+          showToast(data.error || `Ошибка очистки (${res.status})`, 'error');
+        }
+      } catch (e) {
+        showToast('Ошибка сети: ' + (e && e.message ? e.message : ''), 'error');
+      }
+    }
+
+    async function loadDeposits(silent = false) {
       try {
         const res = await fetch('/api/deposits');
         const rows = await res.json();
         const body = $('depositsBody');
         if (!Array.isArray(rows) || !rows.length) {
-          body.innerHTML = '<tr><td colspan="8" class="muted">Заявок нет</td></tr>';
+          body.innerHTML = '<tr><td colspan="9" class="muted">Заявок нет</td></tr>';
           return;
         }
         body.innerHTML = rows
           .map((d) => {
             const st = String(d.status || 'pending').toLowerCase();
             const stClass = st === 'approved' ? 'status-approved' : st === 'rejected' ? 'status-rejected' : 'status-pending';
+            const methodText = d.email || d.method || '—';
             const actions =
               st === 'pending'
                 ? `<button class="btn btn-ok btn-sm" onclick="updateDeposit(${d.id}, 'approved')">Зачислить</button>
@@ -713,6 +807,7 @@
               <td>${escapeHtml(d.date || '')}</td>
               <td>${escapeHtml(d.nick || '')}</td>
               <td>${escapeHtml(d.guest_id || '—')}</td>
+              <td>${escapeHtml(methodText)}</td>
               <td><strong>${fmtMoney(d.sum)}</strong></td>
               <td>${d.with_welcome_bonus ? '+' + fmtMoney(d.bonus_amount) : '—'}</td>
               <td class="${stClass}">${escapeHtml(d.status || 'pending')}</td>
@@ -721,7 +816,7 @@
           })
           .join('');
       } catch (e) {
-        showToast('Ошибка загрузки пополнений: ' + (e && e.message ? e.message : ''), 'error');
+        if (!silent) showToast('Ошибка загрузки пополнений: ' + (e && e.message ? e.message : ''), 'error');
       }
     }
 
@@ -763,7 +858,7 @@
       );
     }
 
-    async function loadWithdrawals() {
+    async function loadWithdrawals(silent = false) {
       try {
         const res = await fetch('/api/withdrawals');
         const rows = await res.json();
@@ -786,18 +881,18 @@
           )
           .join('');
       } catch (e) {
-        showToast('Ошибка загрузки выводов: ' + (e && e.message ? e.message : ''), 'error');
+        if (!silent) showToast('Ошибка загрузки выводов: ' + (e && e.message ? e.message : ''), 'error');
       }
     }
 
-    async function loadPlayers() {
+    async function loadPlayers(silent = false) {
       try {
         const res = await fetch('/api/guests');
         const rows = await res.json();
         playersCache = Array.isArray(rows) ? rows : [];
         renderPlayers();
       } catch (e) {
-        showToast('Ошибка загрузки игроков: ' + (e && e.message ? e.message : ''), 'error');
+        if (!silent) showToast('Ошибка загрузки игроков: ' + (e && e.message ? e.message : ''), 'error');
       }
     }
 
@@ -831,10 +926,38 @@
               <button class="btn btn-ok btn-sm" onclick="openBonusModal('${escapeHtml(g.id)}', '${escapeHtml(g.name || g.id)}')">+ Бонус</button>
               <button class="btn btn-sm" onclick="openDossier('${escapeHtml(g.id)}')">Досье</button>
               <button class="btn btn-sm" onclick="resetPlayerPass('${escapeHtml(g.id)}')">Сброс пароля</button>
+              <button class="btn btn-err btn-sm" onclick="deletePlayer('${escapeHtml(g.id)}', '${escapeHtml(g.name || g.id)}')">Удалить</button>
             </td>
           </tr>`
         )
         .join('');
+    }
+
+    function deletePlayer(guestId, guestName) {
+      askConfirm(
+        'Удалить игрока?',
+        `Аккаунт игрока ${guestName} (${guestId}) и его баланс будут удалены без возможности восстановления.`,
+        'Удалить',
+        async () => {
+          try {
+            const res = await fetch('/api/admin/guest/delete', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ pass: getAdminPass(), id: guestId })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.ok) {
+              showToast(`Игрок ${guestName} удалён`);
+              loadPlayers();
+            } else {
+              showToast(data.error || `Ошибка удаления (${res.status})`, 'error');
+            }
+          } catch (e) {
+            showToast('Ошибка сети: ' + (e && e.message ? e.message : ''), 'error');
+          }
+        },
+        true
+      );
     }
 
     function openBonusModal(guestId, guestName) {
