@@ -2316,8 +2316,6 @@ async function handleApi(req, res, url, method) {
       ? 'approved'
       : rawNextStatus;
 
-    await db.query('UPDATE deposits SET status=$1 WHERE id=$2', [nextStatus, id]);
-
     let targetGuestId = '';
     let newBalance = null;
     if (nextStatus === 'approved' && prevStatus !== 'approved') {
@@ -2364,6 +2362,8 @@ async function handleApi(req, res, url, method) {
       }
       newBalance = synced.balance;
     }
+
+    await db.query('UPDATE deposits SET status=$1 WHERE id=$2', [nextStatus, id]);
     await logAdminAction('deposit_' + nextStatus, 'deposit#' + id, JSON.stringify({ status: nextStatus, guestId: targetGuestId || null }));
     return sendJSON(res, 200, { ok: true, status: nextStatus, guest_id: targetGuestId || null, balance: newBalance });
   }
@@ -2715,7 +2715,9 @@ async function handleApi(req, res, url, method) {
     const amount = roundMoney(body.amount);
     if (amount <= 0) return sendJSON(res, 400, { error: 'Сумма > 0' });
     const guestKey = String(body.guest_id || body.targetId || body.playerId || body.nick || '').trim();
-    const gRes = await db.query(`SELECT * FROM guests WHERE id=$1 OR LOWER(name) = LOWER($1) OR card_code=$1 LIMIT 1`, [guestKey]);
+    const guestId = await findGuestIdByKey(guestKey);
+    if (!guestId) return sendJSON(res, 404, { error: 'Игрок не найден' });
+    const gRes = await db.query(`SELECT * FROM guests WHERE id=$1 LIMIT 1`, [guestId]);
     if (!gRes.rows.length) return sendJSON(res, 404, { error: 'Игрок не найден' });
     const guest = gRes.rows[0];
     const title = String(body.title || 'Бонус от админа').slice(0, 100);
@@ -2739,7 +2741,13 @@ async function handleApi(req, res, url, method) {
     );
     await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), amount, `Admin bonus "${title}" to ${guest.id}`]);
     await logAdminAction('guest_bonus', guest.id, JSON.stringify({ amount, title, wager: wagerMult }));
-    return sendJSON(res, 200, { ok: true, guest_id: guest.id, bonus_added: amount, new_total_balance: synced.balance });
+    return sendJSON(res, 200, {
+      ok: true,
+      guest_id: guest.id,
+      bonus_added: amount,
+      wagering_required: wagerReq,
+      new_total_balance: synced.balance
+    });
   }
 
   if (['/api/admin/grant', '/api/admin/balance', '/api/balance/grant', '/api/give-money'].includes(url) && method === 'POST') {
