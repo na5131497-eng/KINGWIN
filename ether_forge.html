@@ -9,55 +9,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Philosopher:wght@700&display=swap" rel="stylesheet" />
   <style>
-    /* Главная кнопка запуска вращения (стимпанк-макет) */
-    .spin-core-btn {
-      position: relative;
-      background: transparent;
-      border: none;
-      padding: 0;
-      cursor: pointer;
-      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 12px rgba(245, 158, 11, 0.28));
-      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
-    }
-
-    .spin-core-btn:hover:not(:disabled) {
-      filter: brightness(1.09) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 20px rgba(251, 191, 36, 0.55));
-      transform: scale(1.025);
-    }
-
-    .spin-core-btn:active:not(:disabled) {
-      transform: scale(0.95);
-      filter: brightness(0.98) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9));
-    }
-
-    .spin-core-btn:disabled {
-      opacity: 0.72;
-      cursor: not-allowed;
-      filter: saturate(0.75) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.75));
-    }
-
-    .spin-core-btn svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-
-    .spin-core-btn .btn-gear-spin {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: rotateCW 14s linear infinite;
-    }
-
-    .spin-core-btn .btn-gear-spin-rev {
-      transform-box: fill-box;
-      transform-origin: center;
-      animation: rotateCCW 11s linear infinite;
-    }
-
-    body.overload-mode .spin-core-btn {
-      filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 22px rgba(56, 189, 248, 0.65));
-    }
-
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
@@ -70,7 +21,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: radial-gradient(circle at 50% 25%, #162033 0%, #0b101b 55%, #06080e 100%);
+      background-color: #140d09;
       font-family: 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
       color: #f8fafc;
     }
@@ -79,53 +30,45 @@
       font-family: 'Philosopher', Georgia, serif;
     }
 
-    /* Фоновые вращающиеся шестерни */
-    .bg-gears {
+    /* Стимпанк-фон мастерской с часами, печью, трубами и тёплыми фонарями */
+    .workshop-bg {
       position: fixed;
       inset: 0;
-      overflow: hidden;
-      pointer-events: none;
       z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 18% 28%, rgba(255, 196, 110, 0.22) 0%, transparent 38%),
+        radial-gradient(circle at 84% 48%, rgba(251, 146, 60, 0.24) 0%, transparent 40%),
+        radial-gradient(circle at 50% 52%, rgba(44, 26, 15, 0.45) 0%, rgba(12, 8, 6, 0.88) 100%);
     }
 
-    .bg-gear {
+    .workshop-bg-svg {
       position: absolute;
-      opacity: 0.11;
-      will-change: transform;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
 
-    .gear-cw {
-      animation: rotateCW 48s linear infinite;
+    .workshop-vignette {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 45%, transparent 48%, rgba(6, 4, 3, 0.72) 100%),
+        linear-gradient(180deg, rgba(10, 6, 4, 0.45) 0%, transparent 18%, transparent 82%, rgba(8, 5, 3, 0.78) 100%);
     }
 
-    .gear-ccw {
-      animation: rotateCCW 36s linear infinite;
+    /* Режим перегрузки / супер-перегрузки */
+    body.overload-mode .workshop-bg {
+      filter: hue-rotate(-12deg) saturate(1.18) brightness(1.06);
     }
 
-    @keyframes rotateCW {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
+    body.super-overload-mode .workshop-bg {
+      filter: saturate(1.3) contrast(1.06) brightness(1.1);
     }
 
-    @keyframes rotateCCW {
-      from { transform: rotate(360deg); }
-      to { transform: rotate(0deg); }
-    }
-
-    /* Режим перегрузки реактора (фриспины) */
-    body.overload-mode {
-      background: radial-gradient(circle at 50% 25%, #2b1538 0%, #140b1f 55%, #07050d 100%);
-    }
-
-    body.overload-mode .cabinet-frame {
-      border-color: #38bdf8;
-      box-shadow:
-        0 0 38px rgba(56, 189, 248, 0.35),
-        0 20px 50px rgba(0, 0, 0, 0.9),
-        inset 0 0 24px rgba(56, 189, 248, 0.2);
-    }
-
-    /* Canvas слой для плазменных молний, искр и монет */
+    /* Canvas слой для молний, искр, пара и монет */
     #fx-canvas {
       position: fixed;
       inset: 0;
@@ -135,54 +78,86 @@
       pointer-events: none;
     }
 
-    /* Обсидианово-латунный корпус слота */
+    /* Обсидианово-латунный корпус слота как на фото */
     .cabinet-frame {
       position: relative;
-      background: linear-gradient(155deg, #2b2015 0%, #171312 38%, #0d111a 100%);
-      border: 2.5px solid #c58b2a;
+      background: linear-gradient(160deg, #4f3519 0%, #2c1c10 38%, #18110c 100%);
+      border: 2.5px solid #d49a38;
       box-shadow:
-        0 20px 55px rgba(0, 0, 0, 0.88),
-        0 0 25px rgba(197, 139, 42, 0.18),
-        inset 0 1px 0 rgba(247, 215, 116, 0.45),
-        inset 0 0 0 3px #14100d;
-      transition: border-color 0.4s ease, box-shadow 0.4s ease;
+        0 22px 58px rgba(0, 0, 0, 0.92),
+        0 0 28px rgba(217, 155, 52, 0.24),
+        inset 0 1.5px 0 rgba(255, 232, 163, 0.55),
+        inset 0 0 0 3px #1b1109;
+      transition: border-color 0.35s ease, box-shadow 0.35s ease;
+    }
+
+    body.overload-mode .cabinet-frame {
+      border-color: #38bdf8;
+      box-shadow:
+        0 0 36px rgba(56, 189, 248, 0.38),
+        0 20px 55px rgba(0, 0, 0, 0.92),
+        inset 0 0 20px rgba(56, 189, 248, 0.2);
+    }
+
+    body.super-overload-mode .cabinet-frame {
+      border-color: #fbbf24;
+      box-shadow:
+        0 0 42px rgba(251, 191, 36, 0.45),
+        0 0 20px rgba(56, 189, 248, 0.25),
+        0 20px 55px rgba(0, 0, 0, 0.94),
+        inset 0 0 24px rgba(251, 191, 36, 0.24);
     }
 
     .rivet {
       position: absolute;
-      width: 10px;
-      height: 10px;
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
-      background: radial-gradient(circle at 35% 30%, #fde68a, #b47720 60%, #452908 100%);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-      z-index: 10;
+      background: radial-gradient(circle at 35% 30%, #fff3bd, #b97722 62%, #3e2206 100%);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      z-index: 12;
       pointer-events: none;
     }
+
+    /* Боковые паровые сопла как на фото */
+    .steam-nozzle-left,
+    .steam-nozzle-right {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 18px;
+      height: 36px;
+      z-index: 12;
+      pointer-events: none;
+      filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.85));
+    }
+    .steam-nozzle-left { left: -12px; }
+    .steam-nozzle-right { right: -12px; transform: translateY(-50%) scaleX(-1); }
 
     /* Окно барабанов 5x5 */
     .reel-viewport {
       position: relative;
-      background: linear-gradient(180deg, #060911 0%, #0e1525 50%, #060911 100%);
-      border: 1.5px solid rgba(197, 139, 42, 0.42);
+      background: linear-gradient(180deg, #0b0e16 0%, #141b2b 50%, #090c13 100%);
+      border: 2px solid #b67d2d;
       box-shadow:
-        inset 0 14px 24px rgba(0, 0, 0, 0.92),
-        inset 0 -14px 24px rgba(0, 0, 0, 0.92);
+        inset 0 12px 22px rgba(0, 0, 0, 0.9),
+        inset 0 -12px 22px rgba(0, 0, 0, 0.9),
+        0 0 0 1px rgba(255, 224, 140, 0.25);
     }
 
     .reel-col {
       position: relative;
       height: 100%;
       overflow: hidden;
-      border-right: 1px solid rgba(197, 139, 42, 0.16);
+      border-right: 1px solid rgba(212, 154, 56, 0.22);
     }
 
     .reel-col:last-child {
       border-right: none;
     }
 
-    /* Режим предвкушения (Anticipation Mode при 2 Scatter) */
     .reel-col.anticipation {
-      background: linear-gradient(180deg, rgba(56, 189, 248, 0.22), rgba(245, 158, 11, 0.12) 50%, rgba(56, 189, 248, 0.22));
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.22), rgba(245, 158, 11, 0.14) 50%, rgba(56, 189, 248, 0.22));
       box-shadow: inset 0 0 22px rgba(56, 189, 248, 0.55);
       animation: anticipationPulse 0.4s ease-in-out infinite alternate;
     }
@@ -199,16 +174,26 @@
     }
 
     .reel-bounce {
-      animation: mechanicalBounce 0.44s cubic-bezier(0.22, 1.3, 0.45, 1);
+      animation: mechanicalBounce 0.42s cubic-bezier(0.22, 1.3, 0.45, 1);
     }
 
     @keyframes mechanicalBounce {
-      0% { transform: translate3d(0, -18px, 0); }
-      60% { transform: translate3d(0, 7px, 0); }
+      0% { transform: translate3d(0, -16px, 0); }
+      60% { transform: translate3d(0, 6px, 0); }
       100% { transform: translate3d(0, 0, 0); }
     }
 
-    /* Лента вращения с мягким размытием движения */
+    @keyframes rotateCW {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes rotateCCW {
+      from { transform: rotate(360deg); }
+      to { transform: rotate(0deg); }
+    }
+
+    /* Лента вращения */
     .spin-strip {
       position: absolute;
       top: 0;
@@ -218,7 +203,7 @@
       flex-direction: column;
       will-change: transform;
       pointer-events: none;
-      filter: blur(0.85px);
+      filter: blur(0.8px);
     }
 
     .spin-strip.active {
@@ -241,13 +226,13 @@
       filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.75));
     }
 
-    /* Ячейка 5×5 (высота 20%) с объёмным 3D-фоном под каждый символ */
+    /* Ячейка 5×5 */
     .slot-cell {
       position: absolute;
       left: 0;
       right: 0;
       height: 20%;
-      padding: 2.5px;
+      padding: 2px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -258,13 +243,11 @@
     .cell-box,
     .pay-thumb {
       position: relative;
-      border-radius: 12px;
-      border: 1.5px solid rgba(214, 158, 60, 0.45);
+      border-radius: 10px;
+      border: 1px solid rgba(212, 154, 56, 0.34);
       box-shadow:
-        0 5px 10px rgba(0, 0, 0, 0.72),
-        0 2px 0 rgba(8, 10, 18, 0.95),
-        inset 0 1.5px 1px rgba(255, 248, 220, 0.28),
-        inset 0 -4px 8px rgba(0, 0, 0, 0.65);
+        inset 0 1px 0 rgba(255, 242, 200, 0.14),
+        inset 0 -3px 7px rgba(0, 0, 0, 0.65);
       overflow: hidden;
       transform-style: preserve-3d;
     }
@@ -272,7 +255,7 @@
     .cell-box {
       width: 100%;
       height: 100%;
-      background: radial-gradient(circle at 50% 38%, #25334f 0%, #111827 65%, #070b14 100%);
+      background: radial-gradient(circle at 50% 42%, #1d273b 0%, #101624 72%, #090d16 100%);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -285,133 +268,56 @@
       position: absolute;
       inset: 0;
       background:
-        linear-gradient(160deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.05) 34%, transparent 52%),
-        radial-gradient(circle at 50% 88%, rgba(0, 0, 0, 0.55) 0%, transparent 62%);
+        linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 50% 90%, rgba(0, 0, 0, 0.45) 0%, transparent 65%);
       pointer-events: none;
       z-index: 1;
-    }
-
-    .cell-box::after {
-      content: '';
-      position: absolute;
-      inset: 2px;
-      border-radius: 9px;
-      border: 1px solid rgba(255, 232, 175, 0.14);
-      pointer-events: none;
-      z-index: 1;
-    }
-
-    /* Индивидуальные объёмные фоны для каждого из 8 символов */
-    .slot-cell[data-sym="wild"] .cell-box,
-    .pay-thumb[data-sym="wild"] {
-      background:
-        radial-gradient(circle at 50% 42%, rgba(56, 189, 248, 0.52) 0%, rgba(14, 116, 144, 0.42) 38%, rgba(8, 29, 54, 0.94) 74%, #040d1c 100%),
-        repeating-linear-gradient(135deg, rgba(125, 211, 252, 0.08) 0 4px, transparent 4px 10px);
-      border-color: rgba(56, 189, 248, 0.78);
-      box-shadow:
-        0 5px 12px rgba(0, 0, 0, 0.78),
-        0 0 12px rgba(56, 189, 248, 0.28),
-        inset 0 1.5px 2px rgba(224, 242, 254, 0.5),
-        inset 0 -5px 10px rgba(3, 18, 36, 0.85);
-    }
-
-    .slot-cell[data-sym="scatter"] .cell-box,
-    .pay-thumb[data-sym="scatter"] {
-      background:
-        radial-gradient(circle at 50% 42%, rgba(253, 224, 71, 0.46) 0%, rgba(217, 119, 6, 0.42) 38%, rgba(59, 19, 84, 0.92) 74%, #150724 100%);
-      border-color: rgba(251, 191, 36, 0.82);
-      box-shadow:
-        0 5px 12px rgba(0, 0, 0, 0.8),
-        0 0 12px rgba(251, 191, 36, 0.3),
-        inset 0 1.5px 2px rgba(254, 249, 195, 0.52),
-        inset 0 -5px 10px rgba(32, 9, 46, 0.85);
-    }
-
-    .slot-cell[data-sym="diamond"] .cell-box,
-    .pay-thumb[data-sym="diamond"] {
-      background:
-        radial-gradient(circle at 50% 36%, rgba(186, 230, 253, 0.44) 0%, rgba(37, 99, 235, 0.44) 42%, rgba(15, 31, 74, 0.95) 78%, #070e24 100%);
-      border-color: rgba(125, 211, 252, 0.62);
-    }
-
-    .slot-cell[data-sym="ingot"] .cell-box,
-    .pay-thumb[data-sym="ingot"] {
-      background:
-        radial-gradient(circle at 50% 40%, rgba(251, 191, 36, 0.42) 0%, rgba(180, 83, 9, 0.45) 44%, rgba(61, 27, 8, 0.95) 78%, #1d0c04 100%);
-      border-color: rgba(245, 180, 65, 0.65);
-    }
-
-    .slot-cell[data-sym="coil"] .cell-box,
-    .pay-thumb[data-sym="coil"] {
-      background:
-        radial-gradient(circle at 50% 42%, rgba(251, 146, 60, 0.44) 0%, rgba(154, 52, 18, 0.42) 44%, rgba(42, 19, 14, 0.95) 78%, #160908 100%);
-      border-color: rgba(234, 138, 68, 0.56);
-    }
-
-    .slot-cell[data-sym="crystal"] .cell-box,
-    .pay-thumb[data-sym="crystal"] {
-      background:
-        radial-gradient(circle at 50% 38%, rgba(216, 180, 254, 0.42) 0%, rgba(126, 34, 206, 0.46) 42%, rgba(39, 16, 72, 0.95) 78%, #120726 100%);
-      border-color: rgba(192, 132, 252, 0.58);
-    }
-
-    .slot-cell[data-sym="gear"] .cell-box,
-    .pay-thumb[data-sym="gear"] {
-      background:
-        radial-gradient(circle at 50% 42%, rgba(217, 160, 84, 0.34) 0%, rgba(108, 69, 28, 0.42) 46%, rgba(36, 25, 16, 0.95) 80%, #140e09 100%);
-      border-color: rgba(194, 142, 74, 0.48);
-    }
-
-    .slot-cell[data-sym="valve"] .cell-box,
-    .pay-thumb[data-sym="valve"] {
-      background:
-        radial-gradient(circle at 50% 42%, rgba(239, 68, 68, 0.34) 0%, rgba(127, 29, 29, 0.42) 44%, rgba(34, 18, 22, 0.96) 78%, #130a0c 100%);
-      border-color: rgba(205, 108, 86, 0.48);
     }
 
     .cell-box img {
       position: relative;
       z-index: 2;
-      width: 90%;
-      height: 90%;
+      width: 92%;
+      height: 92%;
       object-fit: contain;
       pointer-events: none;
-      transform: translateZ(14px);
+      transform: translateZ(12px);
       filter:
-        drop-shadow(0 5px 5px rgba(0, 0, 0, 0.78))
-        drop-shadow(0 1px 1px rgba(255, 245, 210, 0.22));
+        drop-shadow(0 5px 5px rgba(0, 0, 0, 0.8))
+        drop-shadow(0 1px 1px rgba(255, 245, 210, 0.2));
     }
 
+    /* Плашка WILD / SCATTER внизу символа как на фото */
     .cell-tag {
       position: absolute;
       z-index: 4;
       bottom: 2px;
       left: 50%;
       transform: translateX(-50%);
-      padding: 0 5px;
+      padding: 0 6px;
       border-radius: 5px;
       font-size: 7.5px;
       font-weight: 900;
-      letter-spacing: 0.07em;
+      letter-spacing: 0.06em;
       line-height: 13px;
       pointer-events: none;
     }
 
     .tag-wild {
-      background: linear-gradient(180deg, #38bdf8, #0284c7);
-      color: #041320;
-      border: 1px solid #bae6fd;
-      box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+      background: linear-gradient(180deg, #fde047 0%, #d97706 100%);
+      color: #241002;
+      border: 1px solid #fef9c3;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 8px rgba(251, 191, 36, 0.65);
     }
 
     .tag-scatter {
-      background: linear-gradient(180deg, #fde047, #d97706);
-      color: #241202;
-      border: 1px solid #fef9c3;
-      box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+      background: linear-gradient(180deg, #fffbeb 0%, #f59e0b 65%, #b45309 100%);
+      color: #261103;
+      border: 1px solid #fef08a;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 8px rgba(251, 191, 36, 0.65);
     }
 
-    /* Тактильная дрожь латунного корпуса при взрыве кластера */
+    /* Дрожь корпуса при взрыве кластера */
     .cabinet-frame.win-shake {
       animation: cabinetShake 0.34s cubic-bezier(0.36, 0.07, 0.19, 0.97);
     }
@@ -480,18 +386,6 @@
       animation: winLevitate 0.48s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
     }
 
-    .slot-cell.win-glow .cell-box::before {
-      background: linear-gradient(
-        118deg,
-        transparent 22%,
-        rgba(255, 255, 255, 0.65) 48%,
-        rgba(254, 240, 138, 0.45) 54%,
-        transparent 74%
-      );
-      background-size: 240% 240%;
-      animation: winSheenSweep 0.65s linear infinite;
-    }
-
     .slot-cell.win-glow .cell-box img {
       filter:
         brightness(1.22)
@@ -503,11 +397,6 @@
     @keyframes winLevitate {
       0% { transform: scale(1.02) translateY(0px) rotateX(0deg); }
       100% { transform: scale(1.1) translateY(-3px) rotateX(8deg); }
-    }
-
-    @keyframes winSheenSweep {
-      0% { background-position: 160% 0%; }
-      100% { background-position: -80% 100%; }
     }
 
     @keyframes clusterPulse {
@@ -554,62 +443,11 @@
       animation: scatterBounce 0.48s cubic-bezier(0.2, 1.4, 0.4, 1);
     }
 
-    .float-win-popup {
-      position: fixed;
-      z-index: 60;
-      pointer-events: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 12px;
-      border-radius: 9999px;
-      background: linear-gradient(180deg, rgba(36, 22, 8, 0.94) 0%, rgba(14, 10, 8, 0.96) 100%);
-      border: 1.5px solid #fde047;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.85), 0 0 18px rgba(251, 191, 36, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-      font-weight: 900;
-      font-size: 1.05rem;
-      letter-spacing: 0.03em;
-      color: #fef9c3;
-      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.95);
-      transform: translate(-50%, -50%) scale(0.6);
-      animation: floatWinUp 1.2s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
-    }
-
-    .float-win-popup.tier-1 {
-      border-color: #7dd3fc;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.85), 0 0 20px rgba(56, 189, 248, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-      color: #e0f2fe;
-    }
-
-    .float-win-popup.tier-2 {
-      border-color: #e879f9;
-      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.88), 0 0 22px rgba(192, 132, 252, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.45);
-      color: #fae8ff;
-    }
-
-    .float-win-popup.tier-3 {
+    .slot-cell.scatter-epic .cell-box {
       border-color: #fef08a;
-      background: linear-gradient(180deg, rgba(136, 19, 55, 0.94) 0%, rgba(45, 10, 22, 0.96) 100%);
-      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.9), 0 0 26px rgba(251, 113, 133, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-      color: #ffffff;
-    }
-
-    .float-win-mult {
-      padding: 1px 6px;
-      border-radius: 9999px;
-      background: linear-gradient(180deg, #fde047, #d97706);
-      color: #241002;
-      font-size: 0.72rem;
-      font-weight: 900;
-      text-shadow: none;
-    }
-
-    @keyframes floatWinUp {
-      0% { opacity: 0; transform: translate(-50%, -25%) scale(0.5); }
-      18% { opacity: 1; transform: translate(-50%, -58%) scale(1.14); }
-      32% { transform: translate(-50%, -68%) scale(1); }
-      76% { opacity: 1; transform: translate(-50%, -112%) scale(1.02); }
-      100% { opacity: 0; transform: translate(-50%, -152%) scale(0.88); }
+      background: linear-gradient(180deg, rgba(217, 119, 6, 0.65), rgba(30, 58, 138, 0.85));
+      box-shadow: 0 0 26px rgba(251, 191, 36, 0.95), 0 0 42px rgba(56, 189, 248, 0.65);
+      animation: clusterPulse 0.32s ease-in-out infinite alternate;
     }
 
     @keyframes scatterBounce {
@@ -618,129 +456,181 @@
       100% { transform: scale(1); }
     }
 
-    /* Полоска прогрессивного множителя */
+    /* Всплывающая выплата как "+30" / "+45" на фото */
+    .float-win-popup {
+      position: fixed;
+      z-index: 60;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      background: rgba(18, 11, 6, 0.78);
+      border: 1px solid rgba(254, 240, 138, 0.75);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.9), 0 0 14px rgba(251, 191, 36, 0.55);
+      font-weight: 900;
+      font-size: 0.95rem;
+      letter-spacing: 0.02em;
+      color: #fffbeb;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(245, 158, 11, 0.8);
+      transform: translate(-50%, -50%) scale(0.6);
+      animation: floatWinUp 1.15s cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+    }
+
+    .float-win-mult {
+      padding: 1px 5px;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, #fde047, #d97706);
+      color: #241002;
+      font-size: 0.68rem;
+      font-weight: 900;
+      text-shadow: none;
+    }
+
+    @keyframes floatWinUp {
+      0% { opacity: 0; transform: translate(-50%, -25%) scale(0.55); }
+      18% { opacity: 1; transform: translate(-50%, -58%) scale(1.12); }
+      32% { transform: translate(-50%, -68%) scale(1); }
+      76% { opacity: 1; transform: translate(-50%, -108%) scale(1.02); }
+      100% { opacity: 0; transform: translate(-50%, -145%) scale(0.88); }
+    }
+
+    /* Полоса прогрессивного множителя над барабанами */
     .mult-track {
-      background: linear-gradient(180deg, #131926 0%, #0c101a 100%);
-      border: 1px solid rgba(197, 139, 42, 0.45);
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      background: linear-gradient(180deg, #2b1d12 0%, #170f09 100%);
+      border: 1.5px solid #b67d2d;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 232, 163, 0.25);
     }
 
     .mult-node {
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid rgba(148, 163, 184, 0.22);
-      color: #94a3b8;
+      background: linear-gradient(180deg, #1d150e, #110c08);
+      border: 1px solid rgba(212, 154, 56, 0.28);
+      color: #e6d5b8;
       transition: all 0.2s ease;
     }
 
     .mult-node.active {
       background: linear-gradient(180deg, #fde047 0%, #d97706 100%);
-      border-color: #fef08a;
-      color: #1c1003;
-      transform: scale(1.08);
-      box-shadow: 0 0 14px rgba(251, 191, 36, 0.65);
+      border-color: #fffbeb;
+      color: #1f1002;
+      transform: scale(1.06);
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.8);
     }
 
-    body.overload-mode .mult-node.active {
-      background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-      border-color: #e0f2fe;
-      color: #041320;
-      box-shadow: 0 0 16px rgba(56, 189, 248, 0.8);
-    }
-
-    /* Нижняя панель управления */
+    /* Нижняя латунная панель управления как на фото */
     .control-deck {
-      background: linear-gradient(180deg, #171414 0%, #0a0c12 100%);
-      border-top: 2px solid #b8822a;
-      box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(247, 215, 116, 0.25);
+      background: linear-gradient(180deg, #3c2817 0%, #24170d 45%, #140d08 100%);
+      border-top: 2.5px solid #cfa048;
+      box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.9), inset 0 1.5px 0 rgba(255, 235, 175, 0.35);
     }
 
     .metric-card {
-      background: linear-gradient(180deg, #0b0f18, #121826);
-      border: 1px solid rgba(197, 139, 42, 0.32);
-      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.75);
+      background: linear-gradient(180deg, #1a120c 0%, #100b07 100%);
+      border: 1.5px solid rgba(207, 160, 72, 0.45);
+      box-shadow: inset 0 2px 7px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 232, 163, 0.12);
     }
 
-    .brass-btn {
-      background: linear-gradient(180deg, #2a221b, #171312);
-      border: 1px solid rgba(197, 139, 42, 0.5);
-      color: #f3d796;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    /* Отдельные SVG-кнопки АВТО и ТУРБО */
+    .svg-mode-btn {
+      position: relative;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.82));
+      transition: transform 0.12s ease, filter 0.15s ease;
     }
 
-    .brass-btn:hover:not(:disabled) {
-      border-color: #f7d774;
-      filter: brightness(1.12);
+    .svg-mode-btn:hover:not(:disabled) {
+      filter: brightness(1.12) drop-shadow(0 5px 12px rgba(251, 191, 36, 0.35));
+      transform: translateY(-1px);
     }
 
-    .brass-btn:active:not(:disabled) {
+    .svg-mode-btn:active:not(:disabled) {
       transform: scale(0.94);
     }
 
-    .brass-btn:disabled {
-      opacity: 0.4;
+    .svg-mode-btn:disabled {
+      opacity: 0.42;
       cursor: not-allowed;
     }
 
-    .brass-btn.active-toggle {
-      background: linear-gradient(180deg, #0284c7, #0369a1);
-      border-color: #7dd3fc;
-      color: #ffffff;
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.5);
+    .svg-mode-btn svg {
+      width: 100%;
+      height: 100%;
+      display: block;
     }
 
-    body.super-overload-mode {
-      background: radial-gradient(circle at 50% 25%, #3a190d 0%, #1d0c24 52%, #07050d 100%);
+    .svg-mode-btn.active-toggle .mode-plate-fill {
+      fill: url(#modeActiveGrad);
     }
 
-    body.super-overload-mode .cabinet-frame {
-      border-color: #fbbf24;
-      box-shadow:
-        0 0 44px rgba(251, 191, 36, 0.42),
-        0 0 22px rgba(56, 189, 248, 0.3),
-        0 20px 55px rgba(0, 0, 0, 0.92),
-        inset 0 0 26px rgba(251, 191, 36, 0.22);
+    .svg-mode-btn.active-toggle .mode-led {
+      fill: #38bdf8;
     }
 
-    /* Круглая кнопка-медальон «БОНУС» */
+    .svg-mode-btn.active-toggle .mode-label-text {
+      fill: #fffbeb;
+    }
+
+    /* Главная кнопка СПИН */
+    .spin-core-btn {
+      position: relative;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.88)) drop-shadow(0 0 14px rgba(245, 158, 11, 0.32));
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+    }
+
+    .spin-core-btn:hover:not(:disabled) {
+      filter: brightness(1.09) drop-shadow(0 8px 18px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 22px rgba(251, 191, 36, 0.58));
+      transform: scale(1.025);
+    }
+
+    .spin-core-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .spin-core-btn:disabled {
+      opacity: 0.72;
+      cursor: not-allowed;
+    }
+
+    .spin-core-btn svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .spin-core-btn .btn-gear-spin {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rotateCW 14s linear infinite;
+    }
+
+    .spin-core-btn .btn-gear-spin-rev {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rotateCCW 11s linear infinite;
+    }
+
+    /* Круглый латунный медальон БОНУС как в нижнем левом углу на фото */
     .bonus-orb-btn {
       position: relative;
-      width: 54px;
-      height: 54px;
-      border-radius: 9999px;
-      background: radial-gradient(circle at 32% 28%, #fde68a 0%, #d97706 46%, #78350f 84%, #3b1706 100%);
-      border: 2.5px solid #fef08a;
-      color: #1c0f03;
-      box-shadow:
-        0 4px 16px rgba(245, 158, 11, 0.48),
-        0 2px 8px rgba(0, 0, 0, 0.8),
-        inset 0 2px 3px rgba(255, 255, 255, 0.65),
-        inset 0 -3px 6px rgba(69, 26, 3, 0.75);
-      transition: transform 0.14s ease, filter 0.15s ease, box-shadow 0.2s ease;
-      overflow: hidden;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 12px rgba(245, 158, 11, 0.3));
+      transition: transform 0.14s ease, filter 0.15s ease;
       flex-shrink: 0;
     }
 
-    @media (min-width: 640px) {
-      .bonus-orb-btn {
-        width: 64px;
-        height: 64px;
-      }
-    }
-
-    .bonus-orb-btn::after {
-      content: '';
-      position: absolute;
-      inset: 3px;
-      border-radius: 9999px;
-      border: 1px dashed rgba(254, 240, 138, 0.65);
-      pointer-events: none;
-      animation: rotateCW 18s linear infinite;
-    }
-
     .bonus-orb-btn:hover:not(:disabled) {
-      filter: brightness(1.1);
-      box-shadow: 0 0 22px rgba(251, 191, 36, 0.75), inset 0 2px 4px rgba(255, 255, 255, 0.8);
+      filter: brightness(1.1) drop-shadow(0 6px 16px rgba(251, 191, 36, 0.55));
       transform: scale(1.05);
     }
 
@@ -751,7 +641,40 @@
     .bonus-orb-btn:disabled {
       opacity: 0.42;
       cursor: not-allowed;
-      filter: grayscale(0.4);
+    }
+
+    .bonus-orb-btn svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .bonus-orb-btn .bonus-ring-spin {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: rotateCW 20s linear infinite;
+    }
+
+    .brass-btn {
+      background: linear-gradient(180deg, #3a2717, #1d130b);
+      border: 1.5px solid rgba(207, 160, 72, 0.55);
+      color: #f7dc94;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
+    }
+
+    .brass-btn:hover:not(:disabled) {
+      border-color: #fde68a;
+      filter: brightness(1.12);
+    }
+
+    .brass-btn:active:not(:disabled) {
+      transform: scale(0.94);
+    }
+
+    .brass-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
     }
 
     .epic-rays {
@@ -797,13 +720,6 @@
       transition: opacity 0.08s ease-in;
     }
 
-    .slot-cell.scatter-epic .cell-box {
-      border-color: #fef08a;
-      background: linear-gradient(180deg, rgba(217, 119, 6, 0.65), rgba(30, 58, 138, 0.85));
-      box-shadow: 0 0 26px rgba(251, 191, 36, 0.95), 0 0 42px rgba(56, 189, 248, 0.65);
-      animation: clusterPulse 0.32s ease-in-out infinite alternate;
-    }
-
     @keyframes popModal {
       0% { transform: scale(0.6); opacity: 0; }
       75% { transform: scale(1.04); opacity: 1; }
@@ -843,24 +759,120 @@
   </style>
 </head>
 <body class="flex flex-col justify-between h-full">
-  <!-- Фоновые вращающиеся шестерни -->
-  <div class="bg-gears" aria-hidden="true">
-    <svg class="bg-gear gear-cw -top-24 -left-24 w-72 h-72 sm:w-96 sm:h-96 text-amber-400" viewBox="0 0 200 200" fill="none">
-      <circle cx="100" cy="100" r="68" stroke="currentColor" stroke-width="18" stroke-dasharray="16 12" />
-      <circle cx="100" cy="100" r="46" stroke="currentColor" stroke-width="8" />
-      <circle cx="100" cy="100" r="18" fill="currentColor" />
-      <path d="M100 28 V172 M28 100 H172 M49 49 L151 151 M151 49 L49 151" stroke="currentColor" stroke-width="6" />
+  <!-- Фоновая мастерская в стиле стимпанк: большие часы, печь, трубы, фонари -->
+  <div class="workshop-bg" aria-hidden="true">
+    <svg class="workshop-bg-svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="bgWallGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#3b2b20"/>
+          <stop offset="45%" stop-color="#221711"/>
+          <stop offset="100%" stop-color="#110b08"/>
+        </linearGradient>
+        <radialGradient id="lampWarmGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ffe7a3" stop-opacity="0.75"/>
+          <stop offset="45%" stop-color="#f59e0b" stop-opacity="0.28"/>
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="furnaceFire" cx="50%" cy="65%" r="55%">
+          <stop offset="0%" stop-color="#fffbeb"/>
+          <stop offset="35%" stop-color="#fb923c"/>
+          <stop offset="75%" stop-color="#b91c1c"/>
+          <stop offset="100%" stop-color="#290905"/>
+        </radialGradient>
+        <linearGradient id="bgBrassPipe" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#3a2310"/>
+          <stop offset="35%" stop-color="#b47b33"/>
+          <stop offset="65%" stop-color="#6e4418"/>
+          <stop offset="100%" stop-color="#261609"/>
+        </linearGradient>
+        <linearGradient id="bgIronPipe" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#181514"/>
+          <stop offset="40%" stop-color="#473c35"/>
+          <stop offset="80%" stop-color="#241e1b"/>
+          <stop offset="100%" stop-color="#0e0c0b"/>
+        </linearGradient>
+      </defs>
+
+      <rect width="1600" height="900" fill="url(#bgWallGrad)"/>
+
+      <!-- Кирпичная/каменная кладка задней стены -->
+      <g stroke="#0e0906" stroke-width="2" opacity="0.38" fill="none">
+        <path d="M0 90 H1600 M0 180 H1600 M0 270 H1600 M0 360 H1600 M0 450 H1600 M0 540 H1600 M0 630 H1600 M0 720 H1600"/>
+        <path d="M120 0 V90 M360 0 V90 M600 0 V90 M1020 0 V90 M1260 0 V90 M1480 0 V90 M240 90 V180 M480 90 V180 M1140 90 V180 M1380 90 V180"/>
+      </g>
+
+      <!-- Левое окно с большими старинными часами и переплётом -->
+      <g>
+        <rect x="40" y="25" width="335" height="635" rx="8" fill="#1a130e" stroke="#4f3622" stroke-width="8"/>
+        <rect x="52" y="37" width="311" height="611" fill="#4a3c31" opacity="0.55"/>
+        <!-- Переплёт окна -->
+        <line x1="155" y1="37" x2="155" y2="648" stroke="#2c1d13" stroke-width="7"/>
+        <line x1="258" y1="37" x2="258" y2="648" stroke="#2c1d13" stroke-width="7"/>
+        <line x1="52" y1="150" x2="363" y2="150" stroke="#2c1d13" stroke-width="7"/>
+        <line x1="52" y1="265" x2="363" y2="265" stroke="#2c1d13" stroke-width="7"/>
+        <line x1="52" y1="380" x2="363" y2="380" stroke="#2c1d13" stroke-width="7"/>
+        <line x1="52" y1="495" x2="363" y2="495" stroke="#2c1d13" stroke-width="7"/>
+
+        <!-- Большие часы на левой стене -->
+        <circle cx="192" cy="198" r="118" fill="#1a130e" stroke="#5e4026" stroke-width="8"/>
+        <circle cx="192" cy="198" r="108" fill="#e8dcc4" stroke="#2c1b10" stroke-width="4"/>
+        <circle cx="192" cy="198" r="96" fill="none" stroke="#3b2718" stroke-width="2"/>
+        <g fill="#23160d" font-family="Philosopher, Georgia, serif" font-weight="700" font-size="22" text-anchor="middle">
+          <text x="192" y="116">XII</text>
+          <text x="278" y="205">III</text>
+          <text x="192" y="294">VI</text>
+          <text x="106" y="205">IX</text>
+        </g>
+        <!-- Стрелки часов -->
+        <line x1="192" y1="198" x2="152" y2="148" stroke="#1b110a" stroke-width="7" stroke-linecap="round"/>
+        <line x1="192" y1="198" x2="252" y2="156" stroke="#1b110a" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="192" cy="198" r="7" fill="#9a6526" stroke="#1b110a" stroke-width="2"/>
+      </g>
+
+      <!-- Доменная печь слева внизу -->
+      <g>
+        <rect x="28" y="340" width="128" height="390" rx="14" fill="url(#bgIronPipe)" stroke="#120e0d" stroke-width="4"/>
+        <rect x="18" y="395" width="148" height="24" rx="5" fill="url(#bgBrassPipe)"/>
+        <rect x="18" y="615" width="148" height="24" rx="5" fill="url(#bgBrassPipe)"/>
+        <!-- Топка с огнём -->
+        <rect x="46" y="475" width="76" height="84" rx="12" fill="#1c0d07" stroke="#b47b33" stroke-width="4"/>
+        <rect x="52" y="481" width="64" height="72" rx="8" fill="url(#furnaceFire)"/>
+        <path d="M62 545 Q70 505 84 522 Q95 495 106 545 Z" fill="#fef08a" opacity="0.78"/>
+      </g>
+
+      <!-- Вертикальные и горизонтальные медные/чугунные трубы -->
+      <rect x="372" y="0" width="26" height="900" fill="url(#bgIronPipe)"/>
+      <rect x="1220" y="0" width="24" height="900" fill="url(#bgIronPipe)"/>
+      <rect x="1295" y="120" width="305" height="20" fill="url(#bgBrassPipe)"/>
+      <rect x="1310" y="540" width="290" height="22" fill="url(#bgBrassPipe)"/>
+      <rect x="1365" y="140" width="24" height="410" fill="url(#bgBrassPipe)"/>
+
+      <!-- Тёплые висячие фонари справа -->
+      <g>
+        <circle cx="1272" cy="240" r="145" fill="url(#lampWarmGlow)"/>
+        <line x1="1272" y1="0" x2="1272" y2="175" stroke="#2c1d13" stroke-width="3"/>
+        <polygon points="1256,175 1288,175 1295,186 1249,186" fill="#2c1d13"/>
+        <rect x="1254" y="186" width="36" height="48" rx="6" fill="#fde68a" fill-opacity="0.72" stroke="#5c3a18" stroke-width="3"/>
+        <rect x="1264" y="198" width="16" height="24" rx="8" fill="#fffbeb"/>
+
+        <circle cx="1338" cy="300" r="165" fill="url(#lampWarmGlow)"/>
+        <line x1="1338" y1="0" x2="1338" y2="225" stroke="#2c1d13" stroke-width="3"/>
+        <polygon points="1320,225 1356,225 1364,238 1312,238" fill="#2c1d13"/>
+        <rect x="1318" y="238" width="40" height="54" rx="7" fill="#fde68a" fill-opacity="0.78" stroke="#5c3a18" stroke-width="3"/>
+        <rect x="1329" y="252" width="18" height="26" rx="9" fill="#ffffff"/>
+
+        <circle cx="1418" cy="255" r="130" fill="url(#lampWarmGlow)"/>
+        <line x1="1418" y1="0" x2="1418" y2="195" stroke="#2c1d13" stroke-width="3"/>
+        <rect x="1402" y="205" width="32" height="42" rx="6" fill="#fde68a" fill-opacity="0.68" stroke="#5c3a18" stroke-width="2.5"/>
+      </g>
+
+      <!-- Манометр и шестерни на правой стене -->
+      <circle cx="1455" cy="435" r="44" fill="#23160d" stroke="#c58b2a" stroke-width="5"/>
+      <circle cx="1455" cy="435" r="36" fill="#f3e7ce"/>
+      <line x1="1455" y1="435" x2="1476" y2="415" stroke="#b91c1c" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="1455" cy="435" r="4.5" fill="#23160d"/>
     </svg>
-    <svg class="bg-gear gear-ccw -bottom-28 -right-24 w-80 h-80 sm:w-[420px] sm:h-[420px] text-sky-400" viewBox="0 0 200 200" fill="none">
-      <circle cx="100" cy="100" r="72" stroke="currentColor" stroke-width="16" stroke-dasharray="14 11" />
-      <circle cx="100" cy="100" r="48" stroke="currentColor" stroke-width="7" />
-      <circle cx="100" cy="100" r="16" fill="currentColor" />
-      <path d="M100 25 V175 M25 100 H175" stroke="currentColor" stroke-width="6" />
-    </svg>
-    <svg class="bg-gear gear-cw top-1/3 -right-16 w-44 h-44 text-amber-300" viewBox="0 0 200 200" fill="none">
-      <circle cx="100" cy="100" r="66" stroke="currentColor" stroke-width="20" stroke-dasharray="18 14" />
-      <circle cx="100" cy="100" r="36" stroke="currentColor" stroke-width="8" />
-    </svg>
+    <div class="workshop-vignette"></div>
   </div>
 
   <!-- Слой спецэффектов HTML5 Canvas -->
@@ -868,58 +880,70 @@
   <div id="screen-flash" class="screen-flash"></div>
 
   <!-- ВЕРХНЯЯ ПАНЕЛЬ -->
-  <header class="relative z-20 w-full max-w-2xl mx-auto px-3 pt-2.5 pb-1 flex flex-col gap-2">
+  <header class="relative z-20 w-full max-w-2xl mx-auto px-3 pt-2 pb-1 flex flex-col gap-1.5">
     <div class="flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <button id="btn-home" class="brass-btn px-2.5 h-9 sm:h-10 rounded-xl font-black text-[10px] sm:text-xs tracking-wider flex items-center gap-1 shrink-0" title="На главную страницу">
+        <button id="btn-home" class="brass-btn px-2.5 h-8 sm:h-9 rounded-xl font-black text-[10px] sm:text-xs tracking-wider flex items-center gap-1 shrink-0" title="На главную страницу">
           <span>←</span>
           <span>ГЛАВНАЯ</span>
         </button>
-        <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8] shrink-0 hidden sm:inline-block"></span>
-        <h1 class="font-display font-black text-sm sm:text-xl tracking-[0.12em] text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 truncate">
+        <h1 class="font-display font-black text-sm sm:text-lg tracking-[0.1em] text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-amber-600 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] truncate">
           ЭФИРНАЯ КУЗНИЦА
         </h1>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <div id="overload-badge" class="hidden px-3 py-1 rounded-full bg-sky-950/90 border border-sky-400 text-sky-200 text-xs sm:text-sm font-extrabold tracking-wider shadow-[0_0_14px_rgba(56,189,248,0.5)]">
-          <span id="overload-label">ПЕРЕГРУЗКА</span>: <span id="fs-left">0</span> ФС
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div id="overload-badge" class="hidden px-2.5 py-1 rounded-full bg-amber-950/90 border border-amber-400 text-amber-200 text-[10px] sm:text-xs font-extrabold tracking-wider shadow-[0_0_14px_rgba(251,191,36,0.45)]">
+          <span id="overload-label">ЗОЛОТАЯ ПЕРЕГРУЗКА</span> • <span id="fs-left">0</span> ФС
         </div>
-        <button id="btn-info" class="brass-btn w-9 h-9 sm:w-10 sm:h-10 rounded-xl font-black text-sm flex items-center justify-center" title="Правила и выплаты">?</button>
+        <button id="btn-info" class="w-8 h-8 sm:w-9 sm:h-9 rounded-full font-black text-sm flex items-center justify-center bg-gradient-to-b from-amber-200 via-amber-500 to-amber-800 text-amber-950 border-2 border-amber-100 shadow-[0_3px_10px_rgba(0,0,0,0.8)] hover:brightness-110 active:scale-95 transition" title="Правила и выплаты">?</button>
       </div>
     </div>
 
-    <!-- Прогрессивный множитель каскадов -->
-    <div class="mult-track rounded-2xl px-2 sm:px-3 py-1.5 sm:py-2 flex items-center justify-between gap-1.5 sm:gap-2">
-      <span class="text-[9px] sm:text-xs font-extrabold tracking-wider uppercase text-amber-300/90 shrink-0">
-        МНОЖ.
+    <!-- Полоса прогрессивного множителя как на фото -->
+    <div class="mult-track rounded-xl px-2 sm:px-3 py-1.5 flex items-center justify-between gap-1.5">
+      <span class="text-[9px] sm:text-[11px] font-extrabold tracking-wider uppercase text-amber-300 shrink-0">
+        МНОЖИТЕЛЬ
       </span>
       <div id="mult-strip" class="grid grid-cols-9 gap-0.5 sm:gap-1 flex-1 min-w-0">
-        <div class="mult-node active px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="0">×1</div>
-        <div class="mult-node px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="1">×2</div>
-        <div class="mult-node px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="2">×4</div>
-        <div class="mult-node px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="3">×8</div>
-        <div class="mult-node px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="4">×16</div>
-        <div class="mult-node px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="5">×32</div>
-        <div class="mult-node px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="6">×64</div>
-        <div class="mult-node px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="7">×128</div>
-        <div class="mult-node px-0.5 py-1 rounded-md sm:rounded-lg text-[9px] sm:text-xs font-black text-center leading-none" data-idx="8">×256</div>
+        <div class="mult-node active px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="0">×1</div>
+        <div class="mult-node px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="1">×2</div>
+        <div class="mult-node px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="2">×4</div>
+        <div class="mult-node px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="3">×8</div>
+        <div class="mult-node px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="4">×16</div>
+        <div class="mult-node px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="5">×32</div>
+        <div class="mult-node px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="6">×64</div>
+        <div class="mult-node px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="7">×128</div>
+        <div class="mult-node px-0.5 py-1 rounded-md text-[9px] sm:text-xs font-black text-center leading-none" data-idx="8">×256</div>
       </div>
     </div>
   </header>
 
   <!-- ЦЕНТРАЛЬНОЕ ИГРОВОЕ ПОЛЕ 5×5 -->
-  <main class="relative z-10 flex-1 min-h-0 w-full max-w-2xl mx-auto px-2.5 py-1.5 flex items-center justify-center">
-    <div id="toast-msg" class="hidden absolute top-2 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-slate-950/95 border border-sky-400/70 text-sky-200 font-bold text-xs sm:text-sm tracking-wider shadow-[0_0_18px_rgba(56,189,248,0.45)] whitespace-nowrap pointer-events-none">
+  <main class="relative z-10 flex-1 min-h-0 w-full max-w-2xl mx-auto px-3 py-1 flex items-center justify-center">
+    <div id="toast-msg" class="hidden absolute top-2 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-stone-950/95 border border-amber-400/80 text-amber-200 font-bold text-xs sm:text-sm tracking-wider shadow-[0_0_18px_rgba(251,191,36,0.45)] whitespace-nowrap pointer-events-none">
       ГОТОВО
     </div>
 
-    <div class="cabinet-frame w-full h-full max-h-[540px] aspect-square max-w-[540px] rounded-[26px] p-2.5 sm:p-3.5 flex flex-col">
+    <div class="cabinet-frame w-full h-full max-h-[530px] aspect-square max-w-[530px] rounded-[24px] p-2.5 sm:p-3.5 flex flex-col">
       <span class="rivet top-2 left-2"></span>
       <span class="rivet top-2 right-2"></span>
       <span class="rivet bottom-2 left-2"></span>
       <span class="rivet bottom-2 right-2"></span>
 
-      <div class="reel-viewport w-full h-full rounded-[16px] grid grid-cols-5 overflow-hidden">
+      <!-- Боковые медные сопла выброса пара как на фото -->
+      <svg class="steam-nozzle-left" viewBox="0 0 24 44" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="13" width="14" height="18" rx="2" fill="#8b5424" stroke="#261306" stroke-width="2"/>
+        <rect x="12" y="9" width="10" height="26" rx="4" fill="#d49a38" stroke="#261306" stroke-width="2"/>
+        <circle cx="17" cy="22" r="3" fill="#261306"/>
+      </svg>
+      <svg class="steam-nozzle-right" viewBox="0 0 24 44" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="13" width="14" height="18" rx="2" fill="#8b5424" stroke="#261306" stroke-width="2"/>
+        <rect x="12" y="9" width="10" height="26" rx="4" fill="#d49a38" stroke="#261306" stroke-width="2"/>
+        <circle cx="17" cy="22" r="3" fill="#261306"/>
+      </svg>
+
+      <div class="reel-viewport w-full h-full rounded-[14px] grid grid-cols-5 overflow-hidden">
         <div class="reel-col" data-col="0"></div>
         <div class="reel-col" data-col="1"></div>
         <div class="reel-col" data-col="2"></div>
@@ -929,40 +953,67 @@
     </div>
   </main>
 
-  <!-- НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ -->
-  <footer class="control-deck relative z-20 w-full px-3 pt-2.5 pb-3.5">
-    <div class="max-w-2xl mx-auto flex flex-col gap-2.5">
+  <!-- НИЖНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ КАК НА ФОТО -->
+  <footer class="control-deck relative z-20 w-full px-3 pt-2 pb-3">
+    <div class="max-w-2xl mx-auto flex flex-col gap-2">
       <!-- Баланс, Выигрыш, Ставка -->
-      <div class="grid grid-cols-3 gap-2 sm:gap-3">
-        <div class="metric-card rounded-2xl px-3 py-2 flex flex-col">
-          <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-amber-300/75">БАЛАНС</span>
-          <span id="ui-balance" class="text-base sm:text-xl font-black text-amber-100 tabular-nums">0.00</span>
+      <div class="grid grid-cols-3 gap-2">
+        <div class="metric-card rounded-xl px-2.5 py-1.5 flex flex-col justify-center">
+          <span class="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-amber-300/80">БАЛАНС</span>
+          <span id="ui-balance" class="text-sm sm:text-lg font-black text-amber-100 tabular-nums leading-tight">0.00</span>
         </div>
 
-        <div class="metric-card rounded-2xl px-3 py-2 flex flex-col">
-          <span class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-sky-300/80">ВЫИГРЫШ</span>
-          <span id="ui-win" class="text-base sm:text-xl font-black text-sky-300 tabular-nums">0.00</span>
+        <div class="metric-card rounded-xl px-2.5 py-1.5 flex flex-col justify-center">
+          <span class="text-[9px] sm:text-[10px] font-bold uppercase tracking-widest text-amber-300/80">ВЫИГРЫШ</span>
+          <span id="ui-win" class="text-sm sm:text-lg font-black text-amber-300 tabular-nums leading-tight">0.00</span>
         </div>
 
-        <div class="metric-card rounded-2xl px-2.5 py-1.5 flex items-center justify-between gap-1.5">
-          <button id="btn-bet-minus" class="brass-btn w-8 h-8 sm:w-10 sm:h-10 rounded-xl font-black text-base sm:text-lg flex items-center justify-center">−</button>
+        <div class="metric-card rounded-xl px-2 py-1 flex items-center justify-between gap-1">
+          <button id="btn-bet-minus" class="brass-btn w-7 h-7 sm:w-8 sm:h-8 rounded-lg font-black text-sm sm:text-base flex items-center justify-center">−</button>
           <div class="flex flex-col items-center">
-            <span class="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-amber-300/75">СТАВКА</span>
-            <span id="ui-bet" class="text-sm sm:text-lg font-black text-amber-200 tabular-nums">6</span>
+            <span class="text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-amber-300/80">СТАВКА</span>
+            <span id="ui-bet" class="text-xs sm:text-base font-black text-amber-200 tabular-nums leading-tight">6</span>
           </div>
-          <button id="btn-bet-plus" class="brass-btn w-8 h-8 sm:w-10 sm:h-10 rounded-xl font-black text-base sm:text-lg flex items-center justify-center">+</button>
+          <button id="btn-bet-plus" class="brass-btn w-7 h-7 sm:w-8 sm:h-8 rounded-lg font-black text-sm sm:text-base flex items-center justify-center">+</button>
         </div>
       </div>
 
-      <!-- Кнопки режимов и большая центральная кнопка СПИН -->
-      <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-2 w-full">
+      <!-- Слева: SVG БОНУС | Центр: SVG СПИН | Справа: отдельные SVG АВТО и ТУРБО -->
+      <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-2.5 w-full">
         <div class="flex items-center justify-start min-w-0">
-          <button id="btn-buy-bonus" class="bonus-orb-btn flex items-center justify-center" title="Купить бонус">
-            <span class="relative z-10 font-black text-[10px] sm:text-[11px] tracking-wider leading-none drop-shadow-[0_1px_0_rgba(255,255,255,0.45)]">БОНУС</span>
+          <button id="btn-buy-bonus" class="bonus-orb-btn w-[56px] h-[56px] sm:w-[68px] sm:h-[68px] flex items-center justify-center" title="Купить бонус" aria-label="БОНУС">
+            <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="bOrbFace" cx="38%" cy="32%" r="68%">
+                  <stop offset="0%" stop-color="#fff4b8"/>
+                  <stop offset="35%" stop-color="#e3a83b"/>
+                  <stop offset="75%" stop-color="#8c5319"/>
+                  <stop offset="100%" stop-color="#3a1e07"/>
+                </radialGradient>
+                <linearGradient id="bOrbRim" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#fff0a6"/>
+                  <stop offset="50%" stop-color="#b87826"/>
+                  <stop offset="100%" stop-color="#4a280a"/>
+                </linearGradient>
+                <path id="bonusArcTop" d="M 18,62 A 42,42 0 0,1 102,62"/>
+              </defs>
+              <circle cx="60" cy="62" r="54" fill="#170d06" stroke="#0b0603" stroke-width="3"/>
+              <circle cx="60" cy="60" r="52" fill="url(#bOrbRim)" stroke="#2b1708" stroke-width="2.5"/>
+              <circle cx="60" cy="60" r="44" fill="url(#bOrbFace)" stroke="#5c3511" stroke-width="2"/>
+              <g class="bonus-ring-spin" stroke="#fff3c4" stroke-width="1.6" fill="none" opacity="0.72">
+                <circle cx="60" cy="60" r="37" stroke-dasharray="5 5"/>
+              </g>
+              <text fill="#241002" font-family="Montserrat, sans-serif" font-weight="900" font-size="12.5" letter-spacing="1.4">
+                <textPath href="#bonusArcTop" startOffset="50%" text-anchor="middle">БОНУС</textPath>
+              </text>
+              <circle cx="60" cy="65" r="14" fill="#3a1e07" stroke="#fde68a" stroke-width="2"/>
+              <polygon points="60,54 63,62 71,65 63,68 60,76 57,68 49,65 57,62" fill="#fde047"/>
+            </svg>
           </button>
         </div>
 
-        <button id="btn-spin" class="spin-core-btn justify-self-center w-[166px] sm:w-[248px] h-[68px] sm:h-[94px] flex items-center justify-center shrink-0" aria-label="СПИН">
+        <!-- Главная кнопка СПИН как на фото -->
+        <button id="btn-spin" class="spin-core-btn justify-self-center w-[174px] sm:w-[258px] h-[68px] sm:h-[96px] flex items-center justify-center shrink-0" aria-label="СПИН">
           <svg viewBox="0 0 420 185" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
             <defs>
               <linearGradient id="spOuterSteel" x1="0" y1="0" x2="0" y2="1">
@@ -989,14 +1040,14 @@
                 <stop offset="100%" stop-color="#d96200"/>
               </linearGradient>
               <linearGradient id="spCenterPlate" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#a8804a"/>
-                <stop offset="18%" stop-color="#7c5b34"/>
-                <stop offset="55%" stop-color="#573d22"/>
-                <stop offset="88%" stop-color="#6b4b2a"/>
-                <stop offset="100%" stop-color="#3a2614"/>
+                <stop offset="0%" stop-color="#b5894f"/>
+                <stop offset="18%" stop-color="#856137"/>
+                <stop offset="55%" stop-color="#5d4124"/>
+                <stop offset="88%" stop-color="#75522e"/>
+                <stop offset="100%" stop-color="#3e2815"/>
               </linearGradient>
               <linearGradient id="spLetterGold" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#fff8c4"/>
+                <stop offset="0%" stop-color="#fff9cc"/>
                 <stop offset="28%" stop-color="#ffd24c"/>
                 <stop offset="55%" stop-color="#f59e0b"/>
                 <stop offset="82%" stop-color="#d96b06"/>
@@ -1104,28 +1155,69 @@
           </svg>
         </button>
 
-        <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-1 sm:gap-2 min-w-0">
-          <button id="btn-turbo" class="brass-btn w-full max-w-[78px] sm:max-w-none sm:w-auto px-2 sm:px-3.5 h-8 sm:h-11 rounded-xl text-[10px] sm:text-xs font-extrabold tracking-wider truncate">ТУРБО</button>
-          <button id="btn-auto" class="brass-btn w-full max-w-[78px] sm:max-w-none sm:w-auto px-2 sm:px-3.5 h-8 sm:h-11 rounded-xl text-[10px] sm:text-xs font-extrabold tracking-wider truncate">АВТО</button>
+        <!-- Справа: отдельные SVG-кнопки АВТО и ТУРБО как в нижнем правом углу на фото -->
+        <div class="flex items-center justify-end gap-1.5 sm:gap-2 min-w-0">
+          <button id="btn-auto" class="svg-mode-btn w-[56px] sm:w-[74px] h-[38px] sm:h-[46px]" title="Автоспин" aria-label="АВТО">
+            <svg viewBox="0 0 150 92" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="modeBaseGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#4e3d31"/>
+                  <stop offset="50%" stop-color="#2a2019"/>
+                  <stop offset="100%" stop-color="#17110d"/>
+                </linearGradient>
+                <linearGradient id="modeRimGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#e5be6b"/>
+                  <stop offset="50%" stop-color="#9e6924"/>
+                  <stop offset="100%" stop-color="#42260a"/>
+                </linearGradient>
+                <linearGradient id="modeActiveGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#0ea5e9"/>
+                  <stop offset="100%" stop-color="#0369a1"/>
+                </linearGradient>
+              </defs>
+              <rect x="4" y="6" width="142" height="82" rx="18" fill="#120c08"/>
+              <rect x="4" y="4" width="142" height="82" rx="18" fill="url(#modeRimGrad)" stroke="#241509" stroke-width="2.5"/>
+              <rect class="mode-plate-fill" x="10" y="10" width="130" height="70" rx="13" fill="url(#modeBaseGrad)" stroke="#5e3e1c" stroke-width="1.8"/>
+              <circle cx="19" cy="19" r="3" fill="#c79b5b"/>
+              <circle cx="131" cy="19" r="3" fill="#c79b5b"/>
+              <circle cx="19" cy="71" r="3" fill="#c79b5b"/>
+              <circle cx="131" cy="71" r="3" fill="#c79b5b"/>
+              <circle class="mode-led" cx="75" cy="17" r="3.5" fill="#d97706"/>
+              <text class="mode-label-text" x="75" y="54" text-anchor="middle" font-family="Montserrat, sans-serif" font-weight="900" font-size="25" letter-spacing="2" fill="#f3e2be">АВТО</text>
+            </svg>
+          </button>
+
+          <button id="btn-turbo" class="svg-mode-btn w-[58px] sm:w-[78px] h-[38px] sm:h-[46px]" title="Турбо-режим" aria-label="ТУРБО">
+            <svg viewBox="0 0 156 92" xmlns="http://www.w3.org/2000/svg">
+              <rect x="4" y="6" width="148" height="82" rx="18" fill="#120c08"/>
+              <rect x="4" y="4" width="148" height="82" rx="18" fill="url(#modeRimGrad)" stroke="#241509" stroke-width="2.5"/>
+              <rect class="mode-plate-fill" x="10" y="10" width="136" height="70" rx="13" fill="url(#modeBaseGrad)" stroke="#5e3e1c" stroke-width="1.8"/>
+              <circle cx="19" cy="19" r="3" fill="#c79b5b"/>
+              <circle cx="137" cy="19" r="3" fill="#c79b5b"/>
+              <circle cx="19" cy="71" r="3" fill="#c79b5b"/>
+              <circle cx="137" cy="71" r="3" fill="#c79b5b"/>
+              <circle class="mode-led" cx="78" cy="17" r="3.5" fill="#d97706"/>
+              <text class="mode-label-text" x="78" y="54" text-anchor="middle" font-family="Montserrat, sans-serif" font-weight="900" font-size="23" letter-spacing="1.5" fill="#f3e2be">ТУРБО</text>
+            </svg>
+          </button>
         </div>
       </div>
     </div>
   </footer>
 
-  <!-- МОДАЛКА ВЫБОРА БОНУСА: 2 РАМКИ ДРУГ НАПРОТИВ ДРУГА -->
+  <!-- МОДАЛКА ВЫБОРА БОНУСА -->
   <div id="modal-buy-bonus" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-3">
     <div class="modal-pop cabinet-frame w-full max-w-2xl rounded-3xl p-4 sm:p-5 flex flex-col gap-3.5">
       <div class="flex items-center justify-between gap-2">
         <div>
           <h2 class="font-display font-black text-lg sm:text-xl text-amber-300 tracking-wider">ПОКУПКА БОНУСА</h2>
-          <p class="text-xs text-slate-400">Текущая ставка: <b id="buy-bet-val" class="text-amber-200">6</b></p>
+          <p class="text-xs text-slate-300">Текущая ставка: <b id="buy-bet-val" class="text-amber-200">6</b></p>
         </div>
         <button id="btn-close-buy" class="brass-btn w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">✕</button>
       </div>
 
       <div class="grid grid-cols-2 gap-2.5 sm:gap-4 items-stretch">
-        <!-- Обычный бонус -->
-        <div class="rounded-2xl p-3 sm:p-4 bg-slate-900/90 border border-sky-400/50 flex flex-col justify-between gap-3 shadow-[inset_0_0_20px_rgba(56,189,248,0.12)]">
+        <div class="rounded-2xl p-3 sm:p-4 bg-stone-950/90 border border-sky-400/50 flex flex-col justify-between gap-3">
           <div class="flex flex-col gap-1.5">
             <h3 class="font-display font-black text-sm sm:text-base text-sky-200">ЭФИРНЫЙ ПРОРЫВ</h3>
             <ul class="text-[10px] sm:text-[11px] text-slate-300 space-y-1 list-disc list-inside">
@@ -1139,8 +1231,7 @@
           </button>
         </div>
 
-        <!-- Супер бонус -->
-        <div class="rounded-2xl p-3 sm:p-4 bg-slate-900/90 border border-amber-400/70 flex flex-col justify-between gap-3 shadow-[inset_0_0_22px_rgba(251,191,36,0.16)]">
+        <div class="rounded-2xl p-3 sm:p-4 bg-stone-950/90 border border-amber-400/70 flex flex-col justify-between gap-3">
           <div class="flex flex-col gap-1.5">
             <h3 class="font-display font-black text-sm sm:text-base text-amber-300">ЗОЛОТАЯ ПЕРЕГРУЗКА</h3>
             <ul class="text-[10px] sm:text-[11px] text-slate-300 space-y-1 list-disc list-inside">
@@ -1157,7 +1248,7 @@
     </div>
   </div>
 
-  <!-- ОКНО ПОДТВЕРЖДЕНИЯ ПОКУПКИ: ВЫ УВЕРЕНЫ? ДА / НЕТ -->
+  <!-- ОКНО ПОДТВЕРЖДЕНИЯ ПОКУПКИ -->
   <div id="modal-confirm-bonus" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4">
     <div class="modal-pop cabinet-frame w-full max-w-sm rounded-3xl p-5 text-center flex flex-col items-center gap-3.5">
       <span id="confirm-bonus-badge" class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 text-[11px] font-black tracking-wider uppercase">
@@ -1222,7 +1313,7 @@
         <h2 class="font-display font-black text-lg text-amber-300 tracking-wider">ПРАВИЛА И ВЫПЛАТЫ</h2>
         <button id="btn-close-info" class="brass-btn w-9 h-9 rounded-xl font-black text-base flex items-center justify-center">✕</button>
       </div>
-      <div class="text-xs text-slate-300 leading-relaxed bg-slate-900/75 border border-amber-500/25 rounded-2xl p-3 shrink-0 space-y-1">
+      <div class="text-xs text-slate-300 leading-relaxed bg-stone-950/85 border border-amber-500/25 rounded-2xl p-3 shrink-0 space-y-1">
         <p>• <b>Кластерные выплаты 5+:</b> выигрывают от 5 одинаковых символов, соприкасающихся сторонами (по вертикали/горизонтали).</p>
         <p>• <b>Каскады и удвоение:</b> сыгравшие символы взрываются, сверху падают новые, а множитель удваивается (×1 → ×2 → ×4 → … → ×256).</p>
         <p>• <b>Бонус и максвин:</b> 3+ Хроно-Сферы запускают 8 ФС с несгораемым множителем. Максимальный выигрыш ограничен <b>×500 от ставки</b>.</p>
@@ -1306,90 +1397,82 @@
     const ALL_KEYS = Object.keys(SYMBOLS);
     const REG_KEYS = ALL_KEYS.filter((k) => k !== 'wild' && k !== 'scatter');
 
+    // Детализированные стимпанк-спрайты в точь как на фото
     const SPRITES = {
       wild: toSvgUri(`
         <defs>
-          <linearGradient id="wBrass" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#5c3612"/>
-            <stop offset="28%" stop-color="#f6cf78"/>
-            <stop offset="52%" stop-color="#c4832c"/>
-            <stop offset="82%" stop-color="#ffe7a8"/>
-            <stop offset="100%" stop-color="#47260b"/>
+          <radialGradient id="wHalo" cx="50%" cy="48%" r="50%">
+            <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.7"/>
+            <stop offset="65%" stop-color="#0284c7" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="wBrass" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff1b8"/>
+            <stop offset="35%" stop-color="#e3a038"/>
+            <stop offset="72%" stop-color="#965616"/>
+            <stop offset="100%" stop-color="#422107"/>
           </linearGradient>
-          <linearGradient id="wCap" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#fff2c2"/>
-            <stop offset="45%" stop-color="#cf8f34"/>
-            <stop offset="100%" stop-color="#4e2b0d"/>
-          </linearGradient>
-          <radialGradient id="wOrb" cx="38%" cy="34%" r="65%">
+          <radialGradient id="wCore" cx="42%" cy="38%" r="60%">
             <stop offset="0%" stop-color="#ffffff"/>
-            <stop offset="30%" stop-color="#7dd3fc"/>
-            <stop offset="68%" stop-color="#0284c7"/>
+            <stop offset="35%" stop-color="#7dd3fc"/>
+            <stop offset="72%" stop-color="#0369a1"/>
             <stop offset="100%" stop-color="#082f49"/>
           </radialGradient>
-          <linearGradient id="wGlass" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.5"/>
-            <stop offset="25%" stop-color="#bae6fd" stop-opacity="0.1"/>
-            <stop offset="75%" stop-color="#0ea5e9" stop-opacity="0.08"/>
-            <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0.4"/>
-          </linearGradient>
         </defs>
-        <ellipse cx="50" cy="87" rx="33" ry="8" fill="#000000" opacity="0.55"/>
-        <ellipse cx="50" cy="79" rx="30" ry="10" fill="#3a2009" stroke="#1f1104" stroke-width="2"/>
-        <path d="M20 71 V79 A30 10 0 0 0 80 79 V71 Z" fill="url(#wBrass)" stroke="#2b1706" stroke-width="1.8"/>
-        <ellipse cx="50" cy="71" rx="30" ry="10" fill="url(#wCap)" stroke="#fde68a" stroke-width="1.4"/>
-        <rect x="24" y="27" width="52" height="44" rx="12" fill="#06192c" stroke="#38bdf8" stroke-width="2"/>
-        <ellipse cx="50" cy="49" rx="22" ry="22" fill="#38bdf8" opacity="0.25"/>
-        <circle cx="50" cy="49" r="18" fill="url(#wOrb)" stroke="#e0f2fe" stroke-width="1.6"/>
-        <ellipse cx="44" cy="42" rx="6" ry="3.8" fill="#ffffff" opacity="0.72" transform="rotate(-28 44 42)"/>
-        <path d="M27 42 L35 47 L31 54 M73 41 L64 47 L69 55 M38 31 L45 36 M62 67 L55 61" fill="none" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round"/>
-        <rect x="25" y="28" width="50" height="42" rx="11" fill="url(#wGlass)"/>
-        <rect x="20" y="25" width="7" height="48" rx="3" fill="url(#wBrass)" stroke="#291506" stroke-width="1.5"/>
-        <rect x="73" y="25" width="7" height="48" rx="3" fill="url(#wBrass)" stroke="#291506" stroke-width="1.5"/>
-        <path d="M20 20 V29 A30 10 0 0 0 80 29 V20 Z" fill="url(#wBrass)" stroke="#2b1706" stroke-width="1.8"/>
-        <ellipse cx="50" cy="20" rx="30" ry="10" fill="url(#wCap)" stroke="#fef08a" stroke-width="1.6"/>
-        <ellipse cx="50" cy="20" rx="16" ry="5" fill="#0ea5e9" stroke="#bae6fd" stroke-width="1.5"/>
-        <ellipse cx="50" cy="19.5" rx="9" ry="2.6" fill="#ffffff" opacity="0.8"/>
-        <circle cx="29" cy="26" r="2" fill="#fef08a"/><circle cx="71" cy="26" r="2" fill="#fef08a"/>
-        <circle cx="29" cy="76" r="2" fill="#fef08a"/><circle cx="71" cy="76" r="2" fill="#fef08a"/>
+        <circle cx="50" cy="48" r="44" fill="url(#wHalo)"/>
+        <ellipse cx="50" cy="83" rx="34" ry="8" fill="#000000" opacity="0.58"/>
+        <!-- Стойки и дуговая рамка как на фото -->
+        <path d="M22 26 H78 V72 H22 Z" fill="#07192c" stroke="#38bdf8" stroke-width="2" rx="8"/>
+        <path d="M18 32 A32 32 0 0 1 82 32" fill="none" stroke="url(#wBrass)" stroke-width="7" stroke-linecap="round"/>
+        <rect x="15" y="26" width="9" height="46" rx="3" fill="url(#wBrass)" stroke="#291506" stroke-width="1.8"/>
+        <rect x="76" y="26" width="9" height="46" rx="3" fill="url(#wBrass)" stroke="#291506" stroke-width="1.8"/>
+        <!-- Центральный латунный котёл-реактор -->
+        <rect x="28" y="25" width="44" height="42" rx="11" fill="url(#wBrass)" stroke="#2b1606" stroke-width="2"/>
+        <circle cx="50" cy="46" r="15" fill="#061729" stroke="#fde68a" stroke-width="2.2"/>
+        <circle cx="50" cy="46" r="12" fill="url(#wCore)"/>
+        <path d="M25 39 L34 45 L28 52 M75 38 L66 45 L72 53" fill="none" stroke="#bae6fd" stroke-width="2.2" stroke-linecap="round"/>
+        <ellipse cx="50" cy="72" rx="34" ry="9" fill="url(#wBrass)" stroke="#2b1606" stroke-width="2"/>
       `),
       scatter: toSvgUri(`
         <defs>
-          <linearGradient id="sGold" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#fff7c2"/>
-            <stop offset="32%" stop-color="#f6be3b"/>
-            <stop offset="68%" stop-color="#b46312"/>
-            <stop offset="100%" stop-color="#4e2306"/>
-          </linearGradient>
-          <radialGradient id="sDial" cx="40%" cy="32%" r="70%">
-            <stop offset="0%" stop-color="#7dd3fc"/>
-            <stop offset="45%" stop-color="#1d4ed8"/>
-            <stop offset="85%" stop-color="#1e1b4b"/>
-            <stop offset="100%" stop-color="#09071a"/>
+          <radialGradient id="sGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fde047" stop-opacity="0.65"/>
+            <stop offset="70%" stop-color="#d97706" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="#d97706" stop-opacity="0"/>
           </radialGradient>
-          <linearGradient id="sSand" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#fef9c3"/>
-            <stop offset="55%" stop-color="#f59e0b"/>
+          <linearGradient id="sBrass" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fff6c2"/>
+            <stop offset="35%" stop-color="#eab308"/>
+            <stop offset="72%" stop-color="#9a5612"/>
+            <stop offset="100%" stop-color="#452107"/>
+          </linearGradient>
+          <radialGradient id="sGlass" cx="38%" cy="32%" r="68%">
+            <stop offset="0%" stop-color="#bae6fd"/>
+            <stop offset="45%" stop-color="#1e3a8a"/>
+            <stop offset="88%" stop-color="#0f172a"/>
+            <stop offset="100%" stop-color="#070a14"/>
+          </radialGradient>
+          <linearGradient id="sGoldSand" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fef08a"/>
+            <stop offset="60%" stop-color="#f59e0b"/>
             <stop offset="100%" stop-color="#b45309"/>
           </linearGradient>
         </defs>
-        <ellipse cx="50" cy="89" rx="30" ry="7" fill="#000000" opacity="0.55"/>
-        <rect x="44" y="6" width="12" height="10" rx="3" fill="url(#sGold)" stroke="#3b1905" stroke-width="1.6"/>
-        <circle cx="50" cy="8" r="5" fill="none" stroke="#fde047" stroke-width="2.2"/>
-        <rect x="70" y="15" width="9" height="8" rx="2.5" fill="url(#sGold)" stroke="#3b1905" stroke-width="1.5" transform="rotate(36 74 19)"/>
-        <circle cx="50" cy="54" r="35" fill="#431d05"/>
-        <circle cx="50" cy="50" r="35" fill="url(#sGold)" stroke="#3a1904" stroke-width="2.2"/>
-        <circle cx="50" cy="50" r="28" fill="url(#sDial)" stroke="#fef08a" stroke-width="2"/>
-        <ellipse cx="50" cy="50" rx="39" ry="14" fill="none" stroke="#38bdf8" stroke-width="2.4" opacity="0.85" transform="rotate(-24 50 50)"/>
-        <path d="M37 31 H63 L53 50 L63 69 H37 L47 50 Z" fill="#e0f2fe" fill-opacity="0.22" stroke="#bae6fd" stroke-width="1.8" stroke-linejoin="round"/>
-        <polygon points="41,34 59,34 50,48" fill="url(#sSand)"/>
-        <polygon points="40,67 60,67 50,55" fill="url(#sSand)"/>
-        <line x1="50" y1="48" x2="50" y2="62" stroke="#fef08a" stroke-width="2.2" stroke-linecap="round"/>
-        <rect x="35" y="28" width="30" height="4.5" rx="2" fill="url(#sGold)" stroke="#451a03" stroke-width="1"/>
-        <rect x="35" y="67.5" width="30" height="4.5" rx="2" fill="url(#sGold)" stroke="#451a03" stroke-width="1"/>
-        <path d="M29 39 A24 24 0 0 1 63 29" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" opacity="0.58"/>
-        <circle cx="50" cy="18" r="2.2" fill="#fffbeb"/><circle cx="82" cy="50" r="2.2" fill="#fffbeb"/>
-        <circle cx="50" cy="82" r="2.2" fill="#fde68a"/><circle cx="18" cy="50" r="2.2" fill="#fffbeb"/>
+        <circle cx="50" cy="48" r="44" fill="url(#sGlow)"/>
+        <ellipse cx="50" cy="84" rx="30" ry="7" fill="#000000" opacity="0.58"/>
+        <!-- Кольцо и заводная головка как на фото -->
+        <circle cx="50" cy="11" r="6" fill="none" stroke="url(#sBrass)" stroke-width="3"/>
+        <rect x="45" y="15" width="10" height="7" rx="2" fill="url(#sBrass)" stroke="#2b1506" stroke-width="1.5"/>
+        <circle cx="50" cy="49" r="31" fill="url(#sBrass)" stroke="#2b1506" stroke-width="2.2"/>
+        <circle cx="50" cy="49" r="25" fill="url(#sGlass)" stroke="#fef08a" stroke-width="1.8"/>
+        <!-- Песочные часы внутри циферблата -->
+        <path d="M38 33 H62 L52 49 L62 65 H38 L48 49 Z" fill="rgba(224,242,254,0.18)" stroke="#bae6fd" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="41,35 59,35 50,47" fill="url(#sGoldSand)"/>
+        <polygon points="40,63 60,63 50,53" fill="url(#sGoldSand)"/>
+        <rect x="37" y="31" width="26" height="3.5" rx="1.5" fill="url(#sBrass)"/>
+        <rect x="37" y="63.5" width="26" height="3.5" rx="1.5" fill="url(#sBrass)"/>
+        <!-- Орбитальное кольцо -->
+        <ellipse cx="50" cy="49" rx="38" ry="12" fill="none" stroke="#38bdf8" stroke-width="2.2" opacity="0.85" transform="rotate(-22 50 49)"/>
       `),
       diamond: toSvgUri(`
         <defs>
@@ -1402,192 +1485,112 @@
             <stop offset="0%" stop-color="#7dd3fc"/>
             <stop offset="100%" stop-color="#1d4ed8"/>
           </linearGradient>
-          <linearGradient id="dMid" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#e0f2fe"/>
-            <stop offset="45%" stop-color="#38bdf8"/>
-            <stop offset="100%" stop-color="#1e40af"/>
-          </linearGradient>
           <linearGradient id="dRight" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#2563eb"/>
             <stop offset="100%" stop-color="#172554"/>
           </linearGradient>
         </defs>
-        <ellipse cx="50" cy="89" rx="24" ry="6" fill="#000000" opacity="0.48"/>
-        <polygon points="28,15 72,15 88,37 50,87 12,37" fill="#0f2862" stroke="#e0f2fe" stroke-width="2.2" stroke-linejoin="round"/>
-        <polygon points="28,15 72,15 64,29 36,29" fill="url(#dTop)"/>
-        <polygon points="28,15 36,29 12,37" fill="#bae6fd"/>
-        <polygon points="72,15 88,37 64,29" fill="#38bdf8"/>
-        <polygon points="36,29 64,29 70,37 30,37" fill="#ffffff" opacity="0.72"/>
-        <polygon points="12,37 30,37 36,29" fill="#7dd3fc"/>
-        <polygon points="88,37 64,29 70,37" fill="#0284c7"/>
-        <polygon points="12,37 30,37 50,87" fill="url(#dLeft)"/>
-        <polygon points="30,37 50,37 50,87" fill="url(#dMid)"/>
-        <polygon points="50,37 70,37 50,87" fill="#2563eb"/>
-        <polygon points="70,37 88,37 50,87" fill="url(#dRight)"/>
-        <polyline points="12,37 88,37" stroke="#f0f9ff" stroke-width="1.8" opacity="0.85"/>
-        <polyline points="30,37 50,87 70,37" fill="none" stroke="#bae6fd" stroke-width="1.4" opacity="0.7"/>
-        <path d="M31 20 L33 25 L38 27 L33 29 L31 34 L29 29 L24 27 L29 25 Z" fill="#ffffff"/>
-        <path d="M68 33 L69.5 36.5 L73 38 L69.5 39.5 L68 43 L66.5 39.5 L63 38 L66.5 36.5 Z" fill="#ffffff" opacity="0.9"/>
+        <ellipse cx="50" cy="87" rx="24" ry="6" fill="#000000" opacity="0.5"/>
+        <polygon points="27,18 73,18 89,39 50,86 11,39" fill="#0f2862" stroke="#e0f2fe" stroke-width="2.2" stroke-linejoin="round"/>
+        <polygon points="27,18 73,18 65,31 35,31" fill="url(#dTop)"/>
+        <polygon points="27,18 35,31 11,39" fill="#bae6fd"/>
+        <polygon points="73,18 89,39 65,31" fill="#38bdf8"/>
+        <polygon points="11,39 30,39 50,86" fill="url(#dLeft)"/>
+        <polygon points="30,39 70,39 50,86" fill="#60a5fa"/>
+        <polygon points="70,39 89,39 50,86" fill="url(#dRight)"/>
+        <line x1="11" y1="39" x2="89" y2="39" stroke="#f0f9ff" stroke-width="1.8" opacity="0.85"/>
+        <path d="M31 22 L33 27 L38 29 L33 31 L31 36 L29 31 L24 29 L29 27 Z" fill="#ffffff"/>
       `),
       ingot: toSvgUri(`
         <defs>
-          <linearGradient id="iFaceTop" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id="iTop" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#fffde0"/>
-            <stop offset="35%" stop-color="#fde047"/>
-            <stop offset="72%" stop-color="#f59e0b"/>
+            <stop offset="38%" stop-color="#fde047"/>
+            <stop offset="76%" stop-color="#f59e0b"/>
             <stop offset="100%" stop-color="#d97706"/>
           </linearGradient>
-          <linearGradient id="iFaceLeft" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#f59e0b"/>
-            <stop offset="100%" stop-color="#92400e"/>
-          </linearGradient>
-          <linearGradient id="iFaceRight" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id="iSide" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#b45309"/>
             <stop offset="100%" stop-color="#451a03"/>
           </linearGradient>
         </defs>
-        <ellipse cx="52" cy="84" rx="36" ry="9" fill="#000000" opacity="0.55"/>
-        <polygon points="10,63 54,19 88,31 90,45 44,85 12,73" fill="#4a1e04"/>
-        <polygon points="14,57 54,19 84,30 44,68" fill="url(#iFaceTop)" stroke="#fef9c3" stroke-width="2" stroke-linejoin="round"/>
-        <polygon points="22,55 54,25 74,32 42,62" fill="none" stroke="#b45309" stroke-width="2" opacity="0.65"/>
-        <polygon points="14,57 44,68 44,83 11,71" fill="url(#iFaceLeft)" stroke="#fde68a" stroke-width="1.5" stroke-linejoin="round"/>
-        <polygon points="44,68 84,30 89,44 44,83" fill="url(#iFaceRight)" stroke="#d97706" stroke-width="1.5" stroke-linejoin="round"/>
-        <polygon points="46,43 56,37 60,44 50,50" fill="none" stroke="#92400e" stroke-width="2" opacity="0.72"/>
-        <path d="M24 53 L53 26" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" opacity="0.75"/>
-        <path d="M54 19 L56 24 L61 26 L56 28 L54 33 L52 28 L47 26 L52 24 Z" fill="#ffffff"/>
+        <ellipse cx="52" cy="83" rx="35" ry="8" fill="#000000" opacity="0.55"/>
+        <polygon points="14,58 54,21 84,32 44,69" fill="url(#iTop)" stroke="#fef9c3" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="14,58 44,69 44,82 11,70" fill="#d97706" stroke="#fde68a" stroke-width="1.4" stroke-linejoin="round"/>
+        <polygon points="44,69 84,32 89,45 44,82" fill="url(#iSide)" stroke="#f59e0b" stroke-width="1.4" stroke-linejoin="round"/>
+        <path d="M24 54 L53 27" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" opacity="0.75"/>
       `),
       coil: toSvgUri(`
         <defs>
-          <linearGradient id="cMetal" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#334155"/>
-            <stop offset="30%" stop-color="#e2e8f0"/>
-            <stop offset="55%" stop-color="#94a3b8"/>
-            <stop offset="85%" stop-color="#f8fafc"/>
+          <linearGradient id="cMetal" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#e2e8f0"/>
+            <stop offset="50%" stop-color="#64748b"/>
             <stop offset="100%" stop-color="#1e293b"/>
           </linearGradient>
-          <linearGradient id="cWire" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#431407"/>
-            <stop offset="28%" stop-color="#fb923c"/>
-            <stop offset="48%" stop-color="#fed7aa"/>
-            <stop offset="72%" stop-color="#c2410c"/>
-            <stop offset="100%" stop-color="#2c0b03"/>
+          <linearGradient id="cWire" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fed7aa"/>
+            <stop offset="45%" stop-color="#ea580c"/>
+            <stop offset="100%" stop-color="#431407"/>
           </linearGradient>
         </defs>
-        <ellipse cx="50" cy="87" rx="34" ry="8" fill="#000000" opacity="0.58"/>
-        <path d="M18 71 V78 A32 10 0 0 0 82 78 V71 Z" fill="url(#cMetal)" stroke="#0f172a" stroke-width="1.8"/>
-        <ellipse cx="50" cy="71" rx="32" ry="10" fill="#cbd5e1" stroke="#334155" stroke-width="1.8"/>
-        <rect x="26" y="25" width="48" height="46" rx="4" fill="url(#cWire)" stroke="#431407" stroke-width="1.8"/>
-        <path d="M26 32 Q50 38 74 32 M26 39 Q50 45 74 39 M26 46 Q50 52 74 46 M26 53 Q50 59 74 53 M26 60 Q50 66 74 60" fill="none" stroke="#7c2d12" stroke-width="2.4"/>
-        <path d="M28 30 Q50 36 72 30 M28 37 Q50 43 72 37 M28 44 Q50 50 72 44 M28 51 Q50 57 72 51 M28 58 Q50 64 72 58" fill="none" stroke="#fdba74" stroke-width="1.4" opacity="0.7"/>
-        <path d="M20 41 L37 37 L46 47 L63 40 L80 46" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-        <path d="M20 41 L37 37 L46 47 L63 40 L80 46" fill="none" stroke="#fef9c3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M22 57 L41 53 L53 62 L76 54" fill="none" stroke="#fbbf24" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-        <path d="M22 57 L41 53 L53 62 L76 54" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M18 19 V26 A32 10 0 0 0 82 26 V19 Z" fill="url(#cMetal)" stroke="#0f172a" stroke-width="1.8"/>
-        <ellipse cx="50" cy="19" rx="32" ry="10" fill="#e2e8f0" stroke="#475569" stroke-width="1.8"/>
-        <ellipse cx="50" cy="19" rx="14" ry="4.5" fill="#475569" stroke="#f8fafc" stroke-width="1.4"/>
+        <ellipse cx="50" cy="85" rx="34" ry="8" fill="#000000" opacity="0.58"/>
+        <rect x="25" y="26" width="50" height="48" rx="4" fill="url(#cWire)" stroke="#431407" stroke-width="1.8"/>
+        <path d="M25 34 Q50 40 75 34 M25 42 Q50 48 75 42 M25 50 Q50 56 75 50 M25 58 Q50 64 75 58 M25 66 Q50 72 75 66" fill="none" stroke="#7c2d12" stroke-width="2.4"/>
+        <!-- Горизонтальная катушка/фланцы как на фото -->
+        <rect x="14" y="20" width="12" height="60" rx="5" fill="url(#cMetal)" stroke="#0f172a" stroke-width="2"/>
+        <rect x="74" y="20" width="12" height="60" rx="5" fill="url(#cMetal)" stroke="#0f172a" stroke-width="2"/>
+        <path d="M24 42 L44 37 L54 50 L76 43" fill="none" stroke="#fef08a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
       `),
       crystal: toSvgUri(`
         <defs>
-          <linearGradient id="crL" x1="0" y1="0" x2="1" y2="1">
+          <linearGradient id="crMain" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#e0f2fe"/>
-            <stop offset="50%" stop-color="#38bdf8"/>
-            <stop offset="100%" stop-color="#4f46e5"/>
-          </linearGradient>
-          <linearGradient id="crM" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#a5f3fc"/>
-            <stop offset="45%" stop-color="#6366f1"/>
-            <stop offset="100%" stop-color="#581c87"/>
-          </linearGradient>
-          <linearGradient id="crR" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#9333ea"/>
-            <stop offset="100%" stop-color="#2e1065"/>
+            <stop offset="48%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#4338ca"/>
           </linearGradient>
         </defs>
-        <ellipse cx="50" cy="90" rx="22" ry="5.5" fill="#000000" opacity="0.5"/>
+        <ellipse cx="50" cy="89" rx="20" ry="5" fill="#000000" opacity="0.5"/>
         <g transform="rotate(14 50 50)">
-          <polygon points="50,8 71,28 66,74 50,91 34,74 29,28" fill="#1e1b4b" stroke="#e0e7ff" stroke-width="2" stroke-linejoin="round"/>
-          <polygon points="50,8 41,28 29,28" fill="#ffffff" opacity="0.9"/>
-          <polygon points="50,8 59,28 41,28" fill="#7dd3fc"/>
-          <polygon points="50,8 71,28 59,28" fill="#818cf8"/>
-          <polygon points="29,28 41,28 41,73 34,74" fill="url(#crL)"/>
-          <polygon points="41,28 59,28 59,73 41,73" fill="url(#crM)"/>
-          <polygon points="59,28 71,28 66,74 59,73" fill="url(#crR)"/>
-          <polygon points="34,74 41,73 50,91" fill="#38bdf8"/>
-          <polygon points="41,73 59,73 50,91" fill="#6366f1"/>
-          <polygon points="59,73 66,74 50,91" fill="#3b0764"/>
-          <line x1="41" y1="28" x2="41" y2="73" stroke="#ffffff" stroke-width="1.6" opacity="0.8"/>
-          <line x1="59" y1="28" x2="59" y2="73" stroke="#c4b5fd" stroke-width="1.2" opacity="0.65"/>
-          <path d="M40 25 L42 29 L46 31 L42 33 L40 37 L38 33 L34 31 L38 29 Z" fill="#ffffff"/>
+          <polygon points="50,10 70,30 65,73 50,90 35,73 30,30" fill="url(#crMain)" stroke="#e0f2fe" stroke-width="2" stroke-linejoin="round"/>
+          <polygon points="50,10 58,30 58,73 50,90" fill="#818cf8" opacity="0.65"/>
+          <line x1="42" y1="30" x2="42" y2="73" stroke="#ffffff" stroke-width="1.6" opacity="0.8"/>
         </g>
       `),
       gear: toSvgUri(`
         <defs>
           <linearGradient id="gFace" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#fde68a"/>
-            <stop offset="38%" stop-color="#cd8c42"/>
-            <stop offset="75%" stop-color="#854d1e"/>
-            <stop offset="100%" stop-color="#3f2109"/>
-          </linearGradient>
-          <linearGradient id="gRim" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#9a5c28"/>
-            <stop offset="100%" stop-color="#2c1506"/>
+            <stop offset="45%" stop-color="#c6863b"/>
+            <stop offset="100%" stop-color="#4a260a"/>
           </linearGradient>
         </defs>
-        <ellipse cx="50" cy="87" rx="34" ry="8" fill="#000000" opacity="0.55"/>
-        <g transform="translate(0, 5)">
-          <circle cx="50" cy="48" r="32" fill="none" stroke="#361a07" stroke-width="15" stroke-dasharray="14 11"/>
-          <circle cx="50" cy="48" r="28" fill="#2e1606"/>
-        </g>
-        <g>
-          <circle cx="50" cy="48" r="32" fill="none" stroke="url(#gFace)" stroke-width="14" stroke-dasharray="14 11"/>
-          <circle cx="50" cy="48" r="29" fill="url(#gFace)" stroke="#4a250a" stroke-width="2.2"/>
-          <circle cx="50" cy="48" r="22" fill="url(#gRim)" stroke="#fde68a" stroke-width="1.5"/>
-          <circle cx="50" cy="48" r="15" fill="url(#gFace)" stroke="#3e1e08" stroke-width="2"/>
-          <circle cx="50" cy="48" r="8" fill="#0c121e" stroke="#f6c873" stroke-width="2.5"/>
-          <circle cx="50" cy="29" r="2.6" fill="#fef3c7" stroke="#451a03" stroke-width="1"/>
-          <circle cx="69" cy="48" r="2.6" fill="#fef3c7" stroke="#451a03" stroke-width="1"/>
-          <circle cx="50" cy="67" r="2.6" fill="#d97706" stroke="#451a03" stroke-width="1"/>
-          <circle cx="31" cy="48" r="2.6" fill="#fef3c7" stroke="#451a03" stroke-width="1"/>
-          <path d="M29 34 A25 25 0 0 1 66 28" fill="none" stroke="#fffbeb" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>
-        </g>
+        <ellipse cx="50" cy="86" rx="33" ry="7" fill="#000000" opacity="0.55"/>
+        <circle cx="50" cy="50" r="32" fill="none" stroke="url(#gFace)" stroke-width="14" stroke-dasharray="14 11"/>
+        <circle cx="50" cy="50" r="28" fill="url(#gFace)" stroke="#3e1e08" stroke-width="2.2"/>
+        <circle cx="50" cy="50" r="19" fill="#2c1607" stroke="#fde68a" stroke-width="1.5"/>
+        <circle cx="50" cy="50" r="9" fill="#0d1320" stroke="#f6c873" stroke-width="2.5"/>
       `),
       valve: toSvgUri(`
         <defs>
           <linearGradient id="vPipe" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="#f7d38c"/>
-            <stop offset="35%" stop-color="#b97836"/>
-            <stop offset="75%" stop-color="#693b14"/>
-            <stop offset="100%" stop-color="#2e1606"/>
-          </linearGradient>
-          <linearGradient id="vPipeV" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#5a3110"/>
-            <stop offset="35%" stop-color="#f3c674"/>
-            <stop offset="72%" stop-color="#9e5d24"/>
+            <stop offset="45%" stop-color="#a86829"/>
             <stop offset="100%" stop-color="#361a07"/>
           </linearGradient>
           <linearGradient id="vWheel" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#fca5a5"/>
-            <stop offset="40%" stop-color="#dc2626"/>
-            <stop offset="85%" stop-color="#7f1d1d"/>
+            <stop offset="45%" stop-color="#dc2626"/>
             <stop offset="100%" stop-color="#450a0a"/>
           </linearGradient>
         </defs>
-        <ellipse cx="50" cy="86" rx="34" ry="8" fill="#000000" opacity="0.55"/>
-        <rect x="20" y="54" width="60" height="22" rx="4" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
-        <ellipse cx="18" cy="65" rx="7" ry="15" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
-        <ellipse cx="18" cy="65" rx="3.5" ry="9" fill="#090d16" stroke="#fde68a" stroke-width="1"/>
-        <ellipse cx="82" cy="65" rx="7" ry="15" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
-        <ellipse cx="82" cy="65" rx="3.5" ry="9" fill="#090d16" stroke="#fde68a" stroke-width="1"/>
-        <rect x="40" y="34" width="20" height="26" rx="3" fill="url(#vPipeV)" stroke="#2b1405" stroke-width="1.8"/>
-        <rect x="35" y="42" width="30" height="8" rx="3" fill="url(#vPipe)" stroke="#2b1405" stroke-width="1.6"/>
-        <rect x="46" y="22" width="8" height="16" fill="url(#vPipeV)" stroke="#2b1405" stroke-width="1.4"/>
-        <ellipse cx="50" cy="24" rx="28" ry="11" fill="none" stroke="#450a0a" stroke-width="7"/>
-        <ellipse cx="50" cy="21" rx="28" ry="11" fill="none" stroke="url(#vWheel)" stroke-width="6.5"/>
-        <line x1="25" y1="21" x2="75" y2="21" stroke="#b91c1c" stroke-width="4.5"/>
-        <line x1="50" y1="11" x2="50" y2="31" stroke="#991b1b" stroke-width="4.5"/>
-        <ellipse cx="50" cy="21" rx="7" ry="4" fill="url(#vPipe)" stroke="#fef08a" stroke-width="1.4"/>
-        <path d="M27 17 A25 9 0 0 1 66 13" fill="none" stroke="#fecaca" stroke-width="2" stroke-linecap="round" opacity="0.7"/>
+        <ellipse cx="50" cy="85" rx="34" ry="8" fill="#000000" opacity="0.55"/>
+        <rect x="18" y="54" width="64" height="22" rx="4" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
+        <ellipse cx="17" cy="65" rx="7" ry="15" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
+        <ellipse cx="83" cy="65" rx="7" ry="15" fill="url(#vPipe)" stroke="#2b1405" stroke-width="2"/>
+        <rect x="41" y="32" width="18" height="28" rx="3" fill="url(#vPipe)" stroke="#2b1405" stroke-width="1.8"/>
+        <ellipse cx="50" cy="22" rx="27" ry="10" fill="none" stroke="url(#vWheel)" stroke-width="6.5"/>
+        <line x1="26" y1="22" x2="74" y2="22" stroke="#b91c1c" stroke-width="4"/>
+        <line x1="50" y1="12" x2="50" y2="32" stroke="#991b1b" stroke-width="4"/>
       `)
     };
 
@@ -1665,25 +1668,6 @@
         tick.connect(tickGain).connect(this.sfxBus);
         tick.start(t + 0.015);
         tick.stop(t + 0.06);
-
-        const bufSize = Math.floor(ctx.sampleRate * 0.12);
-        const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < bufSize; i++) {
-          data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buf;
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(1150, t);
-        filter.frequency.exponentialRampToValueAtTime(480, t + 0.12);
-        filter.Q.value = 1.6;
-        const nGain = ctx.createGain();
-        nGain.gain.setValueAtTime(0.18, t);
-        nGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-        noise.connect(filter).connect(nGain).connect(this.sfxBus);
-        noise.start(t);
       }
 
       reelStop(col = 0) {
@@ -1742,7 +1726,6 @@
         const ctx = this._getCtx();
         if (!ctx) return;
         const t = ctx.currentTime;
-
         const sub = ctx.createOscillator();
         const subG = ctx.createGain();
         sub.type = 'sine';
@@ -1753,39 +1736,6 @@
         sub.connect(subG).connect(this.sfxBus);
         sub.start(t);
         sub.stop(t + 0.19);
-
-        const bufLen = Math.floor(ctx.sampleRate * 0.2);
-        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
-        const ch = buf.getChannelData(0);
-        for (let i = 0; i < bufLen; i++) {
-          ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufLen, 1.6);
-        }
-        const noise = ctx.createBufferSource();
-        noise.buffer = buf;
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(2200 + multIdx * 240, t);
-        bp.frequency.exponentialRampToValueAtTime(680, t + 0.19);
-        bp.Q.value = 1.2;
-        const nG = ctx.createGain();
-        nG.gain.setValueAtTime(0.24, t);
-        nG.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-        noise.connect(bp).connect(nG).connect(this.sfxBus);
-        noise.start(t);
-
-        const pitchBase = 1350 + Math.min(multIdx, 5) * 180;
-        for (let k = 0; k < 4; k++) {
-          const st = t + 0.02 + k * 0.028;
-          const ping = ctx.createOscillator();
-          const pg = ctx.createGain();
-          ping.type = 'sine';
-          ping.frequency.setValueAtTime(pitchBase + k * 290 + Math.random() * 140, st);
-          pg.gain.setValueAtTime(0.14, st);
-          pg.gain.exponentialRampToValueAtTime(0.001, st + 0.13);
-          ping.connect(pg).connect(this.sfxBus);
-          ping.start(st);
-          ping.stop(st + 0.14);
-        }
       }
 
       fanfare() {
@@ -1809,7 +1759,6 @@
         const ctx = this._getCtx();
         if (!ctx) return;
         const t = ctx.currentTime;
-
         const melody = isSuper
           ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0, 1567.98, 2093.0]
           : [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
@@ -1826,51 +1775,7 @@
           osc.connect(g).connect(this.sfxBus);
           osc.start(st);
           osc.stop(st + 0.76);
-
-          const bell = ctx.createOscillator();
-          const bg = ctx.createGain();
-          bell.type = 'sine';
-          bell.frequency.setValueAtTime(freq * 2, st);
-          bg.gain.setValueAtTime(0.14, st);
-          bg.gain.exponentialRampToValueAtTime(0.001, st + 0.28);
-          bell.connect(bg).connect(this.sfxBus);
-          bell.start(st);
-          bell.stop(st + 0.3);
         });
-
-        const chordTime = t + melody.length * 0.072;
-        [261.63, 329.63, 392.0, 523.25, 659.25, 1046.5].forEach((freq) => {
-          const osc = ctx.createOscillator();
-          const filter = ctx.createBiquadFilter();
-          const g = ctx.createGain();
-          osc.type = 'sawtooth';
-          osc.frequency.setValueAtTime(freq, chordTime);
-          filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(2400, chordTime);
-          filter.frequency.exponentialRampToValueAtTime(900, chordTime + 0.85);
-          g.gain.setValueAtTime(0.001, chordTime);
-          g.gain.linearRampToValueAtTime(0.11, chordTime + 0.025);
-          g.gain.exponentialRampToValueAtTime(0.001, chordTime + 0.9);
-          osc.connect(filter).connect(g).connect(this.sfxBus);
-          osc.start(chordTime);
-          osc.stop(chordTime + 0.92);
-        });
-
-        const coinCount = isSuper ? 18 : 13;
-        for (let k = 0; k < coinCount; k++) {
-          const ct = t + 0.24 + k * 0.075 + Math.random() * 0.025;
-          const baseF = 2400 + Math.random() * 1400;
-          const coin = ctx.createOscillator();
-          const cg = ctx.createGain();
-          coin.type = 'sine';
-          coin.frequency.setValueAtTime(baseF, ct);
-          coin.frequency.setValueAtTime(baseF * 1.24, ct + 0.022);
-          cg.gain.setValueAtTime(0.15, ct);
-          cg.gain.exponentialRampToValueAtTime(0.001, ct + 0.095);
-          coin.connect(cg).connect(this.sfxBus);
-          coin.start(ct);
-          coin.stop(ct + 0.1);
-        }
       }
     }
 
@@ -1900,7 +1805,7 @@
           comp.ratio.value = 3.5;
 
           this.bus = this.ctx.createGain();
-          this.bus.gain.value = 0.28;
+          this.bus.gain.value = 0.25;
           this.bus.connect(comp).connect(this.ctx.destination);
 
           this.playing = true;
@@ -1927,7 +1832,7 @@
             const g = this.ctx.createGain();
             osc.type = 'triangle';
             osc.frequency.setValueAtTime(bassSeq[idx], t);
-            g.gain.setValueAtTime(0.24, t);
+            g.gain.setValueAtTime(0.22, t);
             g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
             osc.connect(g).connect(this.bus);
             osc.start(t);
@@ -1939,7 +1844,7 @@
           arp.type = 'sine';
           const freq = arpSeq[idx] * (this.intense ? 1.5 : 1);
           arp.frequency.setValueAtTime(freq, t);
-          ag.gain.setValueAtTime(this.intense ? 0.16 : 0.11, t);
+          ag.gain.setValueAtTime(this.intense ? 0.15 : 0.1, t);
           ag.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
           arp.connect(ag).connect(this.bus);
           arp.start(t);
@@ -1947,8 +1852,7 @@
 
           this.step++;
         }
-        const interval = this.intense ? 190 : 260;
-        this.timer = setTimeout(() => this._tick(), interval);
+        this.timer = setTimeout(() => this._tick(), this.intense ? 190 : 260);
       }
     }
 
@@ -2045,7 +1949,6 @@
             ctx.translate(fl.x, fl.y);
             ctx.rotate(fl.rot);
             ctx.globalAlpha = Math.max(0, fl.a);
-
             const grad = ctx.createRadialGradient(0, 0, 1, 0, 0, fl.r);
             grad.addColorStop(0, '#ffffff');
             grad.addColorStop(0.35, `rgba(${fl.rgb}, 0.85)`);
@@ -2054,18 +1957,6 @@
             ctx.beginPath();
             ctx.arc(0, 0, fl.r, 0, Math.PI * 2);
             ctx.fill();
-
-            ctx.fillStyle = '#ffffff';
-            const arm = fl.r * 1.15;
-            const thick = Math.max(1.8, fl.r * 0.14);
-            for (let k = 0; k < 2; k++) {
-              ctx.rotate(Math.PI * 0.5);
-              ctx.beginPath();
-              ctx.moveTo(-arm, 0);
-              ctx.quadraticCurveTo(0, -thick, arm, 0);
-              ctx.quadraticCurveTo(0, thick, -arm, 0);
-              ctx.fill();
-            }
             ctx.restore();
           }
 
@@ -2073,19 +1964,15 @@
             const wv = this.waves[i];
             wv.r += wv.speed * 0.72;
             wv.a -= (wv.decay || 0.024);
-            if (wv.rotSpeed) wv.rot = (wv.rot || 0) + wv.rotSpeed;
             if (wv.a <= 0) {
               this.waves.splice(i, 1);
               continue;
             }
             ctx.save();
-            ctx.translate(wv.x, wv.y);
-            if (wv.rot) ctx.rotate(wv.rot);
-            if (wv.dashed) ctx.setLineDash([8, 6]);
             ctx.strokeStyle = `rgba(${wv.rgb}, ${wv.a})`;
             ctx.lineWidth = wv.lw || 2.8;
             ctx.beginPath();
-            ctx.arc(0, 0, wv.r, 0, Math.PI * 2);
+            ctx.arc(wv.x, wv.y, wv.r, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
           }
@@ -2100,28 +1987,16 @@
             const rgb = b.rgb || '56, 189, 248';
             const pts = b.points || [
               { x: b.x1, y: b.y1 },
-              {
-                x: (b.x1 + b.x2) * 0.5 + (Math.random() - 0.5) * 24,
-                y: (b.y1 + b.y2) * 0.5 + (Math.random() - 0.5) * 24
-              },
+              { x: (b.x1 + b.x2) * 0.5 + (Math.random() - 0.5) * 20, y: (b.y1 + b.y2) * 0.5 + (Math.random() - 0.5) * 20 },
               { x: b.x2, y: b.y2 }
             ];
-
             ctx.save();
             ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
             ctx.beginPath();
             ctx.moveTo(pts[0].x, pts[0].y);
-            for (let j = 1; j < pts.length; j++) {
-              const jitter = b.points ? (Math.random() - 0.5) * 3.5 : 0;
-              ctx.lineTo(pts[j].x + jitter, pts[j].y + jitter);
-            }
+            for (let j = 1; j < pts.length; j++) ctx.lineTo(pts[j].x, pts[j].y);
             ctx.strokeStyle = `rgba(${rgb}, ${Math.min(1, b.a * 0.9)})`;
-            ctx.lineWidth = b.width || 4.8;
-            ctx.stroke();
-
-            ctx.strokeStyle = `rgba(255, 255, 255, ${Math.min(1, b.a)})`;
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = b.width || 4.5;
             ctx.stroke();
             ctx.restore();
           }
@@ -2130,30 +2005,16 @@
             const o = this.orbs[i];
             o.t += o.speed;
             if (o.t >= 1) {
-              this.waves.push({ x: o.tx, y: o.ty, r: 4, speed: 3.6, a: 0.75, decay: 0.05, rgb: o.rgb, lw: 2 });
               this.orbs.splice(i, 1);
               continue;
             }
             const mt = 1 - o.t;
             const x = mt * mt * o.sx + 2 * mt * o.t * o.cx + o.t * o.t * o.tx;
             const y = mt * mt * o.sy + 2 * mt * o.t * o.cy + o.t * o.t * o.ty;
-            o.trail.push({ x, y });
-            if (o.trail.length > 8) o.trail.shift();
-
             ctx.save();
-            for (let k = 0; k < o.trail.length; k++) {
-              const tp = o.trail[k];
-              const ratio = (k + 1) / o.trail.length;
-              ctx.globalAlpha = ratio * 0.65;
-              ctx.fillStyle = o.color;
-              ctx.beginPath();
-              ctx.arc(tp.x, tp.y, o.s * ratio, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.globalAlpha = 1;
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = o.color;
             ctx.beginPath();
-            ctx.arc(x, y, o.s * 0.65, 0, Math.PI * 2);
+            ctx.arc(x, y, o.s, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
           }
@@ -2167,14 +2028,12 @@
               p.vx *= p.drag;
               p.vy *= p.drag;
             }
-            if (p.rotSpeed) p.rot = (p.rot || 0) + p.rotSpeed;
             if (p.grow) p.s += p.grow;
             p.a -= p.decay * 0.82;
             if (p.a <= 0) {
               this.particles.splice(i, 1);
               continue;
             }
-
             ctx.save();
             ctx.globalAlpha = Math.max(0, p.a);
             if (p.coin) {
@@ -2182,31 +2041,6 @@
               ctx.beginPath();
               ctx.ellipse(p.x, p.y, p.s, p.s * 0.68, p.x * 0.05, 0, Math.PI * 2);
               ctx.fill();
-              ctx.strokeStyle = '#fef9c3';
-              ctx.lineWidth = 1.2;
-              ctx.stroke();
-            } else if (p.kind === 'streak') {
-              ctx.strokeStyle = p.color;
-              ctx.lineWidth = p.s;
-              ctx.lineCap = 'round';
-              ctx.beginPath();
-              ctx.moveTo(p.x, p.y);
-              ctx.lineTo(p.x - p.vx * 2.6, p.y - p.vy * 2.6);
-              ctx.stroke();
-            } else if (p.kind === 'shard') {
-              ctx.translate(p.x, p.y);
-              ctx.rotate(p.rot || 0);
-              ctx.fillStyle = p.color;
-              ctx.beginPath();
-              ctx.moveTo(0, -p.s * 1.4);
-              ctx.lineTo(p.s * 0.85, 0);
-              ctx.lineTo(0, p.s * 1.4);
-              ctx.lineTo(-p.s * 0.85, 0);
-              ctx.closePath();
-              ctx.fill();
-              ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-              ctx.lineWidth = 0.8;
-              ctx.stroke();
             } else if (p.kind === 'smoke') {
               const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.s);
               g.addColorStop(0, p.color);
@@ -2240,40 +2074,47 @@
         requestAnimationFrame(frame);
       }
 
+      // Лёгкий пар по бокам слота как на фото
+      emitSteamPuffs(cabinetRect) {
+        if (!cabinetRect) return;
+        const sides = [
+          { x: cabinetRect.left - 8, dir: -1 },
+          { x: cabinetRect.right + 8, dir: 1 }
+        ];
+        sides.forEach(({ x, dir }) => {
+          const y = cabinetRect.top + cabinetRect.height * 0.5;
+          for (let i = 0; i < 6; i++) {
+            this.particles.push({
+              kind: 'smoke',
+              x: x + dir * i * 5,
+              y: y + (Math.random() - 0.5) * 10,
+              vx: dir * (1.4 + Math.random() * 2.2),
+              vy: -0.4 - Math.random() * 0.8,
+              g: -0.015,
+              s: 10 + Math.random() * 6,
+              grow: 0.75,
+              color: 'rgba(235, 242, 250, 0.36)',
+              a: 0.7,
+              decay: 0.022
+            });
+          }
+        });
+        this._run();
+      }
+
       plasmaCluster(points, multIdx = 0) {
         const pal = this._tierPalette(multIdx);
-
         points.forEach((pt, idx) => {
           this.flashes.push({
             x: pt.x, y: pt.y, r: 14, grow: 0.9,
             rot: Math.random() * Math.PI, rotSpeed: 0.04,
             a: 0.9, decay: 0.032, rgb: pal.wave
           });
-
-          this.waves.push({
-            x: pt.x, y: pt.y, r: 10, speed: 3.4, a: 0.85, decay: 0.026,
-            rgb: pal.wave, dashed: true, lw: 2.6,
-            rot: Math.random() * Math.PI, rotSpeed: 0.05
-          });
-
           if (idx > 0) {
             const prev = points[idx - 1];
             this.bolts.push({
               points: this._buildFractalBolt(prev.x, prev.y, pt.x, pt.y, 5, 16),
-              a: 1.05, decay: 0.026, rgb: pal.bolt, width: 5.2
-            });
-          }
-
-          for (let k = 0; k < 6; k++) {
-            const ang = -Math.PI * 0.5 + (Math.random() - 0.5) * 1.8;
-            const spd = 1.6 + Math.random() * 3.8;
-            this.particles.push({
-              kind: 'streak',
-              x: pt.x + (Math.random() - 0.5) * 20,
-              y: pt.y + (Math.random() - 0.5) * 20,
-              vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.8,
-              g: 0.05, drag: 0.96, s: 1.8 + Math.random() * 1.4,
-              color: pal.colors[k % pal.colors.length], a: 0.95, decay: 0.032
+              a: 1.05, decay: 0.026, rgb: pal.bolt, width: 4.8
             });
           }
         });
@@ -2282,65 +2123,32 @@
 
       explodeCells(points, multIdx = 0, targetPt = null) {
         const pal = this._tierPalette(multIdx);
-
         points.forEach((pt, idx) => {
           this.flashes.push({
             x: pt.x, y: pt.y, r: 20, grow: 2.2,
             rot: Math.random() * Math.PI, rotSpeed: 0.08,
             a: 1, decay: 0.045, rgb: pal.wave
           });
-
           this.waves.push({
             x: pt.x, y: pt.y, r: 8, speed: 6.4, a: 0.95, decay: 0.032,
-            rgb: pal.wave, lw: 3.2
+            rgb: pal.wave, lw: 3
           });
-          this.waves.push({
-            x: pt.x, y: pt.y, r: 12, speed: 4.3, a: 0.85, decay: 0.028,
-            rgb: pal.waveAlt, dashed: true, lw: 2.4,
-            rot: 0, rotSpeed: idx % 2 === 0 ? 0.09 : -0.09
-          });
-
-          this.particles.push({
-            kind: 'smoke', x: pt.x, y: pt.y,
-            vx: (Math.random() - 0.5) * 1.2, vy: -0.9 - Math.random() * 1.1,
-            g: -0.02, s: 16, grow: 1.35,
-            color: `rgba(${pal.wave}, 0.28)`, a: 0.85, decay: 0.034
-          });
-
           for (let k = 0; k < 10; k++) {
             const ang = (Math.PI * 2 * k) / 10 + (Math.random() - 0.5) * 0.45;
-            const spd = 4.2 + Math.random() * 7.5;
+            const spd = 4.0 + Math.random() * 6.8;
             this.particles.push({
-              kind: 'streak', x: pt.x, y: pt.y,
+              x: pt.x, y: pt.y,
               vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.2,
-              g: 0.16, drag: 0.94, s: 2 + Math.random() * 1.8,
-              color: pal.colors[k % pal.colors.length], a: 1, decay: 0.034 + Math.random() * 0.014
+              g: 0.16, drag: 0.94, s: 2.2 + Math.random() * 1.6,
+              color: pal.colors[k % pal.colors.length], a: 1, decay: 0.034
             });
           }
-
-          for (let k = 0; k < 5; k++) {
-            const ang = Math.random() * Math.PI * 2;
-            const spd = 2.4 + Math.random() * 5.2;
-            this.particles.push({
-              kind: 'shard',
-              x: pt.x + (Math.random() - 0.5) * 12,
-              y: pt.y + (Math.random() - 0.5) * 12,
-              vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 2.4,
-              g: 0.24, drag: 0.97, s: 3.4 + Math.random() * 2.8,
-              rot: Math.random() * Math.PI, rotSpeed: (Math.random() - 0.5) * 0.32,
-              color: pal.colors[(k + 1) % pal.colors.length], a: 1, decay: 0.024 + Math.random() * 0.012
-            });
-          }
-
           if (targetPt && idx < 7) {
-            const midX = (pt.x + targetPt.x) * 0.5 + (Math.random() - 0.5) * 160;
-            const midY = Math.min(pt.y, targetPt.y) - 40 - Math.random() * 60;
             this.orbs.push({
-              sx: pt.x, sy: pt.y, cx: midX, cy: midY,
+              sx: pt.x, sy: pt.y,
+              cx: (pt.x + targetPt.x) * 0.5, cy: Math.min(pt.y, targetPt.y) - 50,
               tx: targetPt.x, ty: targetPt.y, t: 0,
-              speed: 0.032 + Math.random() * 0.014,
-              s: 4.5 + Math.min(multIdx, 3) * 0.6,
-              color: pal.colors[1], rgb: pal.wave, trail: []
+              speed: 0.036, s: 4.5, color: pal.colors[1]
             });
           }
         });
@@ -2348,45 +2156,20 @@
       }
 
       scatterBurst(pt, count = 1, prevPts = []) {
-        const boost = Math.min(count, 4);
         const rgbMain = count >= 3 ? '254, 240, 138' : '251, 191, 36';
-        const rgbSub = '56, 189, 248';
-
         this.flashes.push({
-          x: pt.x, y: pt.y, r: 22 + boost * 7, grow: 2.0 + boost * 0.35,
-          rot: Math.random() * Math.PI, rotSpeed: 0.07, a: 1, decay: 0.036, rgb: rgbMain
-        });
-
-        this.waves.push({
-          x: pt.x, y: pt.y, r: 10, speed: 5.5 + boost * 0.9, a: 1, decay: 0.028, rgb: rgbMain, lw: 3.4
+          x: pt.x, y: pt.y, r: 22 + count * 6, grow: 2.0,
+          rot: 0, rotSpeed: 0.07, a: 1, decay: 0.036, rgb: rgbMain
         });
         this.waves.push({
-          x: pt.x, y: pt.y, r: 14, speed: 4.0 + boost * 0.7, a: 0.9, decay: 0.025,
-          rgb: rgbSub, dashed: true, lw: 2.4, rot: 0, rotSpeed: 0.08
+          x: pt.x, y: pt.y, r: 10, speed: 5.5, a: 1, decay: 0.028, rgb: rgbMain, lw: 3.2
         });
-
         prevPts.forEach((prev) => {
           this.bolts.push({
             points: this._buildFractalBolt(prev.x, prev.y, pt.x, pt.y, 6, 18),
-            a: 1.15, decay: 0.024,
-            rgb: count >= 3 ? '251, 191, 36' : '56, 189, 248',
-            width: 4.8
+            a: 1.15, decay: 0.024, rgb: '251, 191, 36', width: 4.5
           });
         });
-
-        const sparks = 14 + boost * 4;
-        for (let i = 0; i < sparks; i++) {
-          const ang = (Math.PI * 2 * i) / sparks + (Math.random() - 0.5) * 0.3;
-          const spd = 3.2 + Math.random() * (4.5 + boost);
-          this.particles.push({
-            kind: i % 3 === 0 ? 'shard' : 'streak',
-            x: pt.x, y: pt.y,
-            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.6,
-            g: 0.1, drag: 0.95, s: i % 3 === 0 ? 3.5 : 2.2,
-            rot: Math.random() * Math.PI, rotSpeed: (Math.random() - 0.5) * 0.28,
-            color: i % 2 === 0 ? '#fef08a' : '#38bdf8', a: 1, decay: 0.03
-          });
-        }
         this._run();
       }
 
@@ -2399,20 +2182,8 @@
           for (let j = i + 1; j < points.length; j++) {
             this.bolts.push({ x1: pt.x, y1: pt.y, x2: points[j].x, y2: points[j].y, a: 1.25 });
           }
-          for (let k = 0; k < 14; k++) {
-            const ang = Math.random() * Math.PI * 2;
-            const spd = 2.6 + Math.random() * 6.5;
-            this.particles.push({
-              x: pt.x, y: pt.y,
-              vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.2,
-              g: 0.14, s: 2.5 + Math.random() * 3,
-              color: k % 2 === 0 ? '#fde047' : '#38bdf8',
-              a: 1, decay: 0.025, coin: false
-            });
-          }
         }
         this.waves.push({ x: cx, y: cy, r: 22, speed: 12, a: 1, rgb: '251, 191, 36' });
-        this.waves.push({ x: cx, y: cy, r: 10, speed: 8.5, a: 0.9, rgb: '56, 189, 248' });
         this.coinFountain(isSuper ? 72 : 50);
         this._run();
       }
@@ -2420,7 +2191,6 @@
       coinFountain(count = 48) {
         const cx = this.w * 0.5;
         const cy = this.h * 0.48;
-        this.waves.push({ x: cx, y: cy, r: 16, speed: 9, a: 0.95, rgb: '251, 191, 36' });
         for (let i = 0; i < count; i++) {
           const ang = -Math.PI * 0.5 + (Math.random() - 0.5) * 2.1;
           const spd = 4.5 + Math.random() * 8.5;
@@ -2449,7 +2219,7 @@
       constructor() {
         this.realBalance = 0;
         this.bonusBalance = 0;
-        this.betIdx = 0; // 6
+        this.betIdx = 0;
         this.win = 0;
         this.multIdx = 0;
         this.spinning = false;
@@ -2667,7 +2437,6 @@
         }
       }
 
-      // Сначала списываем бонусный баланс, остаток (если не хватило) — с реального
       _deductCombinedLocal(amount) {
         const amt = round2(amount);
         if (this._getTotalBalance() < amt) return false;
@@ -2954,15 +2723,14 @@
 
       _spawnWinPopup(x, y, amount, mult = 1, multIdx = 0) {
         const el = document.createElement('div');
-        const tier = Math.min(multIdx, 3);
-        el.className = `float-win-popup tier-${tier}`;
+        el.className = 'float-win-popup';
         el.innerHTML = mult > 1
           ? `<span>+${formatMoney(amount)}</span><span class="float-win-mult">×${mult}</span>`
           : `<span>+${formatMoney(amount)}</span>`;
         el.style.left = `${x}px`;
         el.style.top = `${y}px`;
         document.body.appendChild(el);
-        setTimeout(() => el.remove(), 1240);
+        setTimeout(() => el.remove(), 1200);
       }
 
       _shakeCabinet(strong = false) {
@@ -2971,6 +2739,7 @@
         cab.classList.remove('win-shake', 'win-shake-big');
         void cab.offsetWidth;
         cab.classList.add(strong ? 'win-shake-big' : 'win-shake');
+        this.fx.emitSteamPuffs(cab.getBoundingClientRect());
       }
 
       _renderUI() {
@@ -2988,6 +2757,9 @@
         this.dom.overloadBadge.classList.toggle('hidden', !this.inBonus);
         this.dom.overloadLabel.textContent = isSuper ? 'ЗОЛОТАЯ ПЕРЕГРУЗКА' : 'ЭФИРНЫЙ ПРОРЫВ';
         this.dom.fsLeft.textContent = this.fsLeft;
+
+        this.dom.btnAuto.classList.toggle('active-toggle', this.auto);
+        this.dom.btnTurbo.classList.toggle('active-toggle', this.turbo);
 
         const locked = this.spinning || this.inBonus;
         this.dom.btnHome.disabled = locked;
@@ -3106,9 +2878,7 @@
           }
         });
 
-        const unlockMusic = () => {
-          this.music.start();
-        };
+        const unlockMusic = () => this.music.start();
         window.addEventListener('pointerdown', unlockMusic);
         window.addEventListener('keydown', unlockMusic);
 
@@ -3142,16 +2912,16 @@
 
         this.dom.btnTurbo.addEventListener('click', () => {
           this.turbo = !this.turbo;
-          this.dom.btnTurbo.classList.toggle('active-toggle', this.turbo);
           this.sound.click();
-          this._toast(this.turbo ? 'ТУРБО-УСКОРЕНИЕ ВКЛ' : 'ОБЫЧНАЯ СКОРОСТЬ');
+          this._renderUI();
+          this._toast(this.turbo ? 'ТУРБО ВКЛ' : 'ТУРБО ВЫКЛ');
         });
 
         this.dom.btnAuto.addEventListener('click', () => {
           this.auto = !this.auto;
-          this.dom.btnAuto.classList.toggle('active-toggle', this.auto);
           this.sound.click();
-          this._toast(this.auto ? 'АВТОСПИН ВКЛЮЧЁН' : 'АВТОСПИН ОСТАНОВЛЕН');
+          this._renderUI();
+          this._toast(this.auto ? 'АВТО ВКЛ' : 'АВТО ВЫКЛ');
           if (this.auto && !this.spinning && !this.inBonus) {
             this.spin();
           }
@@ -3224,14 +2994,14 @@
         if (!this.inBonus) {
           if (this._getTotalBalance() < bet) {
             this.auto = false;
-            this.dom.btnAuto.classList.remove('active-toggle');
+            this._renderUI();
             this._toast('НЕДОСТАТОЧНО СРЕДСТВ');
             return;
           }
           const debited = await this._commitBetToServer(bet, 'SPIN');
           if (!debited.ok) {
             this.auto = false;
-            this.dom.btnAuto.classList.remove('active-toggle');
+            this._renderUI();
             this._toast(debited.error || 'НЕДОСТАТОЧНО СРЕДСТВ');
             return;
           }
@@ -3242,6 +3012,9 @@
         this.spinning = true;
         this._renderUI();
         this.sound.spinStart();
+        if (this.dom.cabinet) {
+          this.fx.emitSteamPuffs(this.dom.cabinet.getBoundingClientRect());
+        }
 
         const nextBoard = this._generateBoard();
         await this._animateSpin(nextBoard);
@@ -3726,9 +3499,9 @@
             : `5–6 шт: ${s.payouts[5]}× • 7–8 шт: ${s.payouts[7]}× • 9–11 шт: ${s.payouts[9]}× • 12+: ${s.payouts[12]}×`;
 
           const row = document.createElement('div');
-          row.className = 'flex items-center gap-3 p-2 rounded-2xl bg-slate-900/80 border border-amber-500/25';
+          row.className = 'flex items-center gap-3 p-2 rounded-2xl bg-stone-950/85 border border-amber-500/25';
           row.innerHTML = `
-            <div class="pay-thumb w-12 h-12 rounded-xl flex items-center justify-center shrink-0" data-sym="${key}">
+            <div class="pay-thumb w-12 h-12 rounded-xl flex items-center justify-center shrink-0 bg-slate-900" data-sym="${key}">
               <img src="${SPRITES[key]}" alt="" class="w-10 h-10 object-contain relative z-10" />
             </div>
             <div class="min-w-0 flex-1">
