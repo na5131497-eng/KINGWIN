@@ -10,7 +10,6 @@
     --bg-main: #080b11;
     --bg-panel: #111622;
     --bg-card: #171e2d;
-    --bg-elev: #1e273b;
     --accent: #00e5ff;
     --accent-blue: #0077ff;
     --accent-green: #00e676;
@@ -19,8 +18,6 @@
     --text-main: #ffffff;
     --text-muted: #8c96ad;
     --border: rgba(255, 255, 255, 0.08);
-    --border-glow: rgba(0, 229, 255, 0.28);
-    --radius-lg: 22px;
     --radius-md: 15px;
     --radius-sm: 10px;
   }
@@ -161,11 +158,11 @@
     gap: 8px;
     flex-wrap: wrap;
   }
-  .cash-pill {
-    background: rgba(0, 230, 118, 0.14);
-    border: 1px solid rgba(0, 230, 118, 0.35);
-    color: var(--accent-green);
-    font-size: 12px;
+  .limits-pill {
+    background: rgba(241, 196, 15, 0.14);
+    border: 1px solid rgba(241, 196, 15, 0.35);
+    color: var(--gold);
+    font-size: 11px;
     font-weight: 900;
     padding: 6px 12px;
     border-radius: 999px;
@@ -231,32 +228,6 @@
   .page { display: none; flex-direction: column; gap: 16px; }
   .page.active { display: flex; }
 
-  .kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
-  }
-  .kpi-card {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 14px;
-  }
-  .kpi-label {
-    font-size: 10px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-    color: var(--text-muted);
-    margin-bottom: 6px;
-  }
-  .kpi-val { font-size: 19px; font-weight: 900; }
-  .kpi-val.green { color: var(--accent-green); }
-  .kpi-val.gold { color: var(--gold); }
-  .kpi-val.cyan { color: var(--accent); }
-  .kpi-val.red { color: var(--accent-red); }
-  .kpi-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
-
   .panel {
     background: var(--bg-panel);
     border: 1px solid var(--border);
@@ -310,26 +281,19 @@
     gap: 10px;
     flex-wrap: wrap;
   }
-  .summary-line strong { color: var(--accent-green); font-size: 13px; }
+  .summary-line strong { color: var(--accent); font-size: 12px; }
 
-  .deck-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
+  .alert-empty {
+    background: rgba(255, 77, 77, 0.14);
+    border: 1px solid rgba(255, 77, 77, 0.45);
+    color: var(--accent-red);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    font-size: 13px;
+    font-weight: 800;
+    display: none;
   }
-  .deck-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 14px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .deck-title { font-size: 14px; font-weight: 800; }
-  .deck-fee { font-size: 16px; font-weight: 900; color: var(--gold); margin-top: 3px; }
-  .deck-desc { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+  .alert-empty.show { display: block; }
 
   .code-cards {
     display: grid;
@@ -419,11 +383,7 @@
   .toast.error { border-left-color: var(--accent-red); }
   .toast.warn { border-left-color: var(--gold); }
 
-  @media (max-width: 860px) {
-    .kpi-grid, .deck-grid { grid-template-columns: repeat(2, 1fr); }
-  }
   @media (max-width: 560px) {
-    .kpi-grid, .deck-grid { grid-template-columns: 1fr; }
     main { padding: 12px; gap: 12px; }
   }
 </style>
@@ -433,7 +393,7 @@
 <div class="auth-screen" id="authScreen">
   <div class="auth-box">
     <div class="auth-logo">KINGWIN CLUB</div>
-    <div class="auth-sub">Панель управления дилера</div>
+    <div class="auth-sub">Панель дилера</div>
     <input type="text" id="dealerLogin" placeholder="Логин дилера" onkeydown="if(event.key==='Enter') loginDealer()">
     <input type="password" id="dealerPass" placeholder="Пароль" onkeydown="if(event.key==='Enter') loginDealer()">
     <button type="button" class="auth-submit" onclick="loginDealer()">Открыть смену</button>
@@ -447,177 +407,143 @@
     <div class="dealer-badge" id="dealerNameBadge">ДИЛЕР</div>
   </div>
   <div class="top-right">
-    <div class="cash-pill" id="topCashBadge">Касса: 2 000 ₽</div>
-    <button type="button" class="btn-ghost" onclick="resetShift()">Новая смена (2 000 ₽)</button>
+    <div class="limits-pill">Ставка: 20 - 100</div>
+    <button type="button" class="btn-ghost" onclick="syncCashboxFromServer()">Синхронизировать с сервером</button>
     <button type="button" class="btn-ghost danger" onclick="logoutDealer()">Выйти</button>
   </div>
 </div>
 
 <div class="tabs" style="display:none" id="tabs">
-  <button type="button" class="tab-btn active" data-tab="table" onclick="switchTab('table')">Стол и касса</button>
+  <button type="button" class="tab-btn active" data-tab="session" onclick="switchTab('session')">Сессия</button>
+  <button type="button" class="tab-btn" data-tab="cashbox" onclick="switchTab('cashbox')">Приём и вывод</button>
   <button type="button" class="tab-btn" data-tab="players" onclick="switchTab('players')">Игроки и ранги</button>
   <button type="button" class="tab-btn" data-tab="codes" onclick="switchTab('codes')">Коды и плюшки</button>
-  <button type="button" class="tab-btn" data-tab="journal" onclick="switchTab('journal')">Журнал смены</button>
+  <button type="button" class="tab-btn" data-tab="journal" onclick="switchTab('journal')">Журнал</button>
 </div>
 
 <main style="display:none" id="mainContent">
 
-  <!-- 1. СТОЛ И КАССА -->
-  <div class="page active" id="page-table">
-    <div class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Текущая касса</div>
-        <div class="kpi-val green" id="kpiCash">2 000 ₽</div>
-        <div class="kpi-sub">Стартовый банк: 2 000 ₽</div>
+  <!-- 1. ГЛАВНАЯ СТРАНИЦА: ТОЛЬКО ВВОД СЕССИИ (БЛЭКДЖЕК, РУЛЕТКА, БАККАРА) -->
+  <div class="page active" id="page-session">
+    <div class="panel">
+      <div class="panel-header">
+        <h3>Ввод сессии за столом</h3>
+        <span style="font-size:12px;color:var(--accent);font-weight:800;">Лимит ставки: от 20 до 100</span>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Принято в кассу</div>
-        <div class="kpi-val cyan" id="kpiAccepted">0 ₽</div>
-        <div class="kpi-sub">Переводы и входы за стол</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Выдано фишками</div>
-        <div class="kpi-val gold" id="kpiChipsIssued">0 ₽</div>
-        <div class="kpi-sub">По подтверждённым переводам</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Сборы за вход</div>
-        <div class="kpi-val" id="kpiEntryFees">0 ₽</div>
-        <div class="kpi-sub">По колодам (15–50 ₽)</div>
+
+      <div class="alert-empty" id="emptyCashboxAlert">Касса пуста, обратитесь к администратору</div>
+
+      <div class="form-box">
+        <div class="input-row">
+          <select id="sessionGameSelect" onchange="updateSessionHint()">
+            <option value="blackjack">Блэкджек</option>
+            <option value="roulette">Рулетка</option>
+            <option value="baccarat">Баккара</option>
+          </select>
+          <input type="text" id="sessionPlayerNick" placeholder="Ник игрока">
+          <input type="number" id="sessionBetInput" min="20" max="100" step="1" value="20" placeholder="Ставка (20-100)" oninput="updateSessionHint()">
+          <input type="number" id="sessionPayoutInput" min="0" step="1" value="0" placeholder="Выплата игроку" oninput="updateSessionHint()">
+          <button type="button" class="btn-primary btn-cyan" onclick="submitTableSession()">Записать сессию</button>
+        </div>
+        <div class="summary-line">
+          <span id="sessionRuleHint">Режим: Блэкджек | Проверка кассы через JS-сервер</span>
+          <span id="sessionNetHint">Итог по кассе за сессию: 0</span>
+        </div>
       </div>
     </div>
 
-    <!-- ПРИЁМ ПЕРЕВОДА ИГРОКА И ЗАЧИСЛЕНИЕ В КАССУ -->
     <div class="panel">
       <div class="panel-header">
-        <h3>Приём перевода игрока, выдача фишек и перевод в кассу</h3>
-        <span style="font-size:12px;color:var(--accent-green);font-weight:800;">Фишки выдаются после проверки кода</span>
+        <h3>Последние сессии</h3>
+      </div>
+      <div class="log-list" id="recentSessionsList"></div>
+    </div>
+  </div>
+
+  <!-- 2. ОТДЕЛЬНАЯ ПЛАШКА: ПРИЁМ И ВЫВОД -->
+  <div class="page" id="page-cashbox">
+    <div class="panel">
+      <div class="panel-header">
+        <h3>Приём средств в кассу</h3>
+        <span style="font-size:12px;color:var(--accent-green);font-weight:800;">Синхронизация с JS-сервером</span>
       </div>
       <div class="form-box">
         <div class="input-row">
           <input type="text" id="transferPlayerNick" placeholder="Ник игрока">
           <input type="text" id="transferCodeInput" placeholder="Код перевода (например: TR-4821)">
-          <input type="number" id="transferAmountInput" min="1" step="1" value="20" placeholder="Сумма (₽)">
-          <button type="button" class="btn-primary" onclick="acceptPlayerTransfer()">Принять в кассу и выдать фишки</button>
-        </div>
-        <div class="summary-line">
-          <span>Действие: <strong>деньги проводятся в кассу смены</strong>, игроку выдаются фишки на стол.</span>
-          <span id="transferRuleHint">Контроль банка: 2 000 ₽</span>
+          <input type="number" id="transferAmountInput" min="1" step="1" value="20" placeholder="Сумма приёма">
+          <button type="button" class="btn-primary" onclick="acceptPlayerTransfer()">Принять в кассу</button>
         </div>
       </div>
     </div>
 
-    <!-- ВЫПЛАТА ВЫИГРЫША / ВОЗВРАТ ФИШЕК В КАССУ -->
     <div class="panel">
       <div class="panel-header">
-        <h3>Расчёт фишек с игроком за столом</h3>
+        <h3>Вывод / выплата из кассы</h3>
       </div>
+      <div class="alert-empty" id="payoutEmptyAlert">Касса пуста, обратитесь к администратору</div>
       <div class="form-box">
         <div class="input-row">
           <input type="text" id="payoutPlayerNick" placeholder="Ник игрока">
-          <input type="number" id="payoutAmountInput" min="1" step="1" value="20" placeholder="Сумма (₽)">
-          <button type="button" class="btn-primary btn-red" onclick="payOutToPlayer()">Выплатить из кассы</button>
-          <button type="button" class="btn-primary btn-cyan" onclick="collectToCash()">Забрать в кассу</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- ПЛАТА ЗА ВХОД В СЕССИЮ ПО КОЛОДАМ -->
-    <div class="panel">
-      <div class="panel-header">
-        <h3>Оплата входа за стол по количеству колод</h3>
-        <span style="font-size:12px;color:var(--text-muted);">Быстрое проведение входа в кассу</span>
-      </div>
-      <div class="deck-grid">
-        <div class="deck-card">
-          <div>
-            <div class="deck-title">6 колод</div>
-            <div class="deck-fee">15 ₽</div>
-            <div class="deck-desc">Стандартный вход за сессию на 6 колодах.</div>
-          </div>
-          <button type="button" class="btn-primary btn-cyan" onclick="chargeTableEntry('6 колод', 15)">Провести 15 ₽</button>
-        </div>
-        <div class="deck-card">
-          <div>
-            <div class="deck-title">4 колоды</div>
-            <div class="deck-fee">20 ₽</div>
-            <div class="deck-desc">Вход за сессию на 4 колодах.</div>
-          </div>
-          <button type="button" class="btn-primary btn-cyan" onclick="chargeTableEntry('4 колоды', 20)">Провести 20 ₽</button>
-        </div>
-        <div class="deck-card">
-          <div>
-            <div class="deck-title">2 колоды</div>
-            <div class="deck-fee">35 ₽</div>
-            <div class="deck-desc">Вход за сессию на 2 колодах.</div>
-          </div>
-          <button type="button" class="btn-primary btn-cyan" onclick="chargeTableEntry('2 колоды', 35)">Провести 35 ₽</button>
-        </div>
-        <div class="deck-card">
-          <div>
-            <div class="deck-title">1 колода</div>
-            <div class="deck-fee">50 ₽</div>
-            <div class="deck-desc">Вход за сессию на 1 колоде.</div>
-          </div>
-          <button type="button" class="btn-primary btn-cyan" onclick="chargeTableEntry('1 колода', 50)">Провести 50 ₽</button>
+          <input type="number" id="payoutAmountInput" min="1" step="1" value="20" placeholder="Сумма вывода">
+          <button type="button" class="btn-primary btn-red" onclick="payOutToPlayer()">Вывести из кассы</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 2. ИГРОКИ И РАНГИ (7% - 15%, ОТ 3 000 ₽ ДО SILVER) -->
+  <!-- 3. ИГРОКИ И РАНГИ -->
   <div class="page" id="page-players">
     <div class="panel">
       <div class="panel-header">
-        <h3>Учёт оборота игрока, ранг и кэшбэк (7% — 15%)</h3>
-        <span style="font-size:12px;color:var(--gold);font-weight:800;">Silver от 3 000 ₽ оборота</span>
+        <h3>Учёт оборота игрока и ранг</h3>
+        <span style="font-size:12px;color:var(--gold);font-weight:800;">Silver от 3 000 оборота</span>
       </div>
       <div class="form-box">
         <div class="input-row">
           <input type="text" id="turnoverPlayerNick" placeholder="Ник игрока">
-          <input type="number" id="turnoverAddInput" min="10" step="10" value="500" placeholder="Отыгранный оборот (₽)">
+          <input type="number" id="turnoverAddInput" min="10" step="10" value="500" placeholder="Отыгранный оборот">
           <button type="button" class="btn-primary btn-gold" onclick="recordPlayerTurnover()">Записать оборот</button>
         </div>
         <div class="summary-line">
-          <span>Шкала кэшбэка по понедельникам: <strong>Bronze 7% · Silver 9% · Gold 11% · VIP 13% · Legend 15%</strong></span>
+          <span>Шкала кэшбэка: <strong>Bronze 7% · Silver 9% · Gold 11% · VIP 13% · Legend 15%</strong></span>
         </div>
       </div>
     </div>
 
     <div class="panel">
       <div class="panel-header">
-        <h3>Досье игроков за столом</h3>
+        <h3>Карточки игроков</h3>
       </div>
       <div class="log-list" id="playersList"></div>
     </div>
   </div>
 
-  <!-- 3. КОДЫ ОТ ДИЛЕРА И ПЛЮШКИ -->
+  <!-- 4. КОДЫ И ПЛЮШКИ -->
   <div class="page" id="page-codes">
     <div class="panel">
       <div class="panel-header">
         <h3>Активные коды для игроков</h3>
-        <span style="font-size:12px;color:var(--text-muted);">Игрок вводит код в своём кабинете</span>
       </div>
       <div class="code-cards">
         <div class="code-card">
           <div>
             <div class="code-val">KW10</div>
-            <div class="code-desc">Начисляет игроку +10 баллов лояльности</div>
+            <div class="code-desc">+10 баллов лояльности</div>
           </div>
           <button type="button" class="btn-ghost" onclick="copyCode('KW10')">Копировать</button>
         </div>
         <div class="code-card">
           <div>
             <div class="code-val">START15</div>
-            <div class="code-desc">Начисляет игроку +15 баллов лояльности</div>
+            <div class="code-desc">+15 баллов лояльности</div>
           </div>
           <button type="button" class="btn-ghost" onclick="copyCode('START15')">Копировать</button>
         </div>
         <div class="code-card">
           <div>
             <div class="code-val">FREE20</div>
-            <div class="code-desc">Пополняет баланс игрока на 20 ₽</div>
+            <div class="code-desc">Начисление 20 по промокоду</div>
           </div>
           <button type="button" class="btn-ghost" onclick="copyCode('FREE20')">Копировать</button>
         </div>
@@ -626,7 +552,7 @@
 
     <div class="panel">
       <div class="panel-header">
-        <h3>Проверка кода плюшки от игрока (PRK-XXXX)</h3>
+        <h3>Проверка кода плюшки (PRK-XXXX)</h3>
       </div>
       <div class="form-box">
         <div class="input-row">
@@ -634,8 +560,8 @@
           <input type="text" id="perkCodeInput" placeholder="Код плюшки (например: PRK-1234)">
           <select id="perkTypeSelect">
             <option value="Статусный значок в профиле">Статусный значок в профиле</option>
-            <option value="Бесплатный вход за обычный стол">Бесплатный вход за обычный стол</option>
-            <option value="Бесплатный вход за Freebet стол">Бесплатный вход за Freebet стол</option>
+            <option value="Вход за обычный стол">Вход за обычный стол</option>
+            <option value="Вход за Freebet стол">Вход за Freebet стол</option>
           </select>
           <button type="button" class="btn-primary" onclick="confirmPlayerPerk()">Подтвердить плюшку</button>
         </div>
@@ -643,7 +569,7 @@
     </div>
   </div>
 
-  <!-- 4. ЖУРНАЛ СМЕНЫ -->
+  <!-- 5. ЖУРНАЛ -->
   <div class="page" id="page-journal">
     <div class="panel">
       <div class="panel-header">
@@ -658,8 +584,19 @@
 <div class="toast" id="toast">OK</div>
 
 <script>
-const DEALER_STORAGE_KEY = 'kingwin_dealer_shift_v1';
-const START_BANK = 2000;
+const DEALER_STORAGE_KEY = 'kingwin_dealer_shift_v2';
+const MIN_BET = 20;
+const MAX_BET = 100;
+const EMPTY_CASHBOX_MSG = 'Касса пуста, обратитесь к администратору';
+
+// Подключи свой JS-сервер (например, http://localhost:3000 или тот же origin)
+const SERVER_API_BASE = '';
+
+const GAME_LABELS = {
+  blackjack: 'Блэкджек',
+  roulette: 'Рулетка',
+  baccarat: 'Баккара'
+};
 
 const RANKS = [
   { name: 'Bronze', minTurnover: 0, cashback: 7 },
@@ -671,9 +608,8 @@ const RANKS = [
 
 let shiftState = null;
 
-function formatRub(val) {
-  const num = Number(val) || 0;
-  return `${num.toLocaleString('ru-RU')} ₽`;
+function formatNum(val) {
+  return (Number(val) || 0).toLocaleString('ru-RU');
 }
 
 function getRankByTurnover(turnover) {
@@ -687,13 +623,11 @@ function getRankByTurnover(turnover) {
 function createDefaultShift(dealerName = 'Дилер') {
   return {
     dealerName,
-    cash: START_BANK,
-    acceptedTotal: 0,
-    chipsIssuedTotal: 0,
-    entryFeesTotal: 0,
+    serverCashbox: 0,
+    sessions: [],
     players: {},
     journal: [
-      { title: 'Открытие смены · Стартовый банк', delta: '2 000 ₽', type: 'plus', time: 'Начало смены' }
+      { title: 'Смена открыта', delta: 'OK', type: 'plus', time: 'Начало смены' }
     ]
   };
 }
@@ -710,11 +644,51 @@ function loadShift() {
   } catch (e) { return null; }
 }
 
+async function syncCashboxFromServer() {
+  if (!shiftState) return;
+  try {
+    const res = await fetch(`${SERVER_API_BASE}/api/cashbox`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('no-server');
+    const data = await res.json();
+    if (typeof data.amount === 'number') {
+      shiftState.serverCashbox = data.amount;
+      saveShift();
+      renderAllDealerViews();
+      showToast('Касса синхронизирована с JS-сервером', 'success');
+    }
+  } catch (e) {
+    renderAllDealerViews();
+    showToast('JS-сервер не отвечает — используется локальный буфер кассы', 'warn');
+  }
+}
+
+async function sendServerAction(path, payload) {
+  try {
+    const res = await fetch(`${SERVER_API_BASE}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      return { ok: false, fromServer: true, error: errData.error || EMPTY_CASHBOX_MSG };
+    }
+    const data = await res.json();
+    if (typeof data.cashboxAmount === 'number') {
+      shiftState.serverCashbox = data.cashboxAmount;
+    }
+    return { ok: true, fromServer: true, data };
+  } catch (e) {
+    return { ok: true, fromServer: false };
+  }
+}
+
 window.addEventListener('load', () => {
   const saved = loadShift();
   if (saved && saved.dealerName) {
-    shiftState = saved;
+    shiftState = { ...createDefaultShift(saved.dealerName), ...saved };
     openDealerPanel();
+    syncCashboxFromServer();
   }
 });
 
@@ -728,9 +702,10 @@ function loginDealer() {
   }
   err.textContent = '';
   const saved = loadShift();
-  shiftState = saved ? { ...saved, dealerName: login } : createDefaultShift(login);
+  shiftState = saved ? { ...createDefaultShift(login), ...saved, dealerName: login } : createDefaultShift(login);
   saveShift();
   openDealerPanel();
+  syncCashboxFromServer();
   showToast('Смена открыта: ' + login, 'success');
 }
 
@@ -741,19 +716,12 @@ function logoutDealer() {
   document.getElementById('authScreen').style.display = 'flex';
 }
 
-function resetShift() {
-  const name = shiftState?.dealerName || 'Дилер';
-  shiftState = createDefaultShift(name);
-  saveShift();
-  renderAllDealerViews();
-  showToast('Новая смена открыта с банком 2 000 ₽', 'success');
-}
-
 function openDealerPanel() {
   document.getElementById('authScreen').style.display = 'none';
   document.getElementById('topbar').style.display = 'flex';
   document.getElementById('tabs').style.display = 'flex';
   document.getElementById('mainContent').style.display = 'flex';
+  updateSessionHint();
   renderAllDealerViews();
 }
 
@@ -769,28 +737,109 @@ function ensurePlayer(nick) {
     shiftState.players[clean] = {
       nick: clean,
       turnover: 0,
-      chipsOnTable: 0
+      sessionsCount: 0
     };
   }
   return shiftState.players[clean];
 }
 
-function acceptPlayerTransfer() {
+function updateSessionHint() {
+  const game = document.getElementById('sessionGameSelect')?.value || 'blackjack';
+  const bet = Number(document.getElementById('sessionBetInput')?.value) || 0;
+  const payout = Number(document.getElementById('sessionPayoutInput')?.value) || 0;
+  const net = bet - payout;
+
+  const ruleEl = document.getElementById('sessionRuleHint');
+  const netEl = document.getElementById('sessionNetHint');
+  if (ruleEl) ruleEl.textContent = `Режим: ${GAME_LABELS[game] || game} | Ставка: ${MIN_BET}-${MAX_BET}`;
+  if (netEl) netEl.textContent = `Изменение кассы: ${net >= 0 ? '+' : ''}${formatNum(net)}`;
+}
+
+function toggleEmptyCashboxAlerts(show) {
+  document.getElementById('emptyCashboxAlert')?.classList.toggle('show', show);
+  document.getElementById('payoutEmptyAlert')?.classList.toggle('show', show);
+}
+
+async function submitTableSession() {
+  const game = document.getElementById('sessionGameSelect').value;
+  const nick = document.getElementById('sessionPlayerNick').value.trim() || 'Игрок';
+  const bet = Math.floor(Number(document.getElementById('sessionBetInput').value) || 0);
+  const payout = Math.floor(Number(document.getElementById('sessionPayoutInput').value) || 0);
+
+  if (bet < MIN_BET || bet > MAX_BET) {
+    return showToast(`Ставка должна быть от ${MIN_BET} до ${MAX_BET}`, 'error');
+  }
+  if (payout < 0) {
+    return showToast('Выплата не может быть отрицательной', 'error');
+  }
+
+  const cashAfterBet = shiftState.serverCashbox + bet;
+  if (payout > 0 && (shiftState.serverCashbox <= 0 || payout > cashAfterBet)) {
+    toggleEmptyCashboxAlerts(true);
+    return showToast(EMPTY_CASHBOX_MSG, 'error');
+  }
+
+  const serverRes = await sendServerAction('/api/session', { game, nick, bet, payout });
+  if (!serverRes.ok) {
+    toggleEmptyCashboxAlerts(true);
+    return showToast(serverRes.error || EMPTY_CASHBOX_MSG, 'error');
+  }
+
+  if (!serverRes.fromServer) {
+    shiftState.serverCashbox = cashAfterBet - payout;
+  }
+
+  toggleEmptyCashboxAlerts(shiftState.serverCashbox <= 0);
+
+  const p = ensurePlayer(nick);
+  p.turnover += bet;
+  p.sessionsCount += 1;
+
+  const gameTitle = GAME_LABELS[game] || game;
+  const delta = bet - payout;
+
+  shiftState.sessions.unshift({
+    gameTitle,
+    nick: p.nick,
+    bet,
+    payout,
+    delta,
+    time: 'Только что'
+  });
+
+  shiftState.journal.unshift({
+    title: `${gameTitle} · ${p.nick} · Ставка ${formatNum(bet)}, выплата ${formatNum(payout)}`,
+    delta: `${delta >= 0 ? '+' : ''}${formatNum(delta)}`,
+    type: delta >= 0 ? 'plus' : 'minus',
+    time: 'Только что'
+  });
+
+  saveShift();
+  renderAllDealerViews();
+  showToast(`Сессия (${gameTitle}) записана`, 'success');
+}
+
+async function acceptPlayerTransfer() {
   const nick = document.getElementById('transferPlayerNick').value.trim() || 'Игрок';
   const code = document.getElementById('transferCodeInput').value.trim().toUpperCase() || 'TR-MANUAL';
   const amount = Math.floor(Number(document.getElementById('transferAmountInput').value) || 0);
 
-  if (amount <= 0) return showToast('Введите сумму перевода больше 0 ₽', 'error');
+  if (amount <= 0) return showToast('Введите сумму больше 0', 'error');
 
   const p = ensurePlayer(nick);
-  p.chipsOnTable += amount;
-  shiftState.cash += amount;
-  shiftState.acceptedTotal += amount;
-  shiftState.chipsIssuedTotal += amount;
+  const serverRes = await sendServerAction('/api/cashbox/transfer', { nick: p.nick, code, amount });
+  if (!serverRes.ok) {
+    return showToast(serverRes.error || 'Ошибка приёма в кассу', 'error');
+  }
+  if (!serverRes.fromServer) {
+    shiftState.serverCashbox += amount;
+  }
+
+  toggleEmptyCashboxAlerts(shiftState.serverCashbox <= 0);
 
   shiftState.journal.unshift({
-    title: `Принят перевод ${code} от ${p.nick} → в кассу + выданы фишки`,
-    delta: `+${formatRub(amount)}`,
+    title: `Приём ${code} от ${p.nick}`,
+    delta: `+${formatNum(amount)}`,
     type: 'plus',
     time: 'Только что'
   });
@@ -798,76 +847,47 @@ function acceptPlayerTransfer() {
   document.getElementById('transferCodeInput').value = '';
   saveShift();
   renderAllDealerViews();
-  showToast(`Принято ${formatRub(amount)} в кассу и выданы фишки игроку ${p.nick}`, 'success');
+  showToast(`Принято ${formatNum(amount)}`, 'success');
 }
 
-function payOutToPlayer() {
+async function payOutToPlayer() {
   const nick = document.getElementById('payoutPlayerNick').value.trim() || 'Игрок';
   const amount = Math.floor(Number(document.getElementById('payoutAmountInput').value) || 0);
 
-  if (amount <= 0) return showToast('Введите сумму больше 0 ₽', 'error');
-  if (amount > shiftState.cash) return showToast('Недостаточно средств в кассе смены', 'error');
+  if (amount <= 0) return showToast('Введите сумму больше 0', 'error');
+  if (shiftState.serverCashbox <= 0 || amount > shiftState.serverCashbox) {
+    toggleEmptyCashboxAlerts(true);
+    return showToast(EMPTY_CASHBOX_MSG, 'error');
+  }
 
   const p = ensurePlayer(nick);
-  shiftState.cash -= amount;
-  p.chipsOnTable = Math.max(0, p.chipsOnTable - amount);
+  const serverRes = await sendServerAction('/api/cashbox/payout', { nick: p.nick, amount });
+  if (!serverRes.ok) {
+    toggleEmptyCashboxAlerts(true);
+    return showToast(serverRes.error || EMPTY_CASHBOX_MSG, 'error');
+  }
+  if (!serverRes.fromServer) {
+    shiftState.serverCashbox -= amount;
+  }
+
+  toggleEmptyCashboxAlerts(shiftState.serverCashbox <= 0);
 
   shiftState.journal.unshift({
-    title: `Выплата из кассы игроку ${p.nick}`,
-    delta: `-${formatRub(amount)}`,
+    title: `Вывод для ${p.nick}`,
+    delta: `-${formatNum(amount)}`,
     type: 'minus',
     time: 'Только что'
   });
 
   saveShift();
   renderAllDealerViews();
-  showToast(`Выплачено ${formatRub(amount)} из кассы`, 'success');
-}
-
-function collectToCash() {
-  const nick = document.getElementById('payoutPlayerNick').value.trim() || 'Игрок';
-  const amount = Math.floor(Number(document.getElementById('payoutAmountInput').value) || 0);
-
-  if (amount <= 0) return showToast('Введите сумму больше 0 ₽', 'error');
-
-  const p = ensurePlayer(nick);
-  shiftState.cash += amount;
-  shiftState.acceptedTotal += amount;
-  p.chipsOnTable = Math.max(0, p.chipsOnTable - amount);
-
-  shiftState.journal.unshift({
-    title: `Зачисление средств в кассу от стола (${p.nick})`,
-    delta: `+${formatRub(amount)}`,
-    type: 'plus',
-    time: 'Только что'
-  });
-
-  saveShift();
-  renderAllDealerViews();
-  showToast(`В кассу добавлено ${formatRub(amount)}`, 'success');
-}
-
-function chargeTableEntry(deckLabel, fee) {
-  shiftState.cash += fee;
-  shiftState.acceptedTotal += fee;
-  shiftState.entryFeesTotal += fee;
-
-  shiftState.journal.unshift({
-    title: `Оплата входа за стол (${deckLabel}) в кассу`,
-    delta: `+${formatRub(fee)}`,
-    type: 'plus',
-    time: 'Только что'
-  });
-
-  saveShift();
-  renderAllDealerViews();
-  showToast(`Проведён вход (${deckLabel}): +${formatRub(fee)} в кассу`, 'success');
+  showToast(`Выведено ${formatNum(amount)}`, 'success');
 }
 
 function recordPlayerTurnover() {
   const nick = document.getElementById('turnoverPlayerNick').value.trim() || 'Игрок';
   const addTurn = Math.floor(Number(document.getElementById('turnoverAddInput').value) || 0);
-  if (addTurn <= 0) return showToast('Введите сумму оборота больше 0 ₽', 'error');
+  if (addTurn <= 0) return showToast('Введите оборот больше 0', 'error');
 
   const p = ensurePlayer(nick);
   const prevRank = getRankByTurnover(p.turnover);
@@ -875,8 +895,8 @@ function recordPlayerTurnover() {
   const newRank = getRankByTurnover(p.turnover);
 
   shiftState.journal.unshift({
-    title: `Оборот игрока ${p.nick}: +${formatRub(addTurn)} (итого ${formatRub(p.turnover)}, ранг ${newRank.name} · ${newRank.cashback}%)`,
-    delta: `${newRank.cashback}% CB`,
+    title: `Оборот ${p.nick}: +${formatNum(addTurn)} (итого ${formatNum(p.turnover)}, ${newRank.name})`,
+    delta: `${newRank.cashback}%`,
     type: 'plus',
     time: 'Только что'
   });
@@ -884,9 +904,9 @@ function recordPlayerTurnover() {
   saveShift();
   renderAllDealerViews();
   if (newRank.name !== prevRank.name) {
-    showToast(`${p.nick} повышен до ранга ${newRank.name} (кэшбэк ${newRank.cashback}%)`, 'warn');
+    showToast(`${p.nick}: новый ранг ${newRank.name} (${newRank.cashback}%)`, 'warn');
   } else {
-    showToast(`Записан оборот ${formatRub(addTurn)} для ${p.nick}`, 'success');
+    showToast(`Оборот ${formatNum(addTurn)} записан`, 'success');
   }
 }
 
@@ -897,8 +917,8 @@ function confirmPlayerPerk() {
 
   ensurePlayer(nick);
   shiftState.journal.unshift({
-    title: `Применена плюшка «${perk}» (${code}) для игрока ${nick}`,
-    delta: 'ПЛЮШКА',
+    title: `Плюшка «${perk}» (${code}) — ${nick}`,
+    delta: 'OK',
     type: 'plus',
     time: 'Только что'
   });
@@ -917,21 +937,35 @@ function copyCode(code) {
 function renderAllDealerViews() {
   if (!shiftState) return;
   document.getElementById('dealerNameBadge').textContent = 'ДИЛЕР: ' + shiftState.dealerName.toUpperCase();
-  document.getElementById('topCashBadge').textContent = 'Касса: ' + formatRub(shiftState.cash);
-  document.getElementById('kpiCash').textContent = formatRub(shiftState.cash);
-  document.getElementById('kpiAccepted').textContent = formatRub(shiftState.acceptedTotal);
-  document.getElementById('kpiChipsIssued').textContent = formatRub(shiftState.chipsIssuedTotal);
-  document.getElementById('kpiEntryFees').textContent = formatRub(shiftState.entryFeesTotal);
-
+  renderRecentSessions();
   renderPlayersList();
   renderJournal();
+}
+
+function renderRecentSessions() {
+  const box = document.getElementById('recentSessionsList');
+  const list = shiftState.sessions || [];
+  if (!list.length) {
+    box.innerHTML = `<div class="log-row"><div class="log-title" style="color:var(--text-muted);">Сессии ещё не введены</div></div>`;
+    return;
+  }
+
+  box.innerHTML = list.slice(0, 15).map(s => `
+    <div class="log-row">
+      <div>
+        <div class="log-title">${escapeHtml(s.gameTitle)} · ${escapeHtml(s.nick)}</div>
+        <div class="log-meta">Ставка: ${formatNum(s.bet)} · Выплата: ${formatNum(s.payout)} · ${escapeHtml(s.time)}</div>
+      </div>
+      <span class="delta-pill ${s.delta >= 0 ? 'plus' : 'minus'}">${s.delta >= 0 ? '+' : ''}${formatNum(s.delta)}</span>
+    </div>
+  `).join('');
 }
 
 function renderPlayersList() {
   const box = document.getElementById('playersList');
   const list = Object.values(shiftState.players || {});
   if (!list.length) {
-    box.innerHTML = `<div class="log-row"><div class="log-title" style="color:var(--text-muted);">Пока нет игроков за столом в этой смене</div></div>`;
+    box.innerHTML = `<div class="log-row"><div class="log-title" style="color:var(--text-muted);">Игроков пока нет</div></div>`;
     return;
   }
 
@@ -940,8 +974,8 @@ function renderPlayersList() {
     return `
       <div class="log-row">
         <div>
-          <div class="log-title">${escapeHtml(p.nick)} · Ранг ${rank.name} (кэшбэк ${rank.cashback}%)</div>
-          <div class="log-meta">Оборот: ${formatRub(p.turnover)} · Фишки за столом: ${formatRub(p.chipsOnTable)}</div>
+          <div class="log-title">${escapeHtml(p.nick)} · ${rank.name} (${rank.cashback}%)</div>
+          <div class="log-meta">Оборот: ${formatNum(p.turnover)} · Сессий: ${p.sessionsCount || 0}</div>
         </div>
         <span class="delta-pill plus">${rank.cashback}%</span>
       </div>
