@@ -16,6 +16,12 @@ const PORT = Number(process.env.PORT || 3000);
 const ROOT_DIR = __dirname;
 const ADMIN_PASS = process.env.ADMIN_PASS || '56UpahoS';
 
+const MIN_TABLE_BET = 20;
+const MAX_TABLE_BET = 100;
+const DEALER_WIN_PAYOUT = 0.78;
+const PLAYER_WITHDRAW_FEE_RATE = 0.07;
+const EMPTY_CASHBOX_MSG = 'Касса пуста, обратитесь к администратору';
+
 let DATABASE_URL =
   process.env.DATABASE_URL ||
   process.env.NEON_DATABASE_URL ||
@@ -422,7 +428,7 @@ async function createDbAdapter() {
 }
 
 // ============================================================
-// КОД КАРТЫ, АУДИТ, RTP И ДЖЕКПОТ
+// КОД КАРТЫ, АУДИТ, RTP, ДЖЕКПОТ И СЧЁТ ДИЛЕРА
 // ============================================================
 function generateCardCode() {
   const seg = () => Math.floor(1000 + Math.random() * 9000);
@@ -480,10 +486,42 @@ async function getHouseBalance(qFn = null) {
     `);
     const income = parseFloat(r.rows[0].income) || 0;
     const expense = parseFloat(r.rows[0].expense) || 0;
-    return { income, expense, balance: income - expense };
+    return { income, expense, balance: roundMoney(income - expense) };
   } catch (_) {
     return { income: 0, expense: 0, balance: 0 };
   }
+}
+
+async function ensureDealerAccount(qFn, dealerNick) {
+  const q = qFn || ((sql, p) => db.query(sql, p));
+  const cleanName = String(dealerNick || 'Дилер').trim().slice(0, 64) || 'Дилер';
+  const key = cleanName.toLowerCase();
+  await q(
+    `INSERT INTO dealer_accounts (dealer_key, dealer_name, balance, wins_count, tips_total)
+     VALUES ($1, $2, 0, 0, 0)
+     ON CONFLICT (dealer_key) DO UPDATE SET dealer_name = EXCLUDED.dealer_name`,
+    [key, cleanName]
+  );
+  const r = await q(`SELECT * FROM dealer_accounts WHERE dealer_key=$1 LIMIT 1`, [key]);
+  return r.rows[0];
+}
+
+async function ensureGuestByNick(qFn, nick) {
+  const q = qFn || ((sql, p) => db.query(sql, p));
+  const clean = String(nick || 'Игрок').trim().slice(0, 64) || 'Игрок';
+  const existing = await q(
+    `SELECT id, name FROM guests WHERE LOWER(id)=LOWER($1) OR LOWER(name)=LOWER($1) LIMIT 1`,
+    [clean]
+  );
+  if (existing.rows.length) return existing.rows[0].id;
+  const code = await generateUniqueCardCode(q);
+  await q(
+    `INSERT INTO guests (id, name, pass, rank, card_code, points, deposit_balance, bonus_balance)
+     VALUES ($1, $2, '1234', 'Bronze', $3, 0, 0, 0)
+     ON CONFLICT (id) DO NOTHING`,
+    [clean, clean, code]
+  );
+  return clean;
 }
 
 async function applyDrain(rtp, qFn = null) {
@@ -1241,6 +1279,21 @@ async function initDatabase() {
       pass TEXT,
       created_at TIMESTAMP DEFAULT NOW()
     );
+    CREATE TABLE IF NOT EXISTS dealer_accounts (
+      dealer_key TEXT PRIMARY KEY,
+      dealer_name TEXT NOT NULL,
+      balance NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      wins_count INTEGER NOT NULL DEFAULT 0,
+      tips_total NUMERIC(14, 2) NOT NULL DEFAULT 0,
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS dealer_payout_requests (
+      id SERIAL PRIMARY KEY,
+      dealer_nick TEXT NOT NULL,
+      amount NUMERIC(14, 2) NOT NULL,
+      status TEXT DEFAULT 'pending',
+      created_at TIMESTAMP DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS roulette_sessions (
       id SERIAL PRIMARY KEY,
       dealer TEXT,
@@ -1352,6 +1405,7 @@ async function initDatabase() {
     );
   `);
 
+  await db.query(`ALTER TABLE guests ADD COLUMN IF NOT EXISTS points INTEGER DEFAULT 0;`).catch(() => {});
   await db.query(`ALTER TABLE guests ADD COLUMN IF NOT EXISTS rtp NUMERIC DEFAULT 0.80;`).catch(() => {});
   await db.query(`ALTER TABLE guests ADD COLUMN IF NOT EXISTS session_profit NUMERIC DEFAULT 0;`).catch(() => {});
   await db.query(`ALTER TABLE guests ADD COLUMN IF NOT EXISTS session_turnover NUMERIC DEFAULT 0;`).catch(() => {});
@@ -1369,6 +1423,7 @@ async function initDatabase() {
   if (dlCheck.rows.length === 0) {
     await db.query(`INSERT INTO dealers (name, login, pass) VALUES ($1, $2, $3)`, ['Дилер', 'dealer', ADMIN_PASS]);
   }
+  await ensureDealerAccount(null, 'Дилер');
 
   const promoCheck = await db.query(`SELECT COUNT(*)::int AS c FROM promo_codes`);
   if (Number(promoCheck.rows[0].c) === 0) {
@@ -1382,8 +1437,8 @@ async function initDatabase() {
   if (Number(guestCount.rows[0].c) === 0) {
     const code = await generateUniqueCardCode();
     await db.query(
-      `INSERT INTO guests (id, name, pass, rank, card_code, deposit_balance, bonus_balance, card_code)
-       VALUES ('player001', 'Игрок 1', '1234', 'Bronze', $1, 1000, 500, $1)
+      `INSERT INTO guests (id, name, pass, rank, card_code, bonus_balance, deposit_balance, first_deposit_bonus_used)
+       VALUES ('player001', 'Игрок 1', '1234', 'Bronze', $1, 1000, 500, FALSE)
        ON CONFLICT (id) DO NOTHING`,
       [code]
     );
@@ -1610,7 +1665,7 @@ function buildClientBridgeJs() {
 }
 
 // ============================================================
-// ОБРАБОТЧИК API
+// ОБРАБОТЧИК API (ВКЛЮЧАЯ СВЯЗКУ ДИЛЕРА, ИГРОКА И АДМИНА)
 // ============================================================
 async function handleApi(req, res, url, method) {
   let body = {};
@@ -1621,6 +1676,354 @@ async function handleApi(req, res, url, method) {
   if (url === '/api/health' && method === 'GET') {
     const cRes = await db.query('SELECT COUNT(*)::int AS cnt FROM guests');
     return sendJSON(res, 200, { ok: true, status: 'running', playersTotal: Number(cRes.rows[0].cnt) || 0 });
+  }
+
+  // --- ПАНЕЛЬ ИГРОКА: ПРОФИЛЬ, ЧАЕВЫЕ ДИЛЕРУ, ПРОМОКОДЫ НА БАЛЛЫ, ВЫВОД (7%) ---
+  if (url.startsWith('/api/player/') && method === 'GET') {
+    const nick = decodeURIComponent(url.slice('/api/player/'.length)).trim();
+    if (!nick) return sendJSON(res, 400, { ok: false, error: 'Не указан ник игрока' });
+    const gRes = await db.query(
+      `SELECT id, name, COALESCE(points, 0)::numeric AS points, COALESCE(session_turnover, 0)::numeric AS turnover, COALESCE(deposit_balance, 0)::numeric AS deposit_balance
+       FROM guests WHERE LOWER(id)=LOWER($1) OR LOWER(name)=LOWER($1) LIMIT 1`,
+      [nick]
+    );
+    if (!gRes.rows.length) {
+      return sendJSON(res, 200, { ok: true, nick, points: 0, turnover: 0, balance: 0 });
+    }
+    const row = gRes.rows[0];
+    return sendJSON(res, 200, {
+      ok: true,
+      nick: row.name || row.id,
+      points: Number(row.points) || 0,
+      turnover: Number(row.turnover) || 0,
+      balance: roundMoney(row.deposit_balance)
+    });
+  }
+
+  if (url === '/api/tips' && method === 'POST') {
+    const amount = roundMoney(body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return sendJSON(res, 400, { ok: false, error: 'Сумма чаевых должна быть больше 0' });
+    }
+    const fromPlayer = String(body.fromPlayer || body.nick || 'Игрок').trim().slice(0, 64) || 'Игрок';
+    const dealerNick = String(body.dealerNick || 'Дилер').trim().slice(0, 64) || 'Дилер';
+
+    const result = await db.withTransaction(async (q) => {
+      const dAcc = await ensureDealerAccount(q, dealerNick);
+      const upd = await q(
+        `UPDATE dealer_accounts
+         SET balance = ROUND((balance + $1)::numeric, 2),
+             tips_total = ROUND((tips_total + $1)::numeric, 2),
+             updated_at = NOW()
+         WHERE dealer_key = $2
+         RETURNING balance, tips_total`,
+        [amount, dAcc.dealer_key]
+      );
+      await q(
+        `INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`,
+        [todayStr(), amount, `Чаевые от ${fromPlayer} дилеру ${dAcc.dealer_name}`]
+      );
+      return {
+        dealerBalance: roundMoney(upd.rows[0].balance),
+        tipsTotal: roundMoney(upd.rows[0].tips_total)
+      };
+    });
+
+    return sendJSON(res, 200, { ok: true, amount, ...result });
+  }
+
+  if (url === '/api/promo/redeem' && method === 'POST') {
+    const code = String(body.code || '').trim().toUpperCase();
+    if (!code) return sendJSON(res, 400, { ok: false, error: 'Введите промокод' });
+    const nick = String(body.nick || body.guest_id || 'Игрок').trim().slice(0, 64) || 'Игрок';
+
+    const out = await db.withTransaction(async (q) => {
+      const pRes = await q(`SELECT * FROM promo_codes WHERE code=$1 AND active=TRUE LIMIT 1 FOR UPDATE`, [code]);
+      if (!pRes.rows.length) {
+        return { error: 'Промокод не найден или неактивен', status: 404 };
+      }
+      const promo = pRes.rows[0];
+      if (String(promo.type || '').toLowerCase() !== 'points') {
+        return { error: 'Этот промокод предназначен не для баллов', status: 400 };
+      }
+      if (promo.max_uses > 0 && promo.used_count >= promo.max_uses) {
+        return { error: 'Лимит активаций промокода исчерпан', status: 409 };
+      }
+
+      const guestId = await ensureGuestByNick(q, nick);
+      const dup = await q(`SELECT 1 FROM promo_activations WHERE guest_id=$1 AND promo_id=$2 LIMIT 1`, [guestId, promo.id]);
+      if (dup.rows.length) {
+        return { error: 'Вы уже активировали этот промокод', status: 409 };
+      }
+
+      const pts = roundMoney(promo.value);
+      await q(`INSERT INTO promo_activations (guest_id, promo_id, code, amount) VALUES ($1, $2, $3, $4)`, [guestId, promo.id, code, pts]);
+      await q(`UPDATE promo_codes SET used_count = used_count + 1 WHERE id=$1`, [promo.id]);
+      const gUpd = await q(
+        `UPDATE guests SET points = COALESCE(points, 0) + $1 WHERE id=$2 RETURNING points`,
+        [pts, guestId]
+      );
+      return {
+        status: 200,
+        code,
+        points: pts,
+        totalPoints: Number(gUpd.rows[0]?.points ?? pts)
+      };
+    });
+
+    if (out.error) return sendJSON(res, out.status || 400, { ok: false, error: out.error });
+    return sendJSON(res, 200, { ok: true, code: out.code, points: out.points, totalPoints: out.totalPoints });
+  }
+
+  if (url === '/api/player/withdraw' && method === 'POST') {
+    const amount = roundMoney(body.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return sendJSON(res, 400, { ok: false, error: 'Сумма вывода должна быть больше 0' });
+    }
+    const nick = String(body.nick || 'Игрок').trim().slice(0, 64) || 'Игрок';
+    const fee = roundMoney(amount * PLAYER_WITHDRAW_FEE_RATE);
+    const net = roundMoney(amount - fee);
+
+    await db.withTransaction(async (q) => {
+      await ensureGuestByNick(q, nick);
+      await q(
+        `INSERT INTO withdrawals (date, nick, email, sum, fee, net, status)
+         VALUES ($1, $2, $3, $4, $5, $6, 'pending')`,
+        [todayStr(), nick, String(body.details || ''), amount, fee, net]
+      );
+      if (fee > 0) {
+        await q(
+          `INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`,
+          [todayStr(), fee, `Комиссия 7% с вывода игрока ${nick} (сумма ${amount})`]
+        );
+      }
+    });
+
+    return sendJSON(res, 200, { ok: true, amount, fee, net });
+  }
+
+  // --- ПАНЕЛЬ ДИЛЕРА: КАССА, СЧЁТ ДИЛЕРА, СЕССИИ (20-100, +0.78), ПРОМО НА БАЛЛЫ, ВЫВОД ---
+  if (url === '/api/dealer/state' && method === 'GET') {
+    const u = new URL(req.url, 'http://x');
+    const dealerNick = String(u.searchParams.get('dealerNick') || 'Дилер').trim() || 'Дилер';
+    const house = await getHouseBalance();
+    const dAcc = await ensureDealerAccount(null, dealerNick);
+    return sendJSON(res, 200, {
+      ok: true,
+      cashbox: house.balance,
+      dealerNick: dAcc.dealer_name,
+      dealerBalance: roundMoney(dAcc.balance),
+      winsCount: Number(dAcc.wins_count) || 0,
+      tipsTotal: roundMoney(dAcc.tips_total) || 0
+    });
+  }
+
+  if (url === '/api/dealer/session' && method === 'POST') {
+    const game = String(body.game || '').trim().toLowerCase();
+    const bet = roundMoney(body.bet);
+    const outcome = String(body.outcome || '').trim().toLowerCase();
+    const payout = roundMoney(body.payout ?? 0);
+    const nick = String(body.nick || 'Игрок').trim().slice(0, 64) || 'Игрок';
+    const dealerNick = String(body.dealerNick || 'Дилер').trim().slice(0, 64) || 'Дилер';
+
+    if (!['blackjack', 'baccarat', 'roulette'].includes(game)) {
+      return sendJSON(res, 400, { ok: false, error: 'Неизвестный режим игры' });
+    }
+    if (!Number.isFinite(bet) || bet < MIN_TABLE_BET || bet > MAX_TABLE_BET) {
+      return sendJSON(res, 400, {
+        ok: false,
+        error: `Лимит ставок за столом: от ${MIN_TABLE_BET} до ${MAX_TABLE_BET}`
+      });
+    }
+    if (!['dealer', 'player', 'tie'].includes(outcome)) {
+      return sendJSON(res, 400, { ok: false, error: 'Некорректный исход раздачи' });
+    }
+    if (!Number.isFinite(payout) || payout < 0) {
+      return sendJSON(res, 400, { ok: false, error: 'Некорректная сумма выплаты' });
+    }
+
+    const txRes = await db.withTransaction(async (q) => {
+      const house = await getHouseBalance(q);
+      const projectedCashbox = roundMoney(house.balance + bet - payout);
+
+      if (payout > 0 && (house.balance <= 0 || projectedCashbox < 0)) {
+        return { error: EMPTY_CASHBOX_MSG, status: 409 };
+      }
+
+      const dAcc = await ensureDealerAccount(q, dealerNick);
+      await ensureGuestByNick(q, nick);
+
+      if (bet > 0) {
+        await q(
+          `INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`,
+          [todayStr(), bet, `Ставка ${game} (${nick}, дилер ${dAcc.dealer_name})`]
+        );
+      }
+      if (payout > 0) {
+        await q(
+          `INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`,
+          [todayStr(), payout, `Выплата ${game} (${nick}, дилер ${dAcc.dealer_name})`]
+        );
+      }
+
+      let dealerBalance = roundMoney(dAcc.balance);
+      let winsCount = Number(dAcc.wins_count) || 0;
+      if (outcome === 'dealer') {
+        const upd = await q(
+          `UPDATE dealer_accounts
+           SET balance = ROUND((balance + $1)::numeric, 2),
+               wins_count = wins_count + 1,
+               updated_at = NOW()
+           WHERE dealer_key = $2
+           RETURNING balance, wins_count`,
+          [DEALER_WIN_PAYOUT, dAcc.dealer_key]
+        );
+        dealerBalance = roundMoney(upd.rows[0].balance);
+        winsCount = Number(upd.rows[0].wins_count);
+      }
+
+      await q(
+        `INSERT INTO game_history (game, player_name, bet, result, multiplier, status, guest_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [game, nick, bet, payout, bet > 0 ? roundMoney(payout / bet) : 0, outcome, nick]
+      );
+
+      const nextHouse = await getHouseBalance(q);
+      return {
+        status: 200,
+        cashbox: nextHouse.balance,
+        dealerBalance,
+        winsCount
+      };
+    });
+
+    if (txRes.error) {
+      return sendJSON(res, txRes.status || 400, { ok: false, error: txRes.error });
+    }
+
+    return sendJSON(res, 200, {
+      ok: true,
+      cashbox: txRes.cashbox,
+      dealerBalance: txRes.dealerBalance,
+      winsCount: txRes.winsCount
+    });
+  }
+
+  if (url === '/api/dealer/promo/points' && method === 'POST') {
+    if (body.currency && String(body.currency).toLowerCase() !== 'points') {
+      return sendJSON(res, 403, { ok: false, error: 'Дилер может выдавать промокоды только на баллы' });
+    }
+    const code = String(body.code || '').trim().toUpperCase().slice(0, 32);
+    const points = roundMoney(body.points);
+    if (!code || !Number.isFinite(points) || points <= 0) {
+      return sendJSON(res, 400, { ok: false, error: 'Укажите код и количество баллов больше 0' });
+    }
+    const nick = String(body.nick || '').trim().slice(0, 64);
+    const dealerNick = String(body.dealerNick || 'Дилер').trim().slice(0, 64) || 'Дилер';
+
+    await db.withTransaction(async (q) => {
+      await ensureDealerAccount(q, dealerNick);
+      if (nick) await ensureGuestByNick(q, nick);
+      await q(
+        `INSERT INTO promo_codes (code, type, value, min_deposit, max_uses, used_count, active)
+         VALUES ($1, 'points', $2, 0, 1, 0, TRUE)
+         ON CONFLICT (code) DO UPDATE
+         SET type = 'points', value = EXCLUDED.value, active = TRUE`,
+        [code, points]
+      );
+      await logAdminAction('dealer_promo_points', code, JSON.stringify({ points, nick, dealerNick }));
+    });
+
+    return sendJSON(res, 200, { ok: true, code, points, type: 'points' });
+  }
+
+  if (url === '/api/dealer/payout-request' && method === 'POST') {
+    const dealerNick = String(body.dealerNick || 'Дилер').trim().slice(0, 64) || 'Дилер';
+
+    const out = await db.withTransaction(async (q) => {
+      const dAcc = await ensureDealerAccount(q, dealerNick);
+      const curBal = roundMoney(dAcc.balance);
+      if (curBal <= 0) {
+        return { error: 'На счёте дилера нет средств для вывода', status: 400 };
+      }
+
+      await q(
+        `UPDATE dealer_accounts SET balance = 0, updated_at = NOW() WHERE dealer_key = $1`,
+        [dAcc.dealer_key]
+      );
+      const ins = await q(
+        `INSERT INTO dealer_payout_requests (dealer_nick, amount, status)
+         VALUES ($1, $2, 'pending') RETURNING id`,
+        [dAcc.dealer_name, curBal]
+      );
+      return {
+        status: 200,
+        requestId: ins.rows[0].id,
+        amount: curBal,
+        dealerBalance: 0
+      };
+    });
+
+    if (out.error) return sendJSON(res, out.status || 400, { ok: false, error: out.error });
+    return sendJSON(res, 200, {
+      ok: true,
+      requestId: out.requestId,
+      amount: out.amount,
+      dealerBalance: out.dealerBalance
+    });
+  }
+
+  // --- АДМИН-ПАНЕЛЬ: ЗАЯВКИ ДИЛЕРОВ ---
+  if (url === '/api/admin/dealer/payout-requests' && method === 'GET') {
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { ok: false, error: 'Нет доступа' });
+    const r = await db.query(
+      `SELECT id, dealer_nick AS "dealerNick", amount::numeric AS amount, status, created_at AS date
+       FROM dealer_payout_requests ORDER BY id DESC LIMIT 100`
+    );
+    return sendJSON(res, 200, r.rows);
+  }
+
+  if (url === '/api/admin/dealer/payout-requests/decide' && method === 'POST') {
+    if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { ok: false, error: 'Нет доступа' });
+    const id = parseInt(body.id, 10) || 0;
+    const status = String(body.status || '').trim().toLowerCase();
+    if (!id || !['approved', 'rejected'].includes(status)) {
+      return sendJSON(res, 400, { ok: false, error: 'Неверные параметры' });
+    }
+
+    const resTx = await db.withTransaction(async (q) => {
+      const qRow = await q(`SELECT * FROM dealer_payout_requests WHERE id=$1 LIMIT 1 FOR UPDATE`, [id]);
+      if (!qRow.rows.length) return { error: 'Заявка не найдена', status: 404 };
+      const reqRow = qRow.rows[0];
+      if (String(reqRow.status).toLowerCase() !== 'pending') {
+        return { error: 'Заявка уже обработана', status: 409 };
+      }
+
+      const amt = roundMoney(reqRow.amount);
+      if (status === 'approved') {
+        const house = await getHouseBalance(q);
+        if (house.balance < amt) {
+          return { error: EMPTY_CASHBOX_MSG, status: 409 };
+        }
+        await q(
+          `INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`,
+          [todayStr(), amt, `Выплата дилеру ${reqRow.dealer_nick} по заявке #${id}`]
+        );
+      } else {
+        const dAcc = await ensureDealerAccount(q, reqRow.dealer_nick);
+        await q(
+          `UPDATE dealer_accounts SET balance = ROUND((balance + $1)::numeric, 2), updated_at = NOW() WHERE dealer_key = $2`,
+          [amt, dAcc.dealer_key]
+        );
+      }
+
+      await q(`UPDATE dealer_payout_requests SET status=$1 WHERE id=$2`, [status, id]);
+      return { status: 200, id, statusDecided: status };
+    });
+
+    if (resTx.error) return sendJSON(res, resTx.status || 400, { ok: false, error: resTx.error });
+    await logAdminAction('dealer_payout_' + status, 'dealer_payout#' + id, null);
+    return sendJSON(res, 200, { ok: true, id: resTx.id, status: resTx.statusDecided });
   }
 
   // --- Авторизация kw_users + guests ---
@@ -2397,10 +2800,10 @@ async function handleApi(req, res, url, method) {
     if (dep < sum) return sendJSON(res, 400, { error: `Доступно: ${dep.toFixed(2)} ₽` });
     await db.query('UPDATE guests SET deposit_balance = deposit_balance - $1 WHERE id=$2', [sum, g.id]);
     await syncUserBalance(g.id, { action: 'get' });
-    const fee = Math.round(sum * 0.15 * 100) / 100;
+    const fee = Math.round(sum * PLAYER_WITHDRAW_FEE_RATE * 100) / 100;
     const net = Math.round((sum - fee) * 100) / 100;
     const r = await db.query(`INSERT INTO withdrawals (date, nick, email, sum, fee, net, status) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [todayStr(), g.name, body.email || '', sum, fee, net, 'pending']);
-    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'расход', $2, $3)`, [todayStr(), sum, `Withdraw request (${g.name})`]);
+    await db.query(`INSERT INTO online (date, type, sum, note) VALUES ($1, 'доход', $2, $3)`, [todayStr(), fee, `Withdraw fee 7% (${g.name})`]);
     return sendJSON(res, 200, { ok: true, withdrawal: r.rows[0] });
   }
 
@@ -2545,6 +2948,13 @@ async function handleApi(req, res, url, method) {
     if (alreadyUsed.rows.length) return sendJSON(res, 400, { error: 'Вы уже активировали этот промокод' });
 
     const amount = parseFloat(promo.value) || 0;
+    if (String(promo.type || '').toLowerCase() === 'points') {
+      await db.query(`INSERT INTO promo_activations (guest_id, promo_id, code, amount) VALUES ($1, $2, $3, $4)`, [guestId, promo.id, code, amount]);
+      await db.query(`UPDATE promo_codes SET used_count = used_count + 1 WHERE id=$1`, [promo.id]);
+      const gUpd = await db.query(`UPDATE guests SET points = COALESCE(points, 0) + $1 WHERE id=$2 RETURNING points`, [amount, guestId]);
+      return sendJSON(res, 200, { ok: true, type: 'points', points: amount, totalPoints: Number(gUpd.rows[0]?.points ?? amount) });
+    }
+
     const wagerReq = amount * 5;
     await db.query(`INSERT INTO promo_activations (guest_id, promo_id, code, amount) VALUES ($1, $2, $3, $4)`, [guestId, promo.id, code, amount]);
     await db.query(
@@ -2565,9 +2975,17 @@ async function handleApi(req, res, url, method) {
   if (url === '/api/admin/pending-count' && method === 'GET') {
     const dRes = await db.query(`SELECT COUNT(*)::int AS c FROM deposits WHERE status='pending'`);
     const wRes = await db.query(`SELECT COUNT(*)::int AS c FROM withdrawals WHERE status='pending'`);
+    const dpRes = await db.query(`SELECT COUNT(*)::int AS c FROM dealer_payout_requests WHERE status='pending'`);
     const depCount = Number(dRes.rows[0]?.c || 0);
     const wCount = Number(wRes.rows[0]?.c || 0);
-    return sendJSON(res, 200, { ok: true, deposits: depCount, withdrawals: wCount, total: depCount + wCount });
+    const dpCount = Number(dpRes.rows[0]?.c || 0);
+    return sendJSON(res, 200, {
+      ok: true,
+      deposits: depCount,
+      withdrawals: wCount,
+      dealerPayouts: dpCount,
+      total: depCount + wCount + dpCount
+    });
   }
 
   if (url === '/api/admin/house/log' && method === 'GET') {
@@ -2603,7 +3021,7 @@ async function handleApi(req, res, url, method) {
     const r = await db.query(`SELECT COALESCE(SUM(CASE WHEN type = 'доход' THEN sum ELSE 0 END), 0)::numeric AS income, COALESCE(SUM(CASE WHEN type = 'расход' THEN sum ELSE 0 END), 0)::numeric AS expense FROM online`);
     const income = parseFloat(r.rows[0].income) || 0;
     const expense = parseFloat(r.rows[0].expense) || 0;
-    return sendJSON(res, 200, { treasury: income - expense, today: { turnover: income + expense, expense } });
+    return sendJSON(res, 200, { treasury: roundMoney(income - expense), today: { turnover: roundMoney(income + expense), expense: roundMoney(expense) } });
   }
 
   if (url === '/api/admin/guest/dossier' && method === 'GET') {
@@ -2642,6 +3060,11 @@ async function handleApi(req, res, url, method) {
        ORDER BY created_at DESC LIMIT 20`,
       [guestId]
     );
+    const tipsRes = await db.query(
+      `SELECT COALESCE(SUM(sum), 0)::numeric AS tips_sent
+       FROM online WHERE type='доход' AND note ILIKE $1`,
+      [`Чаевые от ${g.name || guestId} %`]
+    );
 
     const turnover = parseFloat(g.session_turnover) || 0;
     const profit = parseFloat(g.session_profit) || 0;
@@ -2654,6 +3077,7 @@ async function handleApi(req, res, url, method) {
       finance: {
         turnover,
         profit,
+        tips_sent: roundMoney(tipsRes.rows[0]?.tips_sent || 0),
         expected_loss: expectedLoss,
         real_rtp: realRtp
       },
@@ -2711,9 +3135,10 @@ async function handleApi(req, res, url, method) {
     }
 
     await db.withTransaction(async (q) => {
-      await q('TRUNCATE TABLE kw_sessions, bonus_sessions, promo_activations, promo_codes, miner_games, crash_bets, roulette_bets, roulette_rounds, roulette_sessions, blackjack_sessions, baccarat_sessions, game_history, deposits, withdrawals, online, daily_claims, dealer_reviews, news, admin_actions, kw_users, guests RESTART IDENTITY CASCADE');
+      await q('TRUNCATE TABLE kw_sessions, bonus_sessions, promo_activations, promo_codes, miner_games, crash_bets, roulette_bets, roulette_rounds, roulette_sessions, blackjack_sessions, baccarat_sessions, game_history, deposits, withdrawals, online, daily_claims, dealer_reviews, news, admin_actions, dealer_payout_requests, dealer_accounts, kw_users, guests RESTART IDENTITY CASCADE');
       await q('INSERT INTO jackpot (id, amount) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount', [JACKPOT_BASE]);
       await q('INSERT INTO dealers (name, login, pass) VALUES ($1, $2, $3) ON CONFLICT (login) DO NOTHING', ['Дилер', 'dealer', ADMIN_PASS]);
+      await ensureDealerAccount(q, 'Дилер');
     });
 
     crashState.bets.clear();
@@ -2767,6 +3192,7 @@ async function handleApi(req, res, url, method) {
   if (url === '/api/admin/promo/create' && method === 'POST') {
     if (!isAdminAuthorized(req, body)) return sendJSON(res, 401, { error: 'Нет доступа' });
     const code = String(body.code || '').trim().toUpperCase();
+    const promoType = String(body.type || 'bonus').trim().toLowerCase() === 'points' ? 'points' : 'bonus';
     const value = roundMoney(body.value);
     const minDeposit = Math.max(0, roundMoney(body.min_deposit || 0));
     const maxUses = Math.max(0, parseInt(body.max_uses, 10) || 0);
@@ -2778,11 +3204,11 @@ async function handleApi(req, res, url, method) {
 
     await db.query(
       `INSERT INTO promo_codes (code, type, value, min_deposit, max_uses, used_count, active)
-       VALUES ($1, 'bonus', $2, $3, $4, 0, TRUE)`,
-      [code, value, minDeposit, maxUses]
+       VALUES ($1, $2, $3, $4, $5, 0, TRUE)`,
+      [code, promoType, value, minDeposit, maxUses]
     );
-    await logAdminAction('promo_create', code, JSON.stringify({ value, minDeposit, maxUses }));
-    return sendJSON(res, 200, { ok: true, code });
+    await logAdminAction('promo_create', code, JSON.stringify({ type: promoType, value, minDeposit, maxUses }));
+    return sendJSON(res, 200, { ok: true, code, type: promoType });
   }
 
   if (url === '/api/admin/promo/toggle' && method === 'POST') {
