@@ -153,15 +153,6 @@
     padding: 5px 11px;
     border-radius: 999px;
   }
-  .cash-pill {
-    background: rgba(0, 230, 118, 0.14);
-    border: 1px solid rgba(0, 230, 118, 0.35);
-    color: var(--accent-green);
-    font-size: 11px;
-    font-weight: 900;
-    padding: 5px 11px;
-    border-radius: 999px;
-  }
   .tips-pill {
     background: rgba(241, 196, 15, 0.14);
     border: 1px solid rgba(241, 196, 15, 0.35);
@@ -306,19 +297,6 @@
     flex-wrap: wrap;
   }
   .summary-line strong { color: var(--accent); }
-
-  .alert-empty {
-    background: rgba(255, 77, 77, 0.14);
-    border: 1px solid rgba(255, 77, 77, 0.45);
-    color: var(--accent-red);
-    border-radius: var(--radius-sm);
-    padding: 12px 14px;
-    font-size: 13px;
-    font-weight: 800;
-    display: none;
-    margin-bottom: 12px;
-  }
-  .alert-empty.show { display: block; }
 
   .roulette-wrap {
     display: flex;
@@ -480,11 +458,9 @@
   <div class="brand-wrap">
     <div class="logo">KINGWIN</div>
     <div class="dealer-badge" id="dealerBadge">ДИЛЕР</div>
-    <div class="cash-pill" id="cashboxBadge">Касса: 0.00 ₽</div>
     <div class="tips-pill" id="dealerTipsBadge">Счёт дилера: 0.00</div>
   </div>
   <div class="top-right">
-    <button type="button" class="btn-ghost btn-gold" style="color:#161003;border:none;" onclick="requestDealerTipsPayout()">Вывести счёт дилера</button>
     <button type="button" class="btn-ghost" onclick="syncWithServer(true)">Обновить</button>
     <button type="button" class="btn-ghost danger" onclick="logoutDealer()">Выйти</button>
   </div>
@@ -504,8 +480,6 @@
         <span style="font-size:12px;color:var(--accent);font-weight:800;">Ставка: от 20 до 100</span>
       </div>
 
-      <div class="alert-empty" id="emptyCashAlert">Касса пуста, обратитесь к администратору</div>
-
       <div class="game-switch">
         <button type="button" class="game-btn active" id="btn-blackjack" onclick="selectGame('blackjack')">Блэкджек</button>
         <button type="button" class="game-btn" id="btn-baccarat" onclick="selectGame('baccarat')">Баккара</button>
@@ -514,7 +488,7 @@
 
       <div class="form-box" id="cardGameBox">
         <div class="input-row">
-          <input type="text" id="cardPlayerNick" placeholder="Ник игрока">
+          <input type="text" id="cardPlayerNick" placeholder="Ник игрока (любой или из базы)">
           <input type="number" id="cardBetInput" min="20" max="100" step="1" value="20" placeholder="Ставка (20-100)" oninput="recalcCardSession()">
           <select id="cardOutcomeSelect" onchange="recalcCardSession()">
             <option value="player">Победа игрока (1:1)</option>
@@ -522,17 +496,17 @@
             <option value="push">Ничья / Пуш</option>
             <option value="dealer">Победа дилера</option>
           </select>
-          <button type="button" class="btn-primary btn-cyan" onclick="submitCardSession()">Провести в кассу</button>
+          <button type="button" class="btn-primary btn-cyan" onclick="submitCardSession()">Провести раздачу</button>
         </div>
         <div class="summary-line">
-          <span id="cardCalcText">Выплата: 40 | В кассу: -20</span>
+          <span id="cardCalcText">Выплата игроку: 40</span>
           <span id="cardDealerCutText">За победу дилера на счёт дилера: +0.78</span>
         </div>
       </div>
 
       <div class="form-box" id="rouletteGameBox" style="display:none;">
         <div class="input-row">
-          <input type="text" id="roulettePlayerNick" placeholder="Ник игрока">
+          <input type="text" id="roulettePlayerNick" placeholder="Ник игрока (любой или из базы)">
           <input type="number" id="rouletteChipInput" min="1" max="100" step="1" value="10" placeholder="Сумма фишки">
           <select id="rouletteWinningSelect" onchange="recalcRouletteSession()">
             <option value="">Выпавший номер / исход для расчёта</option>
@@ -543,7 +517,7 @@
 
         <div class="summary-line">
           <span id="rouletteTotalBetText">Сумма ставок на поле: 0 (лимит: 20-100)</span>
-          <span id="rouletteCalcText">Выплата: 0 | Изменение кассы: 0</span>
+          <span id="rouletteCalcText">Выплата игроку: 0</span>
         </div>
 
         <div class="roulette-wrap">
@@ -604,7 +578,7 @@
       </div>
       <div class="form-box">
         <div class="input-row">
-          <input type="text" id="promoPlayerNick" placeholder="Ник игрока">
+          <input type="text" id="promoPlayerNick" placeholder="Ник игрока (любой или из базы)">
           <input type="text" id="promoCodeInput" placeholder="Код промокода (например: BONUS25)">
           <input type="number" id="promoPointsInput" min="1" step="1" value="25" placeholder="Количество баллов">
           <button type="button" class="btn-primary btn-cyan" onclick="issuePointsPromo()">Выдать баллы</button>
@@ -614,26 +588,25 @@
 
     <div class="panel">
       <div class="panel-header">
-        <h3>Вывод игрока с комиссией 7% в кассу</h3>
-        <span style="font-size:12px;color:var(--gold);font-weight:800;">Комиссия в кассу: 7%</span>
+        <h3>Вывод средств дилера</h3>
+        <span style="font-size:12px;color:var(--gold);font-weight:800;">Комиссия: 7%</span>
       </div>
-      <div class="alert-empty" id="withdrawEmptyAlert">Касса пуста, обратитесь к администратору</div>
       <div class="form-box">
         <div class="input-row">
-          <input type="text" id="withdrawPlayerNick" placeholder="Ник игрока">
-          <input type="number" id="withdrawAmountInput" min="1" step="1" value="100" placeholder="Сумма вывода игрока" oninput="recalcWithdrawFee()">
-          <button type="button" class="btn-primary btn-gold" onclick="processPlayerWithdraw()">Оформить вывод (7%)</button>
+          <input type="number" id="dealerWithdrawInput" min="0.01" step="0.01" placeholder="Сумма к выводу со счёта дилера" oninput="recalcDealerWithdraw()">
+          <button type="button" class="btn-ghost" onclick="fillMaxDealerWithdraw()">Весь счёт</button>
+          <button type="button" class="btn-primary btn-gold" onclick="requestDealerWithdraw()">Отправить на вывод (7%)</button>
         </div>
-        <div class="summary-line" id="withdrawFeePreview">
-          <span>Комиссия 7% в кассу: 7.00</span>
-          <span>Итого к выдаче игроку: 93.00</span>
+        <div class="summary-line" id="dealerWithdrawPreview">
+          <span>Доступно на счёте дилера: 0.00</span>
+          <span>Комиссия 7%: 0.00 | К получению: 0.00</span>
         </div>
       </div>
     </div>
 
     <div class="panel">
       <div class="panel-header">
-        <h3>Журнал промокодов, выводов и заявок дилера</h3>
+        <h3>Журнал промокодов и заявок на вывод</h3>
       </div>
       <div class="log-list" id="promosLog"></div>
     </div>
@@ -648,8 +621,7 @@ const DEALER_STORAGE_KEY = 'kingwin_dealer_panel_state_v1';
 const MIN_BET = 20;
 const MAX_BET = 100;
 const DEALER_WIN_CUT = 0.78;
-const WITHDRAW_FEE_RATE = 0.07;
-const EMPTY_CASHBOX_TEXT = 'Касса пуста, обратитесь к администратору';
+const DEALER_WITHDRAW_FEE_RATE = 0.07;
 const RED_NUMBERS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
 const GAME_NAMES = { blackjack: 'Блэкджек', baccarat: 'Баккара', roulette: 'Рулетка' };
 
@@ -667,7 +639,7 @@ function fmtFixed2(num) {
 }
 
 function createDefaultState(dealerNick = 'Дилер') {
-  return { dealerNick, cashbox: 0, dealerBalance: 0, sessions: [], activityLog: [] };
+  return { dealerNick, dealerBalance: 0, sessions: [], activityLog: [] };
 }
 
 function saveState() {
@@ -688,20 +660,11 @@ function parseNum(val) {
   return null;
 }
 
-function applyBalancesFromPayload(data) {
+function applyDealerBalanceFromPayload(data) {
   if (!state || !data || typeof data !== 'object') return;
-  const rawCash = data.treasury ?? data.cashbox ?? data.balance;
   const rawDealer = data.dealerBalance ?? data.dealer_balance;
-  const parsedCash = parseNum(rawCash);
   const parsedDealer = parseNum(rawDealer);
-  if (parsedCash !== null) state.cashbox = parsedCash;
   if (parsedDealer !== null) state.dealerBalance = parsedDealer;
-}
-
-function syncEmptyAlerts() {
-  const isEmpty = !state || Number(state.cashbox) <= 0;
-  document.getElementById('emptyCashAlert')?.classList.toggle('show', isEmpty);
-  document.getElementById('withdrawEmptyAlert')?.classList.toggle('show', isEmpty);
 }
 
 async function callServer(endpoint, payload) {
@@ -712,20 +675,21 @@ async function callServer(endpoint, payload) {
       body: JSON.stringify(payload)
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: data.error || EMPTY_CASHBOX_TEXT };
-    applyBalancesFromPayload(data);
+    if (!res.ok) return { ok: false, error: data.error || 'Ошибка запроса к серверу' };
+    applyDealerBalanceFromPayload(data);
     return { ok: true, data };
   } catch (e) {
     return { ok: false, error: 'Нет связи с сервером' };
   }
 }
 
-async function fetchInitialBalances() {
+async function fetchDealerStats() {
+  if (!state) return false;
   try {
-    const res = await fetch('/api/admin/house/stats', { cache: 'no-store' });
+    const res = await fetch('/api/dealer/stats?dealerNick=' + encodeURIComponent(state.dealerNick), { cache: 'no-store' });
     if (!res.ok) return false;
     const data = await res.json();
-    applyBalancesFromPayload(data);
+    applyDealerBalanceFromPayload(data);
     return true;
   } catch (e) {
     return false;
@@ -733,11 +697,11 @@ async function fetchInitialBalances() {
 }
 
 async function syncWithServer(notify = false) {
-  const ok = await fetchInitialBalances();
+  const ok = await fetchDealerStats();
   saveState();
   renderAll();
   if (notify) {
-    showToast(ok ? 'Касса синхронизирована' : 'Не удалось обновить кассу', ok ? 'success' : 'warn');
+    showToast(ok ? 'Данные обновлены' : 'Не удалось обновить данные', ok ? 'success' : 'warn');
   }
 }
 
@@ -745,7 +709,7 @@ function startPolling() {
   stopPolling();
   pollTimer = setInterval(() => {
     if (!state || document.hidden) return;
-    fetchInitialBalances().then((ok) => {
+    fetchDealerStats().then((ok) => {
       if (ok) {
         saveState();
         renderAll();
@@ -805,7 +769,7 @@ function openPanel() {
   document.getElementById('mainContent').style.display = 'flex';
   recalcCardSession();
   recalcRouletteSession();
-  recalcWithdrawFee();
+  recalcDealerWithdraw();
   renderAll();
 }
 
@@ -837,9 +801,7 @@ function recalcCardSession() {
   const bet = Number(document.getElementById('cardBetInput')?.value) || 0;
   const outcome = document.getElementById('cardOutcomeSelect')?.value || 'player';
   const payout = calcCardPayout(bet, outcome);
-  const cashDelta = bet - payout;
-  document.getElementById('cardCalcText').textContent =
-    `Выплата: ${fmt(payout)} | В кассу: ${cashDelta >= 0 ? '+' : ''}${fmt(cashDelta)}`;
+  document.getElementById('cardCalcText').textContent = `Выплата игроку: ${fmt(payout)}`;
   document.getElementById('cardDealerCutText').textContent =
     outcome === 'dealer'
       ? `Раздача за дилером: +${fmtFixed2(DEALER_WIN_CUT)} на счёт дилера`
@@ -856,12 +818,6 @@ async function submitCardSession() {
   }
 
   const payout = calcCardPayout(bet, outcome);
-  const netNeeded = Math.max(0, payout - bet);
-  if (netNeeded > 0 && state.cashbox < netNeeded) {
-    syncEmptyAlerts();
-    return showToast(EMPTY_CASHBOX_TEXT, 'error');
-  }
-
   const dealerCut = outcome === 'dealer' ? DEALER_WIN_CUT : 0;
   const serverRes = await callServer('/api/session', {
     dealerNick: state.dealerNick,
@@ -874,19 +830,17 @@ async function submitCardSession() {
   });
 
   if (!serverRes.ok) {
-    syncEmptyAlerts();
-    return showToast(serverRes.error || EMPTY_CASHBOX_TEXT, 'error');
+    return showToast(serverRes.error || 'Не удалось провести раздачу', 'error');
   }
 
   state.dealerBalance = Number((state.dealerBalance + dealerCut).toFixed(2));
   const gameName = GAME_NAMES[currentGame];
-  const cashDelta = bet - payout;
 
   state.sessions.unshift({
     title: `${gameName} · ${nick}`,
     meta: `Ставка: ${fmt(bet)} | Исход: ${outcome} | Выплата: ${fmt(payout)}${dealerCut ? ' | Дилеру: +0.78' : ''}`,
-    delta: `${cashDelta >= 0 ? '+' : ''}${fmt(cashDelta)}`,
-    type: cashDelta >= 0 ? 'plus' : 'minus'
+    delta: dealerCut > 0 ? `+${fmtFixed2(dealerCut)}` : `Выплата ${fmt(payout)}`,
+    type: dealerCut > 0 ? 'plus' : 'minus'
   });
 
   if (dealerCut > 0) {
@@ -900,7 +854,7 @@ async function submitCardSession() {
 
   saveState();
   renderAll();
-  showToast(`Сессия (${gameName}) проведена`, 'success');
+  showToast(`Раздача (${gameName}) проведена`, 'success');
 }
 
 function buildRouletteBoard() {
@@ -973,11 +927,9 @@ function recalcRouletteSession() {
   const totalBet = Object.values(rouletteBets).reduce((s, v) => s + v, 0);
   const winKey = document.getElementById('rouletteWinningSelect')?.value || '';
   const payout = calcRoulettePayout(rouletteBets, winKey);
-  const cashDelta = totalBet - payout;
   document.getElementById('rouletteTotalBetText').textContent =
     `Сумма ставок на поле: ${fmt(totalBet)} (лимит: ${MIN_BET}-${MAX_BET})`;
-  document.getElementById('rouletteCalcText').textContent =
-    `Выплата: ${fmt(payout)} | Изменение кассы: ${cashDelta >= 0 ? '+' : ''}${fmt(cashDelta)}`;
+  document.getElementById('rouletteCalcText').textContent = `Выплата игроку: ${fmt(payout)}`;
 }
 
 async function submitRouletteSession() {
@@ -990,12 +942,6 @@ async function submitRouletteSession() {
   }
 
   const payout = calcRoulettePayout(rouletteBets, winKey);
-  const netNeeded = Math.max(0, payout - totalBet);
-  if (netNeeded > 0 && state.cashbox < netNeeded) {
-    syncEmptyAlerts();
-    return showToast(EMPTY_CASHBOX_TEXT, 'error');
-  }
-
   const serverRes = await callServer('/api/roulette', {
     dealerNick: state.dealerNick,
     nick,
@@ -1006,16 +952,14 @@ async function submitRouletteSession() {
   });
 
   if (!serverRes.ok) {
-    syncEmptyAlerts();
-    return showToast(serverRes.error || EMPTY_CASHBOX_TEXT, 'error');
+    return showToast(serverRes.error || 'Не удалось провести рулетку', 'error');
   }
 
-  const cashDelta = totalBet - payout;
   state.sessions.unshift({
     title: `Рулетка · ${nick}`,
     meta: `Ставки: ${fmt(totalBet)} | Выплата: ${fmt(payout)}`,
-    delta: `${cashDelta >= 0 ? '+' : ''}${fmt(cashDelta)}`,
-    type: cashDelta >= 0 ? 'plus' : 'minus'
+    delta: `Выплата ${fmt(payout)}`,
+    type: 'minus'
   });
 
   clearRouletteBets();
@@ -1052,85 +996,72 @@ async function issuePointsPromo() {
   showToast(`Выдан промокод ${code} на ${fmt(points)} баллов`, 'success');
 }
 
-function recalcWithdrawFee() {
-  const amount = Number(document.getElementById('withdrawAmountInput')?.value) || 0;
-  const fee = Number((amount * WITHDRAW_FEE_RATE).toFixed(2));
-  const net = Number((amount - fee).toFixed(2));
-  document.getElementById('withdrawFeePreview').innerHTML =
-    `<span>Комиссия 7% в кассу: <strong>${fmtFixed2(fee)}</strong></span>` +
-    `<span>К выдаче игроку: <strong>${fmtFixed2(net)}</strong></span>`;
+function recalcDealerWithdraw() {
+  const raw = Number(document.getElementById('dealerWithdrawInput')?.value) || 0;
+  const avail = Number(state?.dealerBalance || 0);
+  const fee = Number((raw * DEALER_WITHDRAW_FEE_RATE).toFixed(2));
+  const net = Number((raw - fee).toFixed(2));
+  document.getElementById('dealerWithdrawPreview').innerHTML =
+    `<span>Доступно на счёте дилера: <strong>${fmtFixed2(avail)}</strong></span>` +
+    `<span>Комиссия 7%: <strong>${fmtFixed2(fee)}</strong> | К получению: <strong>${fmtFixed2(Math.max(0, net))}</strong></span>`;
 }
 
-async function processPlayerWithdraw() {
-  const nick = document.getElementById('withdrawPlayerNick').value.trim() || 'Игрок';
-  const amount = Number(document.getElementById('withdrawAmountInput').value) || 0;
-  if (amount <= 0) return showToast('Введите сумму вывода больше 0', 'error');
-
-  const fee = Number((amount * WITHDRAW_FEE_RATE).toFixed(2));
-  const netToPlayer = Number((amount - fee).toFixed(2));
-
-  if (state.cashbox <= 0 || netToPlayer > state.cashbox) {
-    syncEmptyAlerts();
-    return showToast(EMPTY_CASHBOX_TEXT, 'error');
+function fillMaxDealerWithdraw() {
+  if (!state) return;
+  const input = document.getElementById('dealerWithdrawInput');
+  if (input) {
+    input.value = Number(state.dealerBalance || 0).toFixed(2);
+    recalcDealerWithdraw();
   }
-
-  const serverRes = await callServer('/api/withdraw', {
-    dealerNick: state.dealerNick,
-    nick,
-    amount,
-    fee,
-    netToPlayer
-  });
-
-  if (!serverRes.ok) {
-    syncEmptyAlerts();
-    return showToast(serverRes.error || EMPTY_CASHBOX_TEXT, 'error');
-  }
-
-  state.activityLog.unshift({
-    title: `Вывод игрока ${nick} (комиссия 7%: ${fmtFixed2(fee)})`,
-    meta: `Выдано игроку: ${fmtFixed2(netToPlayer)}`,
-    delta: `-${fmtFixed2(netToPlayer)}`,
-    type: 'minus'
-  });
-
-  saveState();
-  renderAll();
-  showToast('Вывод оформлен, комиссия 7% учтена в кассе', 'success');
 }
 
-async function requestDealerTipsPayout() {
-  if (state.dealerBalance <= 0) {
-    return showToast('На счёте дилера пока нет средств для вывода', 'warn');
+async function requestDealerWithdraw() {
+  const avail = Number(state.dealerBalance || 0);
+  const amount = Number(Number(document.getElementById('dealerWithdrawInput')?.value || 0).toFixed(2));
+
+  if (!(amount > 0)) {
+    return showToast('Введите сумму вывода больше 0', 'error');
   }
-  const claimAmount = Number(state.dealerBalance.toFixed(2));
+  if (amount > avail + 1e-9) {
+    return showToast('Сумма вывода превышает доступный счёт дилера', 'error');
+  }
+
+  const fee = Number((amount * DEALER_WITHDRAW_FEE_RATE).toFixed(2));
+  const netToDealer = Number((amount - fee).toFixed(2));
+
   const serverRes = await callServer('/api/dealer/payout-request', {
     dealerNick: state.dealerNick,
-    amount: claimAmount
+    amount,
+    fee,
+    netToDealer,
+    feeRate: DEALER_WITHDRAW_FEE_RATE
   });
+
   if (!serverRes.ok) {
     return showToast(serverRes.error || 'Ошибка отправки заявки', 'error');
   }
 
+  state.dealerBalance = Number(Math.max(0, avail - amount).toFixed(2));
+  document.getElementById('dealerWithdrawInput').value = '';
+
   state.activityLog.unshift({
-    title: `Заявка на вывод средств дилера (${state.dealerNick})`,
-    meta: 'Отправлена в админ-панель',
-    delta: fmtFixed2(claimAmount),
-    type: 'plus'
+    title: `Заявка на вывод дилера (${state.dealerNick}) · сумма ${fmtFixed2(amount)}`,
+    meta: `Комиссия 7%: ${fmtFixed2(fee)} | К получению: ${fmtFixed2(netToDealer)}`,
+    delta: `-${fmtFixed2(amount)}`,
+    type: 'minus'
   });
 
-  state.dealerBalance = 0;
   saveState();
+  recalcDealerWithdraw();
   renderAll();
-  showToast(`Заявка на вывод ${fmtFixed2(claimAmount)} отправлена администратору`, 'success');
+  showToast(`Заявка на вывод ${fmtFixed2(amount)} отправлена (комиссия 7%: ${fmtFixed2(fee)})`, 'success');
 }
 
 function renderAll() {
   if (!state) return;
-  syncEmptyAlerts();
   document.getElementById('dealerBadge').textContent = 'ДИЛЕР: ' + state.dealerNick.toUpperCase();
-  document.getElementById('cashboxBadge').textContent = 'Касса: ' + fmtFixed2(state.cashbox) + ' ₽';
   document.getElementById('dealerTipsBadge').textContent = 'Счёт дилера: ' + fmtFixed2(state.dealerBalance);
+  recalcDealerWithdraw();
 
   const sessionsBox = document.getElementById('sessionsLog');
   sessionsBox.innerHTML = state.sessions.length
