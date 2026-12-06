@@ -3,280 +3,784 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>KINGWIN — Дилер</title>
+<title>KINGWIN — Кабинет игрока, кэшбэк и обмен баллов</title>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-  :root { --bg-main:#0b0e14; --bg-panel:#151922; --bg-card:#1a1f2b; --accent:#00e5ff; --accent-green:#00e676; --accent-red:#ff4d4d; --text-main:#fff; --text-muted:#8b92a5; --border:rgba(255,255,255,0.05); --gold:#f1c40f; }
-  * { box-sizing:border-box; margin:0; padding:0; font-family:'Montserrat',sans-serif; -webkit-tap-highlight-color:transparent; }
-  body { background:var(--bg-main); color:var(--text-main); min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; }
+  :root {
+    --bg-main: #080b11;
+    --bg-panel: #111622;
+    --bg-card: #171e2d;
+    --bg-elev: #1e273b;
+    --accent: #00e5ff;
+    --accent-blue: #0077ff;
+    --accent-green: #00e676;
+    --accent-red: #ff4d4d;
+    --gold: #f1c40f;
+    --text-main: #ffffff;
+    --text-muted: #8c96ad;
+    --border: rgba(255, 255, 255, 0.07);
+    --border-glow: rgba(0, 229, 255, 0.28);
+    --radius-lg: 22px;
+    --radius-md: 15px;
+    --radius-sm: 10px;
+  }
 
-  .login-screen { position:fixed; inset:0; background:var(--bg-main); display:flex; align-items:center; justify-content:center; z-index:2000; padding:20px; }
-  .login-box { background:var(--bg-panel); border:1px solid var(--border); border-radius:20px; padding:32px 24px; width:100%; max-width:380px; text-align:center; }
-  .login-box .name { font-size:24px; font-weight:900; color:var(--accent); margin-bottom:4px; }
-  .login-box .sub { color:var(--text-muted); font-size:12px; margin-bottom:24px; text-transform:uppercase; letter-spacing:1px; }
-  .login-box input { width:100%; background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:10px; padding:14px; color:#fff; margin-bottom:12px; outline:none; font-size:14px; text-align:center; font-family:inherit; }
-  .login-box input:focus { border-color:var(--accent); }
-  .login-box button { width:100%; padding:14px; font-size:14px; font-weight:900; text-transform:uppercase; letter-spacing:1px; background:var(--accent); color:#000; border:none; border-radius:10px; cursor:pointer; font-family:inherit; }
-  .login-err { color:var(--accent-red); font-size:12px; margin-top:12px; min-height:16px; }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Montserrat', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
 
-  .topbar { height:60px; background:var(--bg-panel); display:flex; justify-content:space-between; align-items:center; padding:0 16px; position:sticky; top:0; z-index:100; border-bottom:1px solid var(--border); flex-shrink:0; }
-  .logo { font-size:18px; font-weight:900; letter-spacing:2px; background:linear-gradient(135deg,#00e5ff,#0077ff); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
-  .dealer-info { display:flex; align-items:center; gap:12px; }
-  .dealer-name { font-size:13px; font-weight:700; color:var(--accent); }
-  .logout-btn { background:transparent; border:1px solid var(--border); color:var(--text-muted); padding:6px 12px; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; }
-  .logout-btn:hover { border-color:var(--accent-red); color:var(--accent-red); }
+  body {
+    background:
+      radial-gradient(circle at top left, rgba(0, 229, 255, 0.11), transparent 42%),
+      radial-gradient(circle at bottom right, rgba(0, 119, 255, 0.1), transparent 45%),
+      var(--bg-main);
+    color: var(--text-main);
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
 
-  .tabs { display:flex; background:var(--bg-panel); border-bottom:1px solid var(--border); padding:0 8px; gap:4px; overflow-x:auto; scrollbar-width:none; flex-shrink:0; }
-  .tabs::-webkit-scrollbar { display:none; }
-  .tab-btn { padding:14px 20px; background:transparent; border:none; color:var(--text-muted); font-size:13px; font-weight:800; cursor:pointer; font-family:inherit; border-bottom:3px solid transparent; white-space:nowrap; display:flex; align-items:center; gap:6px; }
-  .tab-btn.active { color:var(--accent); border-bottom-color:var(--accent); }
-  .tab-btn:hover:not(.active) { color:#fff; }
+  .auth-screen {
+    position: fixed;
+    inset: 0;
+    background: var(--bg-main);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+    padding: 20px;
+  }
+  .auth-box {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
+    border-radius: 26px;
+    padding: 32px 24px;
+    width: 100%;
+    max-width: 400px;
+    text-align: center;
+  }
+  .auth-logo {
+    font-size: 27px;
+    font-weight: 900;
+    letter-spacing: 1.8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-blue));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 4px;
+  }
+  .auth-sub {
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.4px;
+    margin-bottom: 20px;
+  }
+  .auth-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 5px;
+    border-radius: 12px;
+    margin-bottom: 16px;
+  }
+  .auth-switch button {
+    padding: 10px;
+    border: none;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .auth-switch button.active {
+    background: var(--bg-elev);
+    color: var(--accent);
+  }
+  .auth-box input {
+    width: 100%;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 13px 14px;
+    color: #fff;
+    margin-bottom: 11px;
+    outline: none;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .auth-box input:focus { border-color: var(--accent); }
+  .auth-submit {
+    width: 100%;
+    padding: 15px;
+    font-size: 14px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-blue));
+    color: #03121c;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .auth-err {
+    color: var(--accent-red);
+    font-size: 12px;
+    font-weight: 600;
+    margin-top: 12px;
+    min-height: 16px;
+  }
 
-  main { flex:1; max-width:900px; width:100%; margin:0 auto; padding:16px; display:flex; flex-direction:column; gap:16px; }
-  .page { display:none; flex-direction:column; gap:16px; }
-  .page.active { display:flex; }
+  .topbar {
+    min-height: 62px;
+    background: rgba(17, 22, 34, 0.92);
+    backdrop-filter: blur(12px);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 16px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo {
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 1.6px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-blue));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .card-id-pill {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 800;
+    padding: 5px 10px;
+    border-radius: 999px;
+  }
+  .player-top-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .cashback-pill {
+    background: rgba(0, 230, 118, 0.14);
+    border: 1px solid rgba(0, 230, 118, 0.35);
+    color: var(--accent-green);
+    font-size: 12px;
+    font-weight: 900;
+    padding: 6px 11px;
+    border-radius: 999px;
+  }
+  .points-pill {
+    background: rgba(241, 196, 15, 0.14);
+    border: 1px solid rgba(241, 196, 15, 0.35);
+    color: var(--gold);
+    font-size: 12px;
+    font-weight: 900;
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+  .btn-ghost {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .btn-ghost.danger:hover {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+  }
 
-  h1 { font-size:22px; font-weight:800; margin-bottom:4px; }
-  .subtitle { color:var(--text-muted); font-size:13px; margin-bottom:12px; }
+  .tabs {
+    display: flex;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 0 10px;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    position: sticky;
+    top: 62px;
+    z-index: 90;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab-btn {
+    padding: 13px 16px;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  .tab-pill {
+    background: rgba(0, 230, 118, 0.16);
+    color: var(--accent-green);
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
 
-  .result-card { background:linear-gradient(135deg,#0a1a3a 0%,#1a3a6b 50%,#0a1a3a 100%); border:2px solid var(--accent); border-radius:20px; padding:24px; text-align:center; box-shadow:0 0 30px rgba(0,229,255,0.2); }
-  .result-card .label { font-size:11px; text-transform:uppercase; letter-spacing:2px; color:var(--text-muted); font-weight:700; margin-bottom:8px; }
-  .result-card .number { font-size:64px; font-weight:900; color:var(--accent); text-shadow:0 0 30px rgba(0,229,255,0.6); line-height:1; }
-  .result-card .number.green { color:var(--accent-green); text-shadow:0 0 30px rgba(0,230,118,0.6); }
-  .result-card .number.red { color:var(--accent-red); text-shadow:0 0 30px rgba(255,77,77,0.6); }
-  .result-card .number.win { color:var(--accent-green); }
-  .result-card .number.lose { color:var(--accent-red); }
-  .result-card .number.push { color:var(--gold); }
-  .result-card .number.player { color:var(--accent); }
-  .result-card .number.banker { color:var(--accent-red); }
-  .result-card .number.tie { color:var(--gold); }
-  .result-card .result-color { font-size:13px; font-weight:800; text-transform:uppercase; letter-spacing:2px; margin-top:8px; color:var(--text-muted); }
-  .result-card .result-color.green { color:var(--accent-green); }
-  .result-card .result-color.red { color:var(--accent-red); }
-  .result-card .result-color.black { color:#999; }
-  .result-card .result-color.win { color:var(--accent-green); }
-  .result-card .result-color.lose { color:var(--accent-red); }
-  .result-card .result-color.push { color:var(--gold); }
-  .result-card .result-color.player { color:var(--accent); }
-  .result-card .result-color.banker { color:var(--accent-red); }
-  .result-card .result-color.tie { color:var(--gold); }
+  main {
+    flex: 1;
+    max-width: 960px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .page { display: none; flex-direction: column; gap: 16px; }
+  .page.active { display: flex; }
 
-  .panel { background:var(--bg-panel); border:1px solid var(--border); border-radius:16px; padding:20px; }
-  .panel h3 { font-size:16px; font-weight:800; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+  .vip-card {
+    background: linear-gradient(135deg, #0d1d3b 0%, #172d58 55%, #111829 100%);
+    border: 1.5px solid var(--border-glow);
+    border-radius: var(--radius-lg);
+    padding: 22px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  }
+  .vip-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .vip-greeting {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .vip-nick { font-size: 24px; font-weight: 900; }
+  .rank-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    background: rgba(241, 196, 15, 0.16);
+    border: 1px solid rgba(241, 196, 15, 0.45);
+    color: var(--gold);
+  }
+  .progress-wrap { margin-bottom: 14px; }
+  .progress-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 700;
+    margin-bottom: 7px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .progress-bar {
+    height: 10px;
+    background: rgba(0, 0, 0, 0.42);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--gold));
+    border-radius: 999px;
+    transition: width 0.3s ease;
+  }
+  .perks-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .perk-tag {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 999px;
+    padding: 6px 11px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #e6eefc;
+  }
 
-  .number-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; margin-bottom:16px; }
-  .num-btn { aspect-ratio:1; border:2px solid transparent; border-radius:10px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:#fff; font-family:inherit; min-height:44px; }
-  .num-btn:active { transform:scale(0.92); }
-  .num-btn.red { background:#c8102e; }
-  .num-btn.black { background:#111; border-color:rgba(255,255,255,0.1); }
-  .num-btn.green { background:#0a8a3a; }
-  .num-btn.selected { border-color:var(--accent); box-shadow:0 0 15px rgba(0,229,255,0.6); transform:scale(1.08); }
+  .checkin-banner {
+    background: linear-gradient(90deg, rgba(0, 230, 118, 0.12), rgba(0, 229, 255, 0.08));
+    border: 1px solid rgba(0, 230, 118, 0.3);
+    border-radius: var(--radius-md);
+    padding: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .checkin-title { font-size: 15px; font-weight: 900; margin-bottom: 3px; }
+  .checkin-sub { font-size: 12px; color: var(--text-muted); }
 
-  .input-row { display:flex; gap:8px; margin-bottom:12px; }
-  .input-row input { flex:1; background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:10px; padding:14px; color:#fff; font-size:18px; font-weight:900; text-align:center; outline:none; font-family:inherit; }
-  .input-row input:focus { border-color:var(--accent); }
+  .panel {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 18px;
+  }
+  .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .panel h3 { font-size: 15px; font-weight: 800; }
 
-  .field { margin-bottom:14px; }
-  .field-label { font-size:11px; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; display:block; }
-  .field input, .field select { width:100%; background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:10px; padding:14px; color:#fff; font-size:16px; font-weight:700; text-align:center; outline:none; font-family:inherit; }
-  .field input:focus, .field select:focus { border-color:var(--accent); }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  .kpi-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+  }
+  .kpi-label {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+  .kpi-val { font-size: 19px; font-weight: 900; }
+  .kpi-val.gold { color: var(--gold); }
+  .kpi-val.cyan { color: var(--accent); }
+  .kpi-val.green { color: var(--accent-green); }
+  .kpi-sub { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
 
-  .btn-submit { width:100%; padding:16px; font-size:15px; font-weight:900; text-transform:uppercase; letter-spacing:1px; background:linear-gradient(135deg,#00e676,#00b45a); color:#000; border:none; border-radius:12px; cursor:pointer; font-family:inherit; box-shadow:0 4px 15px rgba(0,230,118,0.2); }
-  .btn-submit:hover { filter:brightness(1.05); }
-  .btn-submit:disabled { opacity:0.5; cursor:not-allowed; }
+  .cb-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cb-input-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .cb-input-row input {
+    flex: 1;
+    min-width: 150px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 11px 14px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 800;
+    outline: none;
+  }
+  .cb-input-row input:focus { border-color: var(--accent-green); }
+  .quick-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+  .chip-btn {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .chip-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .cb-preview {
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .cb-preview strong { color: var(--accent-green); font-size: 14px; }
+  .cb-preview strong.gold { color: var(--gold); }
 
-  .bet-type-row { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px; }
-  .bet-type-btn { padding:14px 8px; border:2px solid var(--border); background:rgba(0,0,0,0.3); color:#fff; border-radius:10px; font-size:13px; font-weight:900; cursor:pointer; font-family:inherit; text-transform:uppercase; transition:0.15s; }
-  .bet-type-btn.active { border-color:var(--accent); color:var(--accent); background:rgba(0,229,255,0.1); }
-  .bet-type-btn[data-result="win"].active,
-  .bet-type-btn[data-result="player"].active { border-color:var(--accent-green); color:var(--accent-green); background:rgba(0,230,118,0.1); }
-  .bet-type-btn[data-result="lose"].active,
-  .bet-type-btn[data-result="banker"].active { border-color:var(--accent-red); color:var(--accent-red); background:rgba(255,77,77,0.1); }
-  .bet-type-btn[data-result="push"].active,
-  .bet-type-btn[data-result="tie"].active { border-color:var(--gold); color:var(--gold); background:rgba(241,196,15,0.1); }
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: 12px;
+  }
+  .reward-card, .quest-card, .rank-tier-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .rank-tier-card.current {
+    border-color: var(--gold);
+    box-shadow: 0 0 24px rgba(241, 196, 15, 0.14);
+  }
+  .reward-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .reward-title { font-size: 14px; font-weight: 800; }
+  .reward-cost {
+    font-size: 11px;
+    font-weight: 900;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(241, 196, 15, 0.14);
+    color: var(--gold);
+    white-space: nowrap;
+  }
+  .reward-cb {
+    font-size: 11px;
+    font-weight: 900;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(0, 230, 118, 0.14);
+    color: var(--accent-green);
+    white-space: nowrap;
+  }
+  .reward-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.45;
+  }
 
-  .history-list { display:flex; flex-wrap:wrap; gap:8px; min-height:44px; }
-  .history-item { width:44px; height:44px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:15px; font-weight:900; color:#fff; border:1px solid rgba(255,255,255,0.1); animation:popIn 0.3s; }
-  .history-item.red { background:#c8102e; }
-  .history-item.black { background:#111; }
-  .history-item.green { background:#0a8a3a; }
-  .history-item.win { background:rgba(0,230,118,0.3); color:#00ff99; border-color:#00e676; }
-  .history-item.lose { background:rgba(255,77,77,0.3); color:#ff8a8a; border-color:#ff4d4d; }
-  .history-item.push { background:rgba(241,196,15,0.3); color:#ffd700; border-color:#f1c40f; }
-  .history-item.player { background:#0057b7; color:#fff; }
-  .history-item.banker { background:#c8102e; color:#fff; }
-  .history-item.tie { background:#b8860b; color:#fff; }
-  .history-empty { color:var(--text-muted); font-size:13px; padding:12px 0; }
-  @keyframes popIn { 0% { transform:scale(0.3); opacity:0; } 60% { transform:scale(1.1); } 100% { transform:scale(1); opacity:1; } }
+  .btn-primary {
+    padding: 11px 16px;
+    font-size: 12px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.7px;
+    background: linear-gradient(135deg, var(--accent-green), #00b45a);
+    color: #03150b;
+    border: none;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+  .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-cyan {
+    background: linear-gradient(135deg, var(--accent), var(--accent-blue));
+    color: #03121c;
+  }
+  .btn-gold {
+    background: linear-gradient(135deg, var(--gold), #e67e22);
+    color: #161003;
+  }
 
-  .toast { position:fixed; top:74px; right:16px; background:var(--bg-panel); border-left:4px solid var(--accent); padding:14px 20px; border-radius:10px; font-size:13px; font-weight:700; box-shadow:0 10px 30px rgba(0,0,0,0.5); transform:translateX(150%); transition:0.3s; z-index:9999; max-width:320px; }
-  .toast.show { transform:translateX(0); }
-  .toast.success { border-left-color:var(--accent-green); }
-  .toast.error { border-left-color:var(--accent-red); }
+  .log-list { display: flex; flex-direction: column; gap: 8px; }
+  .log-row {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .log-title { font-size: 13px; font-weight: 700; }
+  .log-meta { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .delta-pill {
+    font-size: 12px;
+    font-weight: 900;
+    padding: 4px 10px;
+    border-radius: 8px;
+  }
+  .delta-pill.plus { background: rgba(0, 230, 118, 0.14); color: var(--accent-green); }
+  .delta-pill.minus { background: rgba(255, 77, 77, 0.14); color: var(--accent-red); }
 
+  .promo-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .promo-row input {
+    flex: 1;
+    min-width: 180px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    outline: none;
+  }
+  .promo-row input:focus { border-color: var(--accent); }
+
+  .toast {
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    padding: 13px 18px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    transform: translateX(150%);
+    transition: transform 0.25s ease;
+    z-index: 9999;
+    max-width: 340px;
+  }
+  .toast.show { transform: translateX(0); }
+  .toast.success { border-left-color: var(--accent-green); }
+  .toast.error { border-left-color: var(--accent-red); }
+  .toast.warn { border-left-color: var(--gold); }
+
+  @media (max-width: 820px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  }
   @media (max-width: 600px) {
-    main { padding:12px; gap:12px; }
-    h1 { font-size:18px; }
-    .result-card { padding:20px; }
-    .result-card .number { font-size:48px; }
-    .number-grid { gap:4px; }
-    .num-btn { font-size:13px; min-height:38px; }
-    .panel { padding:14px; }
-    .panel h3 { font-size:14px; margin-bottom:12px; }
-    .tabs { gap:0; }
-    .tab-btn { padding:12px 14px; font-size:12px; }
-    .history-item { width:38px; height:38px; font-size:13px; }
+    .kpi-grid { grid-template-columns: 1fr; }
+    .vip-nick { font-size: 20px; }
+    main { padding: 12px; gap: 12px; }
   }
 </style>
 </head>
 <body>
 
-<div class="login-screen" id="loginScreen">
-  <div class="login-box">
-    <div class="name">KINGWIN DEALER</div>
-    <div class="sub">Панель дилера</div>
-    <input type="text" id="loginInput" placeholder="Логин" onkeydown="if(event.key==='Enter') doLogin()">
-    <input type="password" id="passInput" placeholder="Пароль" onkeydown="if(event.key==='Enter') doLogin()">
-    <button onclick="doLogin()">Войти</button>
-    <div class="login-err" id="loginErr"></div>
+<div class="auth-screen" id="authScreen">
+  <div class="auth-box">
+    <div class="auth-logo">KINGWIN CLUB</div>
+    <div class="auth-sub">Карта и кабинет игрока</div>
+
+    <div class="auth-switch">
+      <button type="button" id="modeLoginBtn" class="active" onclick="setAuthMode('login')">Войти</button>
+      <button type="button" id="modeRegBtn" onclick="setAuthMode('register')">Создать карту</button>
+    </div>
+
+    <input type="text" id="authNick" placeholder="Ник или логин игрока" onkeydown="if(event.key==='Enter') submitAuth()">
+    <input type="password" id="authPass" placeholder="Пароль" onkeydown="if(event.key==='Enter') submitAuth()">
+    <input type="text" id="authRef" placeholder="Код приглашения (необязательно)" style="display:none;" onkeydown="if(event.key==='Enter') submitAuth()">
+
+    <button type="button" class="auth-submit" id="authSubmitBtn" onclick="submitAuth()">Войти в кабинет</button>
+    <div class="auth-err" id="authErr"></div>
   </div>
 </div>
 
 <div class="topbar" style="display:none" id="topbar">
-  <div class="logo">KINGWIN DEALER</div>
-  <div class="dealer-info">
-    <div class="dealer-name" id="dealerName">Дилер</div>
-    <button class="logout-btn" onclick="logout()">Выйти</button>
+  <div class="brand-wrap">
+    <div class="logo">KINGWIN</div>
+    <div class="card-id-pill" id="cardIdBadge">ID #KW-1000</div>
+  </div>
+  <div class="player-top-right">
+    <div class="cashback-pill" id="topCashbackBadge">💸 Кэшбэк 7%</div>
+    <div class="points-pill" id="topPointsBadge">⭐ 0 баллов · 0 ₽</div>
+    <button type="button" class="btn-ghost danger" onclick="logoutPlayer()">Выйти</button>
   </div>
 </div>
 
 <div class="tabs" style="display:none" id="tabs">
-  <button class="tab-btn active" data-tab="roulette" onclick="switchTab('roulette', this)">🎡 Рулетка</button>
-  <button class="tab-btn" data-tab="blackjack" onclick="switchTab('blackjack', this)">🃏 Блекджек</button>
-  <button class="tab-btn" data-tab="baccarat" onclick="switchTab('baccarat', this)">🎴 Баккара</button>
+  <button type="button" class="tab-btn active" data-tab="home" onclick="switchTab('home')">🏆 Мой статус</button>
+  <button type="button" class="tab-btn" data-tab="perks" onclick="switchTab('perks')">🎁 Плюшки и обмен <span class="tab-pill" id="availRewardsPill">0</span></button>
+  <button type="button" class="tab-btn" data-tab="missions" onclick="switchTab('missions')">🎯 Задания <span class="tab-pill" id="missionsPill">0/0</span></button>
+  <button type="button" class="tab-btn" data-tab="ranks" onclick="switchTab('ranks')">👑 Ранги и %</button>
+  <button type="button" class="tab-btn" data-tab="history" onclick="switchTab('history')">📜 История</button>
 </div>
 
 <main style="display:none" id="mainContent">
 
-  <div class="page active" id="page-roulette">
-    <div>
-      <h1>🎡 Рулетка</h1>
-      <div class="subtitle">Откройте раунд, дайте игрокам поставить, закройте и введите число</div>
-    </div>
-
-    <div class="panel">
-      <h3>🎲 Управление раундом</h3>
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <button class="btn-submit" id="btnOpenRound" onclick="openRound()" style="background:linear-gradient(135deg,#00e5ff,#0077ff);">🟢 Открыть раунд</button>
-        <button class="btn-submit" id="btnCloseRound" onclick="closeRound()" style="background:linear-gradient(135deg,#ff4d4d,#b30000);" disabled>🔴 Закрыть ставки</button>
+  <div class="page active" id="page-home">
+    <div class="vip-card">
+      <div class="vip-top">
+        <div>
+          <div class="vip-greeting">Карта участника клуба</div>
+          <div class="vip-nick" id="playerNickTitle">Игрок</div>
+        </div>
+        <div class="rank-badge" id="playerRankBadge">🥉 BRONZE · 7%</div>
       </div>
-      <div id="roundStatus" style="text-align:center;font-weight:800;color:var(--text-muted);">Раунд не открыт</div>
-    </div>
 
-    <div class="result-card" id="rouletteResult">
-      <div class="label">Последний результат</div>
-      <div class="number" id="rouletteLastNumber">—</div>
-      <div class="result-color" id="rouletteLastColor">Ожидание</div>
-    </div>
-
-    <div class="panel">
-      <h3>🎯 Выпавшее число</h3>
-      <div class="number-grid" id="numberGrid"></div>
-      <div class="input-row">
-        <input type="number" id="manualInput" placeholder="0-36" min="0" max="36" inputmode="numeric">
+      <div class="progress-wrap">
+        <div class="progress-labels">
+          <span id="rankProgressText">0 / 300 XP до Silver (9%)</span>
+          <span id="rankProgressPct" style="color:var(--accent);">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div class="progress-fill" id="rankProgressBar" style="width:0%"></div>
+        </div>
       </div>
-      <button class="btn-submit" id="btnRoulette" onclick="submitRoulette()">✅ Отправить результат</button>
+
+      <div class="perks-row" id="activePerksRow"></div>
+    </div>
+
+    <div class="checkin-banner">
+      <div>
+        <div class="checkin-title">🔥 Ежедневный визит-бонус</div>
+        <div class="checkin-sub">Небольшие баллы за каждый визит + опыт ранга (экономный режим для банка 2 000 ₽)</div>
+      </div>
+      <button type="button" class="btn-primary" id="checkinBtn" onclick="claimDailyCheckin()">Забрать +10 баллов</button>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Кэшбэк ранга</div>
+        <div class="kpi-val green" id="kpiCashbackPct">7%</div>
+        <div class="kpi-sub">Растёт до 15% с рангом</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Баллы лояльности</div>
+        <div class="kpi-val gold" id="kpiPoints">0</div>
+        <div class="kpi-sub" id="kpiRubEquivalent">≈ 0 ₽ по курсу 1 б. = 0,5 ₽</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Опыт ранга (XP)</div>
+        <div class="kpi-val cyan" id="kpiXp">0 XP</div>
+        <div class="kpi-sub">Открывает новые уровни %</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Серия визитов</div>
+        <div class="kpi-val" id="kpiStreak">1 дн.</div>
+        <div class="kpi-sub">Счётчик возвратов</div>
+      </div>
     </div>
 
     <div class="panel">
-      <h3>📊 История выпадений</h3>
-      <div class="history-list" id="rouletteHistory"><div class="history-empty">Пока нет</div></div>
+      <div class="panel-header">
+        <h3>💸 Начисление кэшбэка за сессию / оборот</h3>
+        <span style="font-size:11px;color:var(--text-muted);">Лимит за раз: 60 баллов</span>
+      </div>
+      <div class="cb-box">
+        <div class="cb-input-row">
+          <input type="number" id="cbTurnoverInput" min="10" step="10" value="300" placeholder="Сумма оборота (₽)" oninput="updateCashbackPreview()">
+          <button type="button" class="btn-primary" onclick="applySessionCashback()">Начислить кэшбэк</button>
+        </div>
+        <div class="cb-preview">
+          <span>Ставка по твоему рангу: <strong id="cbRateText">7%</strong></span>
+          <span>К начислению: <strong id="cbCalcValue">+21 балл</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <h3>🎟 Код комплимента от дилера</h3>
+      </div>
+      <div class="promo-row">
+        <input type="text" id="promoInput" placeholder="Например: KW15 или START20">
+        <button type="button" class="btn-primary btn-cyan" onclick="redeemPromo()">Активировать</button>
+      </div>
     </div>
   </div>
 
-  <div class="page" id="page-blackjack">
-    <div>
-      <h1>🃏 Блекджек</h1>
-      <div class="subtitle">Зафиксируйте результат партии</div>
-    </div>
-
-    <div class="result-card" id="blackjackResult">
-      <div class="label">Последний результат</div>
-      <div class="number" id="blackjackLastText">—</div>
-      <div class="result-color" id="blackjackLastColor">Ожидание</div>
-    </div>
-
+  <div class="page" id="page-perks">
     <div class="panel">
-      <h3>🎯 Итог партии</h3>
-      <div class="field">
-        <label class="field-label">Игрок</label>
-        <input type="text" id="bjPlayer" placeholder="Ник игрока" value="Игрок">
+      <div class="panel-header">
+        <h3>💱 Обмен баллов в рубли (1 балл = 0,5 ₽)</h3>
+        <span style="font-size:12px;color:var(--gold);font-weight:800;" id="convertMaxHint">Макс. за раз: 100 баллов (50 ₽)</span>
       </div>
-      <div class="field">
-        <label class="field-label">Ставка (₽)</label>
-        <input type="number" id="bjBet" placeholder="100" min="0" value="100" inputmode="numeric">
-      </div>
-      <div class="field">
-        <label class="field-label">Результат</label>
-        <div class="bet-type-row">
-          <button class="bet-type-btn active" data-result="win" onclick="selectBJResult('win', this)">✅ Победа</button>
-          <button class="bet-type-btn" data-result="lose" onclick="selectBJResult('lose', this)">❌ Проигрыш</button>
-          <button class="bet-type-btn" data-result="push" onclick="selectBJResult('push', this)">⚖ Пуш</button>
+      <div class="cb-box">
+        <div class="cb-input-row">
+          <input type="number" id="convertPointsInput" min="10" step="2" value="40" placeholder="Сколько баллов обменять" oninput="updateConvertPreview()">
+          <button type="button" class="btn-primary btn-gold" onclick="convertPointsToRub()">Обменять в рубли</button>
+        </div>
+        <div class="quick-chips">
+          <button type="button" class="chip-btn" onclick="setConvertPoints(40)">40 б. = 20 ₽</button>
+          <button type="button" class="chip-btn" onclick="setConvertPoints(60)">60 б. = 30 ₽</button>
+          <button type="button" class="chip-btn" onclick="setConvertPoints(80)">80 б. = 40 ₽</button>
+          <button type="button" class="chip-btn" onclick="setConvertPoints(100)">100 б. = 50 ₽</button>
+        </div>
+        <div class="cb-preview">
+          <span>Курс обмена: <strong class="gold">1 балл = 0,5 ₽</strong></span>
+          <span>Итого к выдаче: <strong class="gold" id="convertRubPreview">20 ₽</strong></span>
         </div>
       </div>
-      <button class="btn-submit" id="btnBlackjack" onclick="submitBlackjack()">✅ Отправить</button>
     </div>
 
     <div class="panel">
-      <h3>📊 История блекджека</h3>
-      <div class="history-list" id="blackjackHistory"><div class="history-empty">Пока нет</div></div>
+      <div class="panel-header">
+        <h3>🎁 Клубные плюшки за баллы</h3>
+        <span style="font-size:12px;color:var(--gold);font-weight:800;" id="shopBalanceLabel">Баланс: 0 баллов</span>
+      </div>
+      <div class="cards-grid" id="rewardsGrid"></div>
     </div>
   </div>
 
-  <div class="page" id="page-baccarat">
-    <div>
-      <h1>🎴 Баккара</h1>
-      <div class="subtitle">Зафиксируйте результат раунда</div>
-    </div>
-
-    <div class="result-card" id="baccaratResult">
-      <div class="label">Последний результат</div>
-      <div class="number" id="baccaratLastText">—</div>
-      <div class="result-color" id="baccaratLastColor">Ожидание</div>
-    </div>
-
+  <div class="page" id="page-missions">
     <div class="panel">
-      <h3>🎯 Итог раунда</h3>
-      <div class="field">
-        <label class="field-label">Игрок</label>
-        <input type="text" id="bacPlayer" placeholder="Ник игрока" value="Игрок">
+      <div class="panel-header">
+        <h3>🎯 Задания для роста ранга и кэшбэка</h3>
+        <span style="font-size:12px;color:var(--text-muted);">Выше ранг — выше % возврата</span>
       </div>
-      <div class="field">
-        <label class="field-label">Исход</label>
-        <div class="bet-type-row">
-          <button class="bet-type-btn active" data-result="player" onclick="selectBacResult('player', this)">👤 Игрок</button>
-          <button class="bet-type-btn" data-result="banker" onclick="selectBacResult('banker', this)">🏦 Банкир</button>
-          <button class="bet-type-btn" data-result="tie" onclick="selectBacResult('tie', this)">🤝 Ничья</button>
-        </div>
-      </div>
-      <div class="field">
-        <label class="field-label">Ставка на игрока (₽)</label>
-        <input type="number" id="bacBetPlayer" placeholder="0" min="0" value="0" inputmode="numeric">
-      </div>
-      <div class="field">
-        <label class="field-label">Ставка на банкира (₽)</label>
-        <input type="number" id="bacBetBanker" placeholder="0" min="0" value="0" inputmode="numeric">
-      </div>
-      <div class="field">
-        <label class="field-label">Ставка на ничью (₽)</label>
-        <input type="number" id="bacBetTie" placeholder="0" min="0" value="0" inputmode="numeric">
-      </div>
-      <button class="btn-submit" id="btnBaccarat" onclick="submitBaccarat()">✅ Отправить</button>
+      <div class="cards-grid" id="missionsGrid"></div>
     </div>
+  </div>
 
+  <div class="page" id="page-ranks">
     <div class="panel">
-      <h3>📊 История баккара</h3>
-      <div class="history-list" id="baccaratHistory"><div class="history-empty">Пока нет</div></div>
+      <div class="panel-header">
+        <h3>👑 Ранги и кэшбэк (от 7% до 15%)</h3>
+      </div>
+      <div class="cards-grid" id="ranksGrid"></div>
+    </div>
+  </div>
+
+  <div class="page" id="page-history">
+    <div class="panel">
+      <div class="panel-header">
+        <h3>📜 История обменов, кэшбэка и баллов</h3>
+      </div>
+      <div class="log-list" id="historyList"></div>
     </div>
   </div>
 
@@ -285,375 +789,447 @@
 <div class="toast" id="toast">OK</div>
 
 <script>
-const RED_NUMBERS = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
-function getRouletteColor(n) {
-  if (n === 0) return 'green';
-  if (RED_NUMBERS.includes(n)) return 'red';
-  return 'black';
+const PLAYER_STORAGE_KEY = 'kingwin_player_rub_convert_v1';
+const POINT_TO_RUB = 0.5; // 1 балл = 0.5 рублей
+const MAX_CASHBACK_PER_CLAIM = 60;
+const MIN_CONVERT_POINTS = 10;
+const MAX_CONVERT_POINTS = 100; // До 50 ₽ за один обмен для защиты банка 2 000 ₽
+
+const RANKS = [
+  { id: 'bronze', name: 'Bronze', icon: '🥉', minXp: 0, cashback: 7, perks: ['Кэшбэк 7%', 'Дневной бонус +10 б.'] },
+  { id: 'silver', name: 'Silver', icon: '🥈', minXp: 300, cashback: 9, perks: ['Кэшбэк 9%', 'Бронь удобного места'] },
+  { id: 'gold', name: 'Gold', icon: '🥇', minXp: 800, cashback: 11, perks: ['Кэшбэк 11%', 'Приоритет посадки'] },
+  { id: 'vip', name: 'VIP', icon: '💎', minXp: 1600, cashback: 13, perks: ['Кэшбэк 13%', 'VIP-отметка у стола'] },
+  { id: 'legend', name: 'Legend', icon: '👑', minXp: 3000, cashback: 15, perks: ['Кэшбэк 15%', 'Высший статус клуба'] }
+];
+
+const REWARDS_CATALOG = [
+  { id: 'r_seat', title: 'Бронь любимого места за столом', cost: 80, desc: 'Закрепление удобного бокса или места за столом на вечернюю сессию.' },
+  { id: 'r_greet', title: 'Персональный комплимент от дилера', cost: 120, desc: 'Приоритетное внимание и отметка постоянного гостя за столом.' },
+  { id: 'r_badge', title: 'Статусный значок в профиле', cost: 160, desc: 'Визуальный статус постоянного игрока клуба и доступ к спец-миссиям.' }
+];
+
+const PROMO_CODES = {
+  KW15: { points: 15, xp: 40, title: 'Комплимент от дилера KW15' },
+  START20: { points: 20, xp: 50, title: 'Стартовый код START20' }
+};
+
+let authMode = 'login';
+let playerState = null;
+
+function formatRub(val) {
+  const num = Number(val) || 0;
+  return Number.isInteger(num) ? `${num} ₽` : `${num.toFixed(1).replace('.', ',')} ₽`;
 }
 
-let dealer = null;
-let selectedNumber = null;
-let selectedBJResult = 'win';
-let selectedBacResult = 'player';
-let currentTab = 'roulette';
-let pollInterval = null;
-let currentRoundId = null;
-let roundTimer = null;
+function createDefaultPlayer(nick) {
+  return {
+    nick,
+    cardId: 'KW-' + Math.floor(1000 + Math.random() * 8999),
+    points: 60,
+    xp: 60,
+    streak: 1,
+    lastCheckinDate: '',
+    usedPromos: [],
+    missions: [
+      { id: 'm1', title: 'Забрать дневной бонус', cur: 0, target: 1, rewardPts: 10, rewardXp: 40, claimed: false },
+      { id: 'm2', title: 'Вернуться в клуб на 3 визита', cur: 1, target: 3, rewardPts: 35, rewardXp: 90, claimed: false },
+      { id: 'm3', title: 'Активировать код комплимента', cur: 0, target: 1, rewardPts: 15, rewardXp: 40, claimed: false }
+    ],
+    history: [
+      { title: 'Открытие карты игрока (курс 1 балл = 0,5 ₽)', delta: '+60 баллов (30 ₽)', type: 'plus', time: 'Сегодня' }
+    ]
+  };
+}
 
-window.addEventListener('load', async () => {
-  const saved = sessionStorage.getItem('kingwin_dealer');
-  if (saved) {
-    try {
-      dealer = JSON.parse(saved);
-      showMainUI();
-      buildNumberGrid();
-      await loadAllHistories();
-      startPolling();
-    } catch(e) { sessionStorage.removeItem('kingwin_dealer'); }
+function savePlayerState() {
+  if (!playerState) return;
+  try { localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify(playerState)); } catch (e) {}
+}
+
+function loadPlayerState() {
+  try {
+    const raw = localStorage.getItem(PLAYER_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+window.addEventListener('load', () => {
+  const saved = loadPlayerState();
+  if (saved && saved.nick) {
+    playerState = saved;
+    openPlayerCabinet();
   }
 });
 
-function showMainUI() {
-  document.getElementById('loginScreen').style.display = 'none';
-  document.getElementById('topbar').style.display = 'flex';
-  document.getElementById('tabs').style.display = 'flex';
-  document.getElementById('mainContent').style.display = 'flex';
-  document.getElementById('dealerName').textContent = dealer?.name || 'Дилер';
+function setAuthMode(mode) {
+  authMode = mode;
+  document.getElementById('modeLoginBtn').classList.toggle('active', mode === 'login');
+  document.getElementById('modeRegBtn').classList.toggle('active', mode === 'register');
+  document.getElementById('authRef').style.display = mode === 'register' ? 'block' : 'none';
+  document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'Войти в кабинет' : 'Создать карту';
+  document.getElementById('authErr').textContent = '';
 }
 
-async function doLogin() {
-  const login = document.getElementById('loginInput').value.trim();
-  const pass = document.getElementById('passInput').value;
-  const err = document.getElementById('loginErr');
-  if (!login || !pass) { err.textContent = 'Введите логин и пароль'; return; }
+async function submitAuth() {
+  const nick = document.getElementById('authNick').value.trim();
+  const pass = document.getElementById('authPass').value;
+  const promo = document.getElementById('authRef').value.trim().toUpperCase();
+  const err = document.getElementById('authErr');
+
+  if (!nick || !pass) {
+    err.textContent = 'Введите ник и пароль';
+    return;
+  }
   err.textContent = '';
-  try {
-    const res = await fetch('/api/dealer/login', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ login, pass })
-    });
-    const data = await res.json();
-    if (!data.ok) { err.textContent = data.error || 'Неверный логин или пароль'; return; }
-    dealer = data.dealer;
-    sessionStorage.setItem('kingwin_dealer', JSON.stringify(dealer));
-    showMainUI();
-    buildNumberGrid();
-    await loadAllHistories();
-    startPolling();
-    showToast('Добро пожаловать, ' + dealer.name);
-  } catch(e) { err.textContent = 'Ошибка сети'; }
+
+  const existing = loadPlayerState();
+  if (authMode === 'login' && existing && existing.nick.toLowerCase() === nick.toLowerCase()) {
+    playerState = existing;
+  } else {
+    playerState = createDefaultPlayer(nick);
+    if (promo && PROMO_CODES[promo]) {
+      const b = PROMO_CODES[promo];
+      playerState.points += b.points;
+      playerState.xp += b.xp;
+      playerState.usedPromos.push(promo);
+      playerState.history.unshift({ title: b.title, delta: `+${b.points} баллов (${formatRub(b.points * POINT_TO_RUB)})`, type: 'plus', time: 'Регистрация' });
+    }
+  }
+
+  savePlayerState();
+  openPlayerCabinet();
+  showToast('Вход выполнен: ' + playerState.nick, 'success');
 }
 
-function logout() {
-  sessionStorage.removeItem('kingwin_dealer');
+function logoutPlayer() {
+  localStorage.removeItem(PLAYER_STORAGE_KEY);
   location.reload();
 }
 
-function switchTab(tab, btn) {
-  currentTab = tab;
+function openPlayerCabinet() {
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('topbar').style.display = 'flex';
+  document.getElementById('tabs').style.display = 'flex';
+  document.getElementById('mainContent').style.display = 'flex';
+  renderAllPlayerViews();
+}
+
+function switchTab(tab) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
-  document.getElementById('page-' + tab).classList.add('active');
-  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  loadAllHistories();
+  document.getElementById('page-' + tab)?.classList.add('active');
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
 }
 
-// ============================================================
-// РУЛЕТКА — РАУНДЫ
-// ============================================================
-async function openRound() {
-  const r = await fetch('/api/dealer/roulette/open', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ dealer_name: dealer?.name })
-  });
-  const d = await r.json();
-  if (!d.ok) return showToast(d.error, 'error');
-  currentRoundId = d.round_id;
-  document.getElementById('btnOpenRound').disabled = true;
-  document.getElementById('btnCloseRound').disabled = false;
-  let sec = d.seconds || 30;
-  document.getElementById('roundStatus').textContent = `Раунд #${currentRoundId} — ставки ${sec} сек`;
-  if (roundTimer) clearInterval(roundTimer);
-  roundTimer = setInterval(() => {
-    sec--;
-    document.getElementById('roundStatus').textContent = `Раунд #${currentRoundId} — осталось ${sec} сек`;
-    if (sec <= 0) closeRound();
-  }, 1000);
+function getRankInfo(xp) {
+  let current = RANKS[0];
+  let next = null;
+  for (let i = 0; i < RANKS.length; i++) {
+    if (xp >= RANKS[i].minXp) {
+      current = RANKS[i];
+      next = RANKS[i + 1] || null;
+    }
+  }
+  return { current, next };
 }
 
-async function closeRound() {
-  if (roundTimer) { clearInterval(roundTimer); roundTimer = null; }
-  if (!currentRoundId) return;
-  const r = await fetch('/api/dealer/roulette/close', {
-    method: 'POST', headers: {'Content-Type':'application/json'},
-    body: JSON.stringify({ round_id: currentRoundId })
+function calculateCashbackPoints(turnover, ratePct) {
+  const clean = Math.max(0, Number(turnover) || 0);
+  const raw = Math.floor((clean * ratePct) / 100);
+  return Math.min(MAX_CASHBACK_PER_CLAIM, raw);
+}
+
+function updateCashbackPreview() {
+  if (!playerState) return;
+  const { current } = getRankInfo(playerState.xp);
+  const turnover = parseFloat(document.getElementById('cbTurnoverInput')?.value) || 0;
+  const pts = calculateCashbackPoints(turnover, current.cashback);
+  document.getElementById('cbRateText').textContent = `${current.cashback}% (${current.name})`;
+  document.getElementById('cbCalcValue').textContent = `+${pts} баллов (${formatRub(pts * POINT_TO_RUB)})`;
+}
+
+function applySessionCashback() {
+  if (!playerState) return;
+  const turnover = parseFloat(document.getElementById('cbTurnoverInput')?.value) || 0;
+  if (turnover <= 0) return showToast('Введите сумму оборота больше 0', 'error');
+  const { current } = getRankInfo(playerState.xp);
+  const pts = calculateCashbackPoints(turnover, current.cashback);
+  if (pts <= 0) return showToast('Сумма слишком мала для начисления кэшбэка', 'warn');
+
+  playerState.points += pts;
+  playerState.xp += 15;
+  playerState.history.unshift({
+    title: `Кэшбэк ${current.cashback}% с оборота ${turnover.toLocaleString('ru-RU')} ₽ (${current.name})`,
+    delta: `+${pts} баллов · +15 XP`,
+    type: 'plus',
+    time: 'Только что'
   });
-  const d = await r.json();
-  if (d.ok) {
-    document.getElementById('roundStatus').textContent = `Раунд #${currentRoundId} — ставок: ${d.bets_count} на ${d.total_amount}₽. Крутите колесо.`;
-    document.getElementById('btnCloseRound').disabled = true;
+
+  savePlayerState();
+  renderAllPlayerViews();
+  showToast(`Начислен кэшбэк +${pts} баллов (${formatRub(pts * POINT_TO_RUB)})`, 'success');
+}
+
+function setConvertPoints(pts) {
+  const el = document.getElementById('convertPointsInput');
+  if (el) el.value = pts;
+  updateConvertPreview();
+}
+
+function updateConvertPreview() {
+  const pts = Math.max(0, Math.floor(Number(document.getElementById('convertPointsInput')?.value) || 0));
+  const rub = pts * POINT_TO_RUB;
+  const out = document.getElementById('convertRubPreview');
+  if (out) out.textContent = formatRub(rub);
+}
+
+function convertPointsToRub() {
+  if (!playerState) return;
+  const pts = Math.floor(Number(document.getElementById('convertPointsInput')?.value) || 0);
+
+  if (pts < MIN_CONVERT_POINTS) {
+    return showToast(`Минимум для обмена — ${MIN_CONVERT_POINTS} баллов (${formatRub(MIN_CONVERT_POINTS * POINT_TO_RUB)})`, 'error');
+  }
+  if (pts > MAX_CONVERT_POINTS) {
+    return showToast(`Максимум за один обмен — ${MAX_CONVERT_POINTS} баллов (${formatRub(MAX_CONVERT_POINTS * POINT_TO_RUB)})`, 'warn');
+  }
+  if (pts > playerState.points) {
+    return showToast('Недостаточно баллов на балансе', 'error');
+  }
+
+  const rubAmount = pts * POINT_TO_RUB;
+  const code = 'RUB-' + Math.floor(1000 + Math.random() * 8999);
+
+  playerState.points -= pts;
+  playerState.history.unshift({
+    title: `Обмен ${pts} баллов в рубли (код ${code}, курс 1 б. = 0,5 ₽)`,
+    delta: `-${pts} б. → +${formatRub(rubAmount)}`,
+    type: 'minus',
+    time: 'Только что'
+  });
+
+  savePlayerState();
+  renderAllPlayerViews();
+  showToast(`Обменено ${pts} баллов на ${formatRub(rubAmount)} · Код ${code}`, 'success');
+}
+
+function renderAllPlayerViews() {
+  if (!playerState) return;
+  const { current, next } = getRankInfo(playerState.xp);
+  const totalRubEquiv = playerState.points * POINT_TO_RUB;
+
+  document.getElementById('cardIdBadge').textContent = 'ID #' + playerState.cardId;
+  document.getElementById('topCashbackBadge').textContent = `💸 Кэшбэк ${current.cashback}%`;
+  document.getElementById('topPointsBadge').textContent = `⭐ ${playerState.points} б. (${formatRub(totalRubEquiv)})`;
+  document.getElementById('playerNickTitle').textContent = playerState.nick;
+  document.getElementById('playerRankBadge').textContent = `${current.icon} ${current.name} · ${current.cashback}%`;
+
+  if (next) {
+    const pct = Math.min(100, Math.round(((playerState.xp - current.minXp) / (next.minXp - current.minXp)) * 100));
+    document.getElementById('rankProgressText').textContent = `${playerState.xp} / ${next.minXp} XP до ${next.name} (${next.cashback}%)`;
+    document.getElementById('rankProgressPct').textContent = `${pct}%`;
+    document.getElementById('rankProgressBar').style.width = `${pct}%`;
   } else {
-    showToast(d.error, 'error');
+    document.getElementById('rankProgressText').textContent = `${playerState.xp} XP · Максимальный кэшбэк 15%`;
+    document.getElementById('rankProgressPct').textContent = '100%';
+    document.getElementById('rankProgressBar').style.width = '100%';
   }
+
+  document.getElementById('activePerksRow').innerHTML = current.perks.map(p => `<span class="perk-tag">✦ ${escapeHtml(p)}</span>`).join('');
+  document.getElementById('kpiCashbackPct').textContent = `${current.cashback}%`;
+  document.getElementById('kpiPoints').textContent = String(playerState.points);
+  document.getElementById('kpiRubEquivalent').textContent = `≈ ${formatRub(totalRubEquiv)} (1 б. = 0,5 ₽)`;
+  document.getElementById('kpiXp').textContent = `${playerState.xp} XP`;
+  document.getElementById('kpiStreak').textContent = `${playerState.streak} дн.`;
+  document.getElementById('shopBalanceLabel').textContent = `Баланс: ${playerState.points} б. (${formatRub(totalRubEquiv)})`;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const btn = document.getElementById('checkinBtn');
+  btn.disabled = playerState.lastCheckinDate === today;
+  btn.textContent = playerState.lastCheckinDate === today ? 'Забрано сегодня ✓' : 'Забрать +10 баллов';
+
+  updateCashbackPreview();
+  updateConvertPreview();
+  renderRewards();
+  renderMissions();
+  renderRanks();
+  renderHistory();
 }
 
-// ============================================================
-// РУЛЕТКА
-// ============================================================
-function buildNumberGrid() {
-  const grid = document.getElementById('numberGrid');
-  if (!grid) return;
+function claimDailyCheckin() {
+  const today = new Date().toISOString().slice(0, 10);
+  if (playerState.lastCheckinDate === today) return;
+
+  playerState.lastCheckinDate = today;
+  playerState.streak += 1;
+  playerState.points += 10;
+  playerState.xp += 35;
+
+  const m1 = playerState.missions.find(m => m.id === 'm1');
+  if (m1) m1.cur = Math.min(m1.target, m1.cur + 1);
+
+  playerState.history.unshift({ title: `Визит-бонус (день ${playerState.streak})`, delta: '+10 баллов (5 ₽) · +35 XP', type: 'plus', time: 'Сегодня' });
+  savePlayerState();
+  renderAllPlayerViews();
+  showToast('Начислено +10 баллов (5 ₽) и +35 XP', 'success');
+}
+
+function redeemPromo() {
+  const input = document.getElementById('promoInput');
+  const code = input.value.trim().toUpperCase();
+  if (!code) return showToast('Введите код', 'error');
+  if (playerState.usedPromos.includes(code)) return showToast('Код уже использован', 'warn');
+
+  const promo = PROMO_CODES[code];
+  if (!promo) return showToast('Неверный код. Попробуй KW15 или START20', 'error');
+
+  playerState.usedPromos.push(code);
+  playerState.points += promo.points;
+  playerState.xp += promo.xp;
+
+  const m3 = playerState.missions.find(m => m.id === 'm3');
+  if (m3) m3.cur = Math.min(m3.target, m3.cur + 1);
+
+  playerState.history.unshift({ title: promo.title, delta: `+${promo.points} баллов · +${promo.xp} XP`, type: 'plus', time: 'Только что' });
+  input.value = '';
+  savePlayerState();
+  renderAllPlayerViews();
+  showToast(`Активировано: +${promo.points} баллов`, 'success');
+}
+
+function renderRewards() {
+  const grid = document.getElementById('rewardsGrid');
+  let avail = 0;
   grid.innerHTML = '';
-  for (let i = 0; i <= 36; i++) {
-    const color = getRouletteColor(i);
-    const btn = document.createElement('button');
-    btn.className = 'num-btn ' + color;
-    btn.textContent = i;
-    btn.dataset.num = i;
-    btn.onclick = () => selectNumber(i);
-    grid.appendChild(btn);
-  }
-}
-function selectNumber(n) {
-  selectedNumber = n;
-  document.getElementById('manualInput').value = n;
-  document.querySelectorAll('.num-btn').forEach(b => {
-    b.classList.toggle('selected', parseInt(b.dataset.num) === n);
+
+  REWARDS_CATALOG.forEach(item => {
+    const canAfford = playerState.points >= item.cost;
+    if (canAfford) avail++;
+    const card = document.createElement('div');
+    card.className = 'reward-card';
+    card.innerHTML = `
+      <div>
+        <div class="reward-top">
+          <div class="reward-title">${escapeHtml(item.title)}</div>
+          <div class="reward-cost">${item.cost} б. (${formatRub(item.cost * POINT_TO_RUB)})</div>
+        </div>
+        <div class="reward-desc" style="margin-top:8px;">${escapeHtml(item.desc)}</div>
+      </div>
+      <button type="button" class="btn-primary ${canAfford ? '' : 'btn-cyan'}" ${canAfford ? '' : 'disabled'} onclick="claimReward('${item.id}')">
+        ${canAfford ? 'Забрать плюшку' : 'Не хватает баллов'}
+      </button>
+    `;
+    grid.appendChild(card);
   });
-  if (navigator.vibrate) navigator.vibrate(10);
+  document.getElementById('availRewardsPill').textContent = String(avail);
 }
-document.getElementById('manualInput')?.addEventListener('input', (e) => {
-  const v = parseInt(e.target.value);
-  selectedNumber = (!isNaN(v) && v >= 0 && v <= 36) ? v : null;
-  document.querySelectorAll('.num-btn').forEach(b => {
-    b.classList.toggle('selected', parseInt(b.dataset.num) === selectedNumber);
+
+function claimReward(id) {
+  const item = REWARDS_CATALOG.find(r => r.id === id);
+  if (!item || playerState.points < item.cost) return;
+
+  playerState.points -= item.cost;
+  const code = 'KW-' + Math.floor(1000 + Math.random() * 8999);
+  playerState.history.unshift({ title: `${item.title} (код ${code})`, delta: `-${item.cost} баллов`, type: 'minus', time: 'Только что' });
+  savePlayerState();
+  renderAllPlayerViews();
+  showToast(`Оформлено! Код для дилера: ${code}`, 'success');
+}
+
+function renderMissions() {
+  const grid = document.getElementById('missionsGrid');
+  grid.innerHTML = '';
+  let done = 0;
+
+  playerState.missions.forEach(m => {
+    const ready = m.cur >= m.target;
+    if (m.claimed) done++;
+    const pct = Math.min(100, Math.round((m.cur / m.target) * 100));
+    const card = document.createElement('div');
+    card.className = 'quest-card';
+    card.innerHTML = `
+      <div>
+        <div class="reward-top">
+          <div class="reward-title">${escapeHtml(m.title)}</div>
+          <div class="reward-cost">+${m.rewardPts} б. (${formatRub(m.rewardPts * POINT_TO_RUB)}) / +${m.rewardXp} XP</div>
+        </div>
+        <div class="progress-bar" style="margin:10px 0 6px;"><div class="progress-fill" style="width:${pct}%"></div></div>
+        <div class="reward-desc">Прогресс: ${m.cur} из ${m.target}</div>
+      </div>
+      <button type="button" class="btn-primary" ${ready && !m.claimed ? '' : 'disabled'} onclick="claimMission('${m.id}')">
+        ${m.claimed ? 'Получено ✓' : ready ? 'Забрать награду' : 'В процессе'}
+      </button>
+    `;
+    grid.appendChild(card);
   });
-});
-
-async function submitRoulette() {
-  if (selectedNumber === null || selectedNumber < 0 || selectedNumber > 36) {
-    showToast('Выберите число 0-36', 'error'); return;
-  }
-  const btn = document.getElementById('btnRoulette');
-  btn.disabled = true; btn.textContent = '⏳ Отправка...';
-  try {
-    const res = await fetch('/api/dealer/roulette/result', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dealer_name: dealer?.name, number: selectedNumber, round_id: currentRoundId })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      showToast(`Результат: ${selectedNumber}. Ставок: ${data.total_bets||0}, победителей: ${data.winners||0}, выплачено: ${data.total_paid||0}₽`);
-      renderRouletteResult(selectedNumber);
-      await loadRouletteHistory();
-      selectedNumber = null;
-      currentRoundId = null;
-      document.getElementById('manualInput').value = '';
-      document.querySelectorAll('.num-btn').forEach(b => b.classList.remove('selected'));
-      document.getElementById('btnOpenRound').disabled = false;
-      document.getElementById('btnCloseRound').disabled = true;
-      document.getElementById('roundStatus').textContent = 'Раунд закрыт. Откройте новый для следующей игры.';
-    } else {
-      showToast(data.error || 'Ошибка', 'error');
-    }
-  } catch(e) { showToast('Ошибка сети', 'error'); }
-  finally { btn.disabled = false; btn.textContent = '✅ Отправить результат'; }
+  document.getElementById('missionsPill').textContent = `${done}/${playerState.missions.length}`;
 }
 
-function renderRouletteResult(n) {
-  const color = getRouletteColor(n);
-  document.getElementById('rouletteLastNumber').textContent = n;
-  document.getElementById('rouletteLastNumber').className = 'number ' + color;
-  const c = document.getElementById('rouletteLastColor');
-  c.className = 'result-color ' + color;
-  c.textContent = color === 'green' ? 'ЗЕРО' : color === 'red' ? 'КРАСНОЕ' : 'ЧЁРНОЕ';
+function claimMission(id) {
+  const m = playerState.missions.find(x => x.id === id);
+  if (!m || m.claimed || m.cur < m.target) return;
+  m.claimed = true;
+  playerState.points += m.rewardPts;
+  playerState.xp += m.rewardXp;
+  playerState.history.unshift({ title: `Миссия: ${m.title}`, delta: `+${m.rewardPts} баллов · +${m.rewardXp} XP`, type: 'plus', time: 'Только что' });
+  savePlayerState();
+  renderAllPlayerViews();
+  showToast(`Получено +${m.rewardPts} баллов и +${m.rewardXp} XP`, 'success');
 }
 
-async function loadRouletteHistory() {
-  try {
-    const res = await fetch('/api/dealer/roulette/history?limit=20&_t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) return;
-    const list = await res.json();
-    const container = document.getElementById('rouletteHistory');
-    if (!Array.isArray(list) || list.length === 0) {
-      container.innerHTML = '<div class="history-empty">Пока нет</div>';
-      return;
-    }
-    container.innerHTML = '';
-    list.forEach(item => {
-      const n = item.number ?? item.result_number;
-      const color = item.color || getRouletteColor(n);
-      const el = document.createElement('div');
-      el.className = 'history-item ' + color;
-      el.textContent = n;
-      container.appendChild(el);
-    });
-  } catch(e) {}
+function renderRanks() {
+  const grid = document.getElementById('ranksGrid');
+  const { current } = getRankInfo(playerState.xp);
+  grid.innerHTML = '';
+
+  RANKS.forEach(r => {
+    const isCurrent = r.id === current.id;
+    const card = document.createElement('div');
+    card.className = 'rank-tier-card' + (isCurrent ? ' current' : '');
+    card.innerHTML = `
+      <div>
+        <div class="reward-top">
+          <div class="reward-title">${r.icon} ${r.name}</div>
+          <div class="reward-cb">💸 ${r.cashback}%</div>
+        </div>
+        <div class="reward-desc" style="margin-top:6px;font-weight:700;color:var(--gold);">Порог: от ${r.minXp} XP</div>
+        <div class="reward-desc" style="margin-top:8px;">${r.perks.map(p => `• ${escapeHtml(p)}`).join('<br>')}</div>
+      </div>
+      <div style="font-size:11px;font-weight:800;color:${isCurrent ? 'var(--gold)' : 'var(--text-muted)'};">
+        ${isCurrent ? '★ Текущий ранг' : playerState.xp >= r.minXp ? '✓ Открыто' : `Ещё ${r.minXp - playerState.xp} XP`}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
 }
 
-// ============================================================
-// БЛЕКДЖЕК
-// ============================================================
-function selectBJResult(result, btn) {
-  selectedBJResult = result;
-  document.querySelectorAll('#page-blackjack .bet-type-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+function renderHistory() {
+  const box = document.getElementById('historyList');
+  box.innerHTML = playerState.history.map(item => `
+    <div class="log-row">
+      <div>
+        <div class="log-title">${escapeHtml(item.title)}</div>
+        <div class="log-meta">${escapeHtml(item.time)}</div>
+      </div>
+      <span class="delta-pill ${item.type === 'minus' ? 'minus' : 'plus'}">${escapeHtml(item.delta)}</span>
+    </div>
+  `).join('');
 }
 
-async function submitBlackjack() {
-  const playerNick = document.getElementById('bjPlayer').value.trim() || 'Игрок';
-  const bet = parseFloat(document.getElementById('bjBet').value) || 0;
-  const btn = document.getElementById('btnBlackjack');
-  btn.disabled = true; btn.textContent = '⏳ Отправка...';
-  try {
-    const res = await fetch('/api/dealer/blackjack/result', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dealer_name: dealer?.name, player_nick: playerNick, bet, result: selectedBJResult })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      showToast('Результат: ' + selectedBJResult);
-      renderBlackjackResult(selectedBJResult);
-      await loadBlackjackHistory();
-    } else {
-      showToast(data.error || 'Ошибка', 'error');
-    }
-  } catch(e) { showToast('Ошибка сети', 'error'); }
-  finally { btn.disabled = false; btn.textContent = '✅ Отправить'; }
-}
-
-function renderBlackjackResult(result) {
-  const map = {
-    win:  { text: 'ПОБЕДА',  color: 'win' },
-    lose: { text: 'ПРОИГРЫШ', color: 'lose' },
-    push: { text: 'ПУШ',      color: 'push' }
-  };
-  const m = map[result] || map.push;
-  document.getElementById('blackjackLastText').textContent = m.text;
-  document.getElementById('blackjackLastText').className = 'number ' + m.color;
-  const c = document.getElementById('blackjackLastColor');
-  c.className = 'result-color ' + m.color;
-  c.textContent = 'Партия закрыта';
-}
-
-async function loadBlackjackHistory() {
-  try {
-    const res = await fetch('/api/dealer/blackjack/history?limit=20&_t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) return;
-    const list = await res.json();
-    const container = document.getElementById('blackjackHistory');
-    if (!Array.isArray(list) || list.length === 0) {
-      container.innerHTML = '<div class="history-empty">Пока нет</div>';
-      return;
-    }
-    container.innerHTML = '';
-    list.forEach(item => {
-      const el = document.createElement('div');
-      el.className = 'history-item ' + item.result;
-      el.textContent = item.result === 'win' ? '✅' : item.result === 'lose' ? '❌' : '⚖';
-      el.title = `Игрок: ${item.player_nick || '-'}, ставка: ${item.bet}₽`;
-      container.appendChild(el);
-    });
-  } catch(e) {}
-}
-
-// ============================================================
-// БАККАРА
-// ============================================================
-function selectBacResult(result, btn) {
-  selectedBacResult = result;
-  document.querySelectorAll('#page-baccarat .bet-type-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-}
-
-async function submitBaccarat() {
-  const playerNick = document.getElementById('bacPlayer').value.trim() || 'Игрок';
-  const betPlayer = parseFloat(document.getElementById('bacBetPlayer').value) || 0;
-  const betBanker = parseFloat(document.getElementById('bacBetBanker').value) || 0;
-  const betTie = parseFloat(document.getElementById('bacBetTie').value) || 0;
-  if (betPlayer + betBanker + betTie <= 0) {
-    showToast('Укажите хотя бы одну ставку', 'error'); return;
-  }
-  const btn = document.getElementById('btnBaccarat');
-  btn.disabled = true; btn.textContent = '⏳ Отправка...';
-  try {
-    const res = await fetch('/api/dealer/baccarat/result', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        dealer_name: dealer?.name, player_nick: playerNick,
-        bet_player: betPlayer, bet_banker: betBanker, bet_tie: betTie,
-        result: selectedBacResult
-      })
-    });
-    const data = await res.json();
-    if (data.ok) {
-      showToast('Результат: ' + selectedBacResult);
-      renderBaccaratResult(selectedBacResult);
-      await loadBaccaratHistory();
-    } else {
-      showToast(data.error || 'Ошибка', 'error');
-    }
-  } catch(e) { showToast('Ошибка сети', 'error'); }
-  finally { btn.disabled = false; btn.textContent = '✅ Отправить'; }
-}
-
-function renderBaccaratResult(result) {
-  const map = {
-    player: { text: 'ИГРОК',  color: 'player' },
-    banker: { text: 'БАНКИР', color: 'banker' },
-    tie:    { text: 'НИЧЬЯ',  color: 'tie' }
-  };
-  const m = map[result] || map.tie;
-  document.getElementById('baccaratLastText').textContent = m.text;
-  document.getElementById('baccaratLastText').className = 'number ' + m.color;
-  const c = document.getElementById('baccaratLastColor');
-  c.className = 'result-color ' + m.color;
-  c.textContent = 'Раунд закрыт';
-}
-
-async function loadBaccaratHistory() {
-  try {
-    const res = await fetch('/api/dealer/baccarat/history?limit=20&_t=' + Date.now(), { cache: 'no-store' });
-    if (!res.ok) return;
-    const list = await res.json();
-    const container = document.getElementById('baccaratHistory');
-    if (!Array.isArray(list) || list.length === 0) {
-      container.innerHTML = '<div class="history-empty">Пока нет</div>';
-      return;
-    }
-    container.innerHTML = '';
-    list.forEach(item => {
-      const el = document.createElement('div');
-      el.className = 'history-item ' + item.result;
-      el.textContent = item.result === 'player' ? '👤' : item.result === 'banker' ? '🏦' : '🤝';
-      el.title = `Игрок: ${item.player_nick || '-'}, ставка: ${item.bet}₽`;
-      container.appendChild(el);
-    });
-  } catch(e) {}
-}
-
-// ============================================================
-// ОБЩЕЕ
-// ============================================================
-async function loadAllHistories() {
-  await Promise.all([
-    loadRouletteHistory(),
-    loadBlackjackHistory(),
-    loadBaccaratHistory()
-  ]);
-}
-
-function startPolling() {
-  if (pollInterval) clearInterval(pollInterval);
-  pollInterval = setInterval(loadAllHistories, 5000);
+function escapeHtml(str) {
+  return String(str || '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
 }
 
 function showToast(text, type = 'success') {
   const t = document.getElementById('toast');
   t.textContent = text;
   t.className = 'toast show ' + type;
-  setTimeout(() => t.classList.remove('show'), 3000);
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => t.classList.remove('show'), 3000);
 }
 </script>
 </body>
