@@ -193,7 +193,6 @@ async function recordBigWinIfNeeded(username, gameName, winAmount, imgBase) {
   }
 }
 
-// ===== SHARED WORLD CRASH ENGINE ON SERVER =====
 function mulberry32(a) {
   return function () {
     let t = a += 0x6D2B79F5;
@@ -284,7 +283,6 @@ function getWorldCrashState(nowMs = Date.now()) {
   };
 }
 
-// ===== AUTH & PROFILE ROUTES =====
 app.post('/api/auth', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -380,7 +378,6 @@ app.post('/api/profile/update', async (req, res) => {
   }
 });
 
-// ===== PROMO, TOURNAMENTS & CASHBACK =====
 app.post('/api/promo/redeem', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -465,7 +462,6 @@ app.post('/api/cashback/claim', async (req, res) => {
   }
 });
 
-// ===== SUPPORT CHAT =====
 app.post('/api/support/message', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true });
@@ -481,7 +477,6 @@ app.post('/api/support/message', async (req, res) => {
   }
 });
 
-// ===== BIG WINS LIVE FEED =====
 app.get('/api/big-wins', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, wins: [] });
@@ -492,7 +487,6 @@ app.get('/api/big-wins', async (req, res) => {
   }
 });
 
-// ===== DEPOSIT & WITHDRAW REQUESTS =====
 app.post('/api/deposit-request', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -541,7 +535,6 @@ app.post('/api/withdraw-request', async (req, res) => {
   }
 });
 
-// ===== CRASH WORLD STATE & BET/CASHOUT =====
 app.get('/api/crash/state', (req, res) => {
   res.json({ ok: true, crash: getWorldCrashState(Date.now()) });
 });
@@ -609,7 +602,6 @@ app.post('/api/crash/cashout', async (req, res) => {
   }
 });
 
-// ===== MINER / GRIMOIRE START & CASHOUT =====
 app.post('/api/miner/start', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -685,7 +677,6 @@ app.post('/api/miner/loss', async (req, res) => {
   }
 });
 
-// ===== RUNES CRAFT & RITUAL =====
 app.post('/api/runes/craft', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -756,7 +747,6 @@ app.post('/api/runes/ritual', async (req, res) => {
   }
 });
 
-// ===== ADMIN PANEL API =====
 function requireAdmin(req, res, next) {
   const token = req.headers['x-admin-token'] || req.query.token || (req.body && req.body.adminToken);
   if (token !== ADMIN_SECRET) {
@@ -849,4 +839,30 @@ app.post('/api/admin/ban', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/big-
+app.post('/api/admin/big-win', requireAdmin, async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const { maskedUser, gameName, amount, imgBase } = req.body || {};
+    await sql`
+      INSERT INTO big_wins (masked_user, game_name, amount, img_base, created_at)
+      VALUES (${String(maskedUser || '777****')}, ${String(gameName || 'Бездна (Краш)')}, ${Number(amount || 250)}, ${String(imgBase || '3')}, ${nowFormatted()})
+    `;
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка добавления выигрыша' });
+  }
+});
+
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+const PORT = process.env.PORT || 3000;
+initDb()
+  .then(() => {
+    app.listen(PORT, () => console.log('ONEX Full Server (Neon) running on port ' + PORT));
+  })
+  .catch(err => {
+    console.error('Failed to init Neon DB:', err);
+    app.listen(PORT, () => console.log('ONEX Server running (DB init warning) on port ' + PORT));
+  });
