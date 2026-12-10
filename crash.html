@@ -801,9 +801,11 @@
       ? 1.00
       : Math.min(25, Math.max(1.02, Math.floor((0.96 / (1 - r1)) * 100) / 100));
 
-    const flyMs = crashPoint <= 1.00
-      ? 160
-      : Math.min(AVG_ROUND_MS - WAIT_MS - CRASH_PAUSE_MS, Math.max(250, Math.round((Math.log(crashPoint) / 0.085) * 1000)));
+    // Constant smooth growth rate: ~0.65x per second so every flight is clearly visible and smooth
+    const GROWTH_PER_SEC = 0.65;
+    const flyMs = crashPoint <= 1.01
+      ? 250
+      : Math.min(22000, Math.max(450, Math.round(((crashPoint - 1.0) / GROWTH_PER_SEC) * 1000)));
 
     const names = ['299*...', '191*...', '234*...', '319*...', '656*...', '674*...'];
     const amts = [50, 100, 200, 350, 500, 1000, 1750];
@@ -811,7 +813,7 @@
       const amt = amts[Math.floor(rng() * amts.length)];
       const tgt = +(1.2 + rng() * 3.2).toFixed(2);
       const canCash = tgt <= crashPoint;
-      const cashTimeMs = canCash ? Math.round((Math.log(tgt) / 0.085) * 1000) : Infinity;
+      const cashTimeMs = canCash ? Math.round(((tgt - 1.0) / 0.65) * 1000) : Infinity;
       return { name: nm, amount: amt, target: tgt, canCash, cashTimeMs, win: +(amt * tgt).toFixed(1) };
     });
 
@@ -1069,9 +1071,10 @@
   let lastRecordedCrashRound = 0;
 
   function syncSharedRound(nowWallMs) {
+    const ROUND_SPAN_MS = 32000;
     const diffMs = Math.max(0, nowWallMs - GLOBAL_WORLD_EPOCH);
-    const rNum = Math.floor(diffMs / AVG_ROUND_MS) + 1;
-    const elapsedInRound = diffMs % AVG_ROUND_MS;
+    const rNum = Math.floor(diffMs / ROUND_SPAN_MS) + 1;
+    const elapsedInRound = diffMs % ROUND_SPAN_MS;
     const spec = computeRoundSpec(rNum);
 
     if (rNum !== GAME.roundNum) {
@@ -1087,7 +1090,7 @@
       }
 
       if (elapsedInRound >= WAIT_MS && elapsedInRound < WAIT_MS + spec.flyMs) {
-        const curM = Math.max(1.0, Math.pow(Math.E, 0.085 * ((elapsedInRound - WAIT_MS) / 1000)));
+        const curM = Math.min(spec.crashPoint, Math.max(1.0, 1.0 + 0.65 * ((elapsedInRound - WAIT_MS) / 1000)));
         const prog = Math.min(1, (curM - 1) / 4.2);
         const cEl = document.getElementById('abyssCanvas');
         const rct = cEl ? cEl.getBoundingClientRect() : { width: 380, height: 255 };
@@ -1124,7 +1127,7 @@
     } else if (elapsedInRound < WAIT_MS + spec.flyMs) {
       GAME.phase = 'flying';
       const flyMs = elapsedInRound - WAIT_MS;
-      GAME.mult = Math.max(1.0, Math.pow(Math.E, 0.085 * (flyMs / 1000)));
+      GAME.mult = Math.min(spec.crashPoint, Math.max(1.0, 1.0 + 0.65 * (flyMs / 1000)));
       return { waitLeftMs: 0, flyElapsedMs: flyMs };
     } else {
       GAME.phase = 'crashed';
