@@ -1379,6 +1379,28 @@
     box-shadow: 0 0 28px rgba(229, 184, 92, 0.45);
   }
 
+
+  .slot-placeholder {
+    background: linear-gradient(160deg, #171326 0%, #0d0a16 100%) !important;
+    border: 1px dashed var(--border-rune) !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+  }
+  .btn-cancel-bonus {
+    background: rgba(225, 29, 72, 0.14);
+    border: 1px solid rgba(225, 29, 72, 0.45);
+    color: #fda4af;
+    border-radius: 9px;
+    padding: 7px 12px;
+    font-size: 11.5px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .btn-cancel-bonus:active { transform: scale(0.95); }
+
 </style>
 </head>
 <body>
@@ -1532,24 +1554,13 @@
         <button class="btn-all" onclick="openModal('coming_slots')">Все</button>
       </div>
       <div class="swipe-row">
-        <div class="game-card" onclick="openGamePreview('ГРИМУАР ЗАТМЕНИЯ', 'Авторский даркфэнтези слот ONEX с магическими множителями и бонусными вращениями.')">
-          <img src="5.jpg" data-base="5" onerror="tryNextExt(this)" alt="Гримуар Затмения">
-          <div class="game-card-top">ГРИМУАР ЗАТМЕНИЯ</div>
+        <div class="game-card slot-placeholder">
           <span class="slot-badge-soon">Скоро</span>
         </div>
-        <div class="game-card" onclick="openGamePreview('ТРОН БЕЗДНЫ', 'Слот с каскадными барабанами и тёмными кристаллами Бездны.')">
-          <img src="3.jpg" data-base="3" onerror="tryNextExt(this)" alt="Трон Бездны">
-          <div class="game-card-top">ТРОН БЕЗДНЫ</div>
+        <div class="game-card slot-placeholder">
           <span class="slot-badge-soon">Скоро</span>
         </div>
-        <div class="game-card tower-card" onclick="openGamePreview('ВРАТА ТЕНЕЙ', 'Слот с расширяющимися дикими символами в обсидиановой башне.')">
-          <img src="6.jpg" data-base="6" onerror="tryNextExt(this)" alt="Врата Теней">
-          <div class="game-card-top">ВРАТА ТЕНЕЙ</div>
-          <span class="slot-badge-soon">Скоро</span>
-        </div>
-        <div class="game-card" onclick="openGamePreview('ПРОКЛЯТОЕ ЗОЛОТО', 'Охота за древними сокровищами Ордена с фриспинами.')">
-          <img src="14.jpg" data-base="14" onerror="tryNextExt(this)" alt="Проклятое Золото">
-          <div class="game-card-top">ПРОКЛЯТОЕ ЗОЛОТО</div>
+        <div class="game-card slot-placeholder">
           <span class="slot-badge-soon">Скоро</span>
         </div>
       </div>
@@ -1804,9 +1815,12 @@
       <img src="18.jpg" data-base="18" onerror="tryNextExt(this)" alt="Кэшбэк ONEX" class="fb-bg">
       <div class="fb-content">
         <h3>КЭШБЭК ДО 15%</h3>
-        <p>Забирай каждый понедельник возврат от активности. Вейджер x5!</p>
+        <p id="cashbackBannerDesc">Забирай каждый понедельник возврат от активности. Вейджер x5!</p>
       </div>
-      <button class="fb-btn" onclick="openModal('cashback')">Подробнее</button>
+      <div style="display:flex;gap:8px;position:relative;z-index:2;">
+        <button class="fb-btn" id="claimCashbackBtn" onclick="claimMondayCashback()">Забрать кэшбэк</button>
+        <button class="btn-all" style="background:rgba(11,9,18,0.85);" onclick="openModal('cashback')">Инфо</button>
+      </div>
     </div>
 
     <div class="terms-card" onclick="openModal('bonus_rules')">
@@ -1894,6 +1908,10 @@
       <button class="prof-subtab active" id="ptab-account" onclick="switchProfTab('account')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z"/></svg>
         Аккаунт
+      </button>
+      <button class="prof-subtab" id="ptab-bonuses" onclick="switchProfTab('bonuses')">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-2.18A3 3 0 0 0 15 3a2.99 2.99 0 0 0-3 2.68A2.99 2.99 0 0 0 9 3a3 3 0 0 0-2.82 4H4c-1.1 0-2 .9-2 2v3h20V9c0-1.1-.9-2-2-2zM3 14v5c0 1.1.9 2 2 2h6v-7H3zm10 0v7h6c1.1 0 2-.9 2-2v-5h-8z"/></svg>
+        Бонусы
       </button>
       <button class="prof-subtab" id="ptab-payments" onclick="switchProfTab('payments')">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
@@ -2022,6 +2040,15 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- SUBVIEW: АКТИВНЫЕ БОНУСЫ (С ОТКАЗОМ) -->
+    <div class="prof-subview" id="pview-bonuses">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <h3 style="font-family:'Cinzel',serif;font-size:16px;color:#fff;">Активные бонусы</h3>
+        <button class="btn-all" onclick="switchTab('bonuses')">Все акции</button>
+      </div>
+      <div id="profActiveBonusesList"></div>
     </div>
 
     <!-- SUBVIEW 2: ПЛАТЕЖИ (МОИ ПЛАТЕЖИ С ФОТО БАНКОВ) -->
@@ -2278,6 +2305,8 @@
     spins: 1,
     usedBonuses: [],
     usedPromos: [],
+    activeBonuses: [],
+    lastCashbackDate: '',
     joinedTournaments: [],
     loggedIn: false,
     xp: 12560,
@@ -2306,13 +2335,13 @@
 
   // ===== BANK & CRYPTO METHODS (USING GENERATED CARD IMAGES 20–28) =====
   const PAY_METHODS = [
-    { id: 'T-Pay', name: 'T-Pay', min: 50, rec: true, img: '20', full: true, reqType: 'СБП / Т-Банк', number: '+7 (995) 412-88-19', holder: 'Алексей М.' },
+    { id: 'T-Pay', name: 'T-Bank / T-Pay', min: 50, rec: true, img: '20', full: false, reqType: 'СБП / Т-Банк', number: '+7 (995) 412-88-19', holder: 'Алексей М.' },
     { id: 'Ozon Банк', name: 'Ozon Банк', min: 50, rec: false, img: '22', full: false, reqType: 'Ozon Банк (СБП)', number: '+7 (927) 604-31-52', holder: 'Дмитрий К.' },
     { id: 'Альфа-Банк', name: 'Альфа-Банк', min: 50, rec: true, img: '23', full: false, reqType: 'Альфа-Банк', number: '2200 1509 8821 3045', holder: 'Иван Р.' },
     { id: 'СБП', name: 'СБП (по телефону)', min: 50, rec: false, img: '24', full: false, reqType: 'СБП (Т-Банк)', number: '+7 (995) 412-88-19', holder: 'Алексей М.' },
     { id: 'ВТБ', name: 'ВТБ', min: 50, rec: false, img: '26', full: false, reqType: 'ВТБ (СБП)', number: '+7 (904) 881-19-40', holder: 'Максим С.' },
     { id: 'ЮMoney', name: 'ЮMoney', min: 50, rec: false, img: '27', full: false, reqType: 'Кошелёк ЮMoney', number: '4100 1184 9203 771', holder: 'ONEX Pay' },
-    { id: 'Криптовалюта', name: 'USDT / TON', min: 100, rec: false, img: '28', full: true, reqType: 'USDT TRC-20', number: 'TX9k8pL2vR7nQ4mW6sY1zB8cF3jH5uE2aK', holder: 'Сеть TRC-20' }
+    { id: 'Криптовалюта', name: 'USDT / TON', min: 100, rec: false, img: '28', full: false, reqType: 'USDT TRC-20', number: 'TX9k8pL2vR7nQ4mW6sY1zB8cF3jH5uE2aK', holder: 'Сеть TRC-20' }
   ];
 
   function getMethodById(id) {
@@ -2433,6 +2462,7 @@
   }
 
   function joinTournament(id, title) {
+    if (!requireAuth('Турниры')) return;
     if (!appState.joinedTournaments.includes(id)) {
       appState.joinedTournaments.push(id);
       saveState();
@@ -2571,6 +2601,8 @@
     document.querySelectorAll('#gameFilterChips .chip-item').forEach(c => c.classList.remove('active'));
     if (el) el.classList.add('active');
     renderGamesHistory();
+    renderProfActiveBonuses();
+    updateCashbackUI();
     syncAuthHeader();
   }
 
@@ -2667,11 +2699,12 @@
   }
 
   function syncUI() {
-    document.getElementById('balanceAmount').textContent = appState.realBalance.toFixed(2);
+    const totalBal = appState.realBalance + appState.bonusBalance;
+    document.getElementById('balanceAmount').textContent = totalBal.toFixed(2);
     document.getElementById('realBalanceTab').textContent = appState.realBalance.toFixed(2);
     document.getElementById('bonusBalanceTab').textContent = appState.bonusBalance.toFixed(2);
     const pMain = document.getElementById('profMainBalance');
-    if (pMain) pMain.textContent = appState.realBalance.toFixed(2);
+    if (pMain) pMain.textContent = totalBal.toFixed(2);
     const pReal = document.getElementById('profRealSub');
     if (pReal) pReal.textContent = appState.realBalance.toFixed(2);
     const pBon = document.getElementById('profBonusSub');
@@ -2719,11 +2752,24 @@
 
     renderProfileHistories();
     renderGamesHistory();
+    renderProfActiveBonuses();
+    updateCashbackUI();
     syncAuthHeader();
   }
 
   // ===== TAB & SUBTAB NAVIGATION =====
+  function requireAuth(actionName) {
+    if (!appState.loggedIn) {
+      showTopRightToast('Требуется вход', 'Войдите или зарегистрируйтесь, чтобы открыть «' + actionName + '»');
+      openAuthModal('login');
+      return false;
+    }
+    return true;
+  }
+
   function switchTab(tab) {
+    if (tab === 'profile' && !requireAuth('Профиль')) return;
+    if (tab === 'tournaments' && !requireAuth('Турниры')) return;
     ['home', 'bonuses', 'tournaments', 'profile'].forEach(t => {
       const v = document.getElementById('view-' + t);
       const n = document.getElementById('nav-' + t);
@@ -2736,7 +2782,7 @@
   }
 
   function switchProfTab(sub) {
-    ['account', 'payments', 'withdraws', 'games', 'settings', 'partners'].forEach(s => {
+    ['account', 'bonuses', 'payments', 'withdraws', 'games', 'settings', 'partners'].forEach(s => {
       const btn = document.getElementById('ptab-' + s);
       const vw = document.getElementById('pview-' + s);
       if (btn) btn.classList.toggle('active', s === sub);
@@ -2780,6 +2826,14 @@
     if (code === 'ONEX' || code === 'DARK' || code === 'START') {
       appState.usedPromos.push(code);
       appState.bonusBalance += 25;
+      if (!appState.activeBonuses) appState.activeBonuses = [];
+      appState.activeBonuses.unshift({
+        uid: 'p_' + Date.now(),
+        title: 'Промокод ' + code,
+        amount: 25,
+        wager: 'x3',
+        date: getDateNowStr()
+      });
       appState.spins += 1;
       saveState();
       inp.value = '';
@@ -2852,6 +2906,7 @@
   let depState = { step: 1, methodId: 'T-Pay', amount: 311, bonusToggle: true, selectedBonusId: null, promoOpen: false, orderId: '', paySecs: 900, loaderTimeout: null };
 
   function openDepositModal(preselectBonusId) {
+    if (!requireAuth('Пополнение')) return;
     const avail = getAvailableBonuses();
     if (preselectBonusId && avail.some(b => b.id === preselectBonusId)) {
       depState.selectedBonusId = preselectBonusId;
@@ -2953,6 +3008,15 @@
       if (bonusRub > 0) {
         appState.bonusBalance += bonusRub;
         appState.usedBonuses.push(usedId);
+        const bObj = DEPOSIT_BONUSES.find(b => b.id === usedId);
+        if (!appState.activeBonuses) appState.activeBonuses = [];
+        appState.activeBonuses.unshift({
+          uid: 'b_' + Date.now(),
+          title: bObj ? bObj.title : 'Бонус к депозиту',
+          amount: bonusRub,
+          wager: bObj ? bObj.wager : 'x3',
+          date: getDateNowStr()
+        });
         depState.selectedBonusId = null;
       }
       if (amt >= 100) appState.spins += 1;
@@ -3119,6 +3183,7 @@
   let wdState = { step: 1, methodId: 'T-Pay', amount: 300, wallet: '' };
 
   function openWithdrawModal() {
+    if (!requireAuth('Вывод средств')) return;
     wdState.step = 1;
     openModal('withdraw');
   }
@@ -3562,6 +3627,116 @@
   }
   pingOnline();
   setInterval(pingOnline, 5000);
+
+
+  // ===== SPEND LOGIC: REAL BALANCE FIRST, THEN BONUS BALANCE =====
+  function spendBalance(amount) {
+    const total = appState.realBalance + appState.bonusBalance;
+    if (amount > total) return false;
+    if (appState.realBalance >= amount) {
+      appState.realBalance -= amount;
+    } else {
+      const rem = amount - appState.realBalance;
+      appState.realBalance = 0;
+      appState.bonusBalance = Math.max(0, appState.bonusBalance - rem);
+    }
+    saveState();
+    return true;
+  }
+
+  // ===== PROFILE ACTIVE BONUSES + CANCEL =====
+  function renderProfActiveBonuses() {
+    const box = document.getElementById('profActiveBonusesList');
+    if (!box) return;
+    const list = appState.activeBonuses || [];
+    if (!list.length) {
+      box.innerHTML = `
+        <div class="prof-card" style="text-align:center;">
+          <h4 style="font-family:'Cinzel',serif;font-size:15px;color:#fff;margin-bottom:6px;">Нет активных бонусов</h4>
+          <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">Активируй бонус при пополнении, введи промокод или забери кэшбэк в понедельник.</p>
+          <button class="hero-btn gold-btn" style="padding:10px;font-size:13px;" onclick="switchTab('bonuses')">Перейти к бонусам</button>
+        </div>
+      `;
+      return;
+    }
+    box.innerHTML = list.map(b => `
+      <div class="prof-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="min-width:0;">
+          <strong style="display:block;font-size:13.5px;color:var(--gold-bright);margin-bottom:3px;">${b.title}</strong>
+          <span style="display:block;font-size:12px;color:#fff;">Сумма: <b>${b.amount} ₽</b> • Вейджер: <b>${b.wager}</b></span>
+          <span style="display:block;font-size:10.5px;color:var(--text-muted);margin-top:2px;">Активирован: ${b.date}</span>
+        </div>
+        <button class="btn-cancel-bonus" onclick="cancelActiveBonus('${b.uid}')">Отказаться</button>
+      </div>
+    `).join('');
+  }
+
+  function cancelActiveBonus(uid) {
+    const idx = (appState.activeBonuses || []).findIndex(b => b.uid === uid);
+    if (idx === -1) return;
+    const item = appState.activeBonuses[idx];
+    appState.activeBonuses.splice(idx, 1);
+    appState.bonusBalance = Math.max(0, appState.bonusBalance - Number(item.amount || 0));
+    saveState();
+    showTopRightToast('Бонус отменён', 'Вы отказались от «' + item.title + '»');
+  }
+
+  // ===== MONDAY CASHBACK CLAIM =====
+  function getTodayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
+  function updateCashbackUI() {
+    const btn = document.getElementById('claimCashbackBtn');
+    const desc = document.getElementById('cashbackBannerDesc');
+    if (!btn || !desc) return;
+    const isMonday = new Date().getDay() === 1;
+    const claimedToday = appState.lastCashbackDate === getTodayKey();
+
+    if (claimedToday) {
+      btn.textContent = 'Получено ✓';
+      btn.disabled = true;
+      btn.style.opacity = '0.6';
+      desc.textContent = 'Кэшбэк за этот понедельник уже начислен на бонусный счёт.';
+    } else if (isMonday) {
+      btn.textContent = 'Забрать кэшбэк';
+      btn.disabled = false;
+      btn.style.opacity = '1';
+      desc.textContent = 'Сегодня понедельник! Доступен возврат кэшбэка. Вейджер x5.';
+    } else {
+      btn.textContent = 'В понедельник';
+      btn.disabled = false;
+      btn.style.opacity = '0.85';
+      desc.textContent = 'Забирай каждый понедельник в 00:00 возврат от активности. Вейджер x5!';
+    }
+  }
+
+  function claimMondayCashback() {
+    if (!requireAuth('Кэшбэк')) return;
+    const isMonday = new Date().getDay() === 1;
+    if (!isMonday) {
+      showTopRightToast('Доступно в понедельник', 'Кэшбэк можно забирать каждый понедельник с 00:00');
+      return;
+    }
+    if (appState.lastCashbackDate === getTodayKey()) {
+      showTopRightToast('Уже получено', 'Вы уже забрали кэшбэк за этот понедельник');
+      return;
+    }
+    const cbAmount = 35;
+    appState.lastCashbackDate = getTodayKey();
+    appState.bonusBalance += cbAmount;
+    if (!appState.activeBonuses) appState.activeBonuses = [];
+    appState.activeBonuses.unshift({
+      uid: 'cb_' + Date.now(),
+      title: 'Еженедельный кэшбэк',
+      amount: cbAmount,
+      wager: 'x5',
+      date: getDateNowStr()
+    });
+    saveState();
+    showTopRightToast('Кэшбэк получен', '+' + cbAmount + ' ₽ на бонусный счёт (вейджер x5)');
+  }
 
   // Init
   syncUI();
