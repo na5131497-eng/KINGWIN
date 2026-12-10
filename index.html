@@ -1748,9 +1748,6 @@
           <img src="3.jpg" data-base="3" onerror="tryNextExt(this)" alt="Бездна Краш">
           <div class="game-card-top">БЕЗДНА (КРАШ)</div>
         </div>
-        <div class="game-card" onclick="openModal('altar')">
-          <img src="4.jpg" data-base="4" onerror="tryNextExt(this)" alt="Алтарь Рун">
-          <div class="game-card-top">АЛТАРЬ РУН</div>
         </div>
         <div class="game-card" onclick="window.location.href='miner.html'">
           <img src="5.jpg" data-base="5" onerror="tryNextExt(this)" alt="Гримуар">
@@ -1788,24 +1785,6 @@
       </div>
     </section>
 
-
-    <section class="section-box" id="slots-sec">
-      <div class="section-header">
-        <div class="section-title">Слоты</div>
-        <button class="btn-all" onclick="openModal('coming_slots')">Все</button>
-      </div>
-      <div class="swipe-row">
-        <div class="game-card slot-placeholder">
-          <span class="slot-badge-soon">Скоро</span>
-        </div>
-        <div class="game-card slot-placeholder">
-          <span class="slot-badge-soon">Скоро</span>
-        </div>
-        <div class="game-card slot-placeholder">
-          <span class="slot-badge-soon">Скоро</span>
-        </div>
-      </div>
-    </section>
 
     <section class="section-box" id="tourn-sec">
       <div class="section-header">
@@ -1858,7 +1837,7 @@
       <div class="section-header">
         <div class="section-title">Крупные выигрыши</div>
       </div>
-      <div class="swipe-row">
+      <div class="swipe-row" id="liveBigWinsRow">
         <div class="win-card">
           <img src="3.jpg" data-base="3" onerror="tryNextExt(this)" alt="Бездна" class="win-thumb">
           <div class="win-info">
@@ -2646,7 +2625,7 @@
     { id: 'СБП', name: 'СБП (по телефону)', min: 50, rec: false, img: '24', full: false, reqType: 'СБП (Т-Банк)', number: '+7 (995) 412-88-19', holder: 'Алексей М.' },
     { id: 'ВТБ', name: 'ВТБ', min: 50, rec: false, img: '26', full: false, reqType: 'ВТБ (СБП)', number: '+7 (904) 881-19-40', holder: 'Максим С.' },
     { id: 'ЮMoney', name: 'ЮMoney', min: 50, rec: false, img: '27', full: false, reqType: 'Кошелёк ЮMoney', number: '4100 1184 9203 771', holder: 'ONEX Pay' },
-    { id: 'Криптовалюта', name: 'USDT / TON', min: 100, rec: false, img: '28', full: false, reqType: 'USDT TRC-20', number: 'TX9k8pL2vR7nQ4mW6sY1zB8cF3jH5uE2aK', holder: 'Сеть TRC-20' }
+    { id: 'Криптовалюта', name: 'USDT / TON', min: 2, rec: false, img: '28', full: false, reqType: 'USDT TRC-20', number: 'TX9k8pL2vR7nQ4mW6sY1zB8cF3jH5uE2aK', holder: 'Сеть TRC-20' }
   ];
 
   function getMethodById(id) {
@@ -3513,7 +3492,7 @@
                 <img src="${pm.img}.jpg" data-base="${pm.img}" onerror="tryNextExt(this)" alt="${pm.name}">
               </div>
               <div class="method-tile-name">${pm.name}</div>
-              <div class="method-tile-min">от 100 ₽</div>
+              <div class="method-tile-min">${pm.id === 'Криптовалюта' ? 'от 2$ до 1000$' : 'от 2 000 ₽ до 20 000 ₽'}</div>
             </div>
           `).join('')}
         </div>
@@ -3533,8 +3512,8 @@
       </div>
       <label class="set-field-label">Номер карты / телефона / кошелька</label>
       <input type="text" class="set-input" id="wdWalletInput" placeholder="${m.id === 'Криптовалюта' ? 'Адрес USDT TRC-20' : '+7 999 000 00 00 или карта'}">
-      <label class="set-field-label">Сумма вывода (от 100 ₽)</label>
-      <input type="number" class="set-input" id="wdAmountInput" min="100" value="${Math.max(100, Math.floor(appState.realBalance))}">
+      <label class="set-field-label">${m.id === 'Криптовалюта' ? 'Сумма вывода (от 2$ до 1000$)' : 'Сумма вывода (от 2 000 ₽ до 20 000 ₽)'}</label>
+      <input type="number" class="set-input" id="wdAmountInput" min="${m.id === 'Криптовалюта' ? 2 : 2000}" max="${m.id === 'Криптовалюта' ? 1000 : 20000}" value="${m.id === 'Криптовалюта' ? Math.min(1000, Math.max(2, Math.floor(appState.realBalance))) : Math.min(20000, Math.max(2000, Math.floor(appState.realBalance)))}">
       <button class="hero-btn gold-btn" onclick="submitWithdraw()">Создать заявку на вывод</button>
     `;
   }
@@ -3955,43 +3934,51 @@
     return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
   }
 
+  function getAccumulatedCashback() {
+    const base = 35;
+    const extra = Math.min(500, Math.round(Number(appState.xp || 0) / 1000));
+    return base + extra;
+  }
+
   function updateCashbackUI() {
     const btn = document.getElementById('claimCashbackBtn');
     const desc = document.getElementById('cashbackBannerDesc');
     if (!btn || !desc) return;
     const isMonday = new Date().getDay() === 1;
     const claimedToday = appState.lastCashbackDate === getTodayKey();
+    const acc = getAccumulatedCashback();
 
     if (claimedToday) {
       btn.textContent = 'Получено ✓';
       btn.disabled = true;
       btn.style.opacity = '0.6';
-      desc.textContent = 'Кэшбэк за этот понедельник уже начислен на бонусный счёт.';
+      desc.textContent = `Накоплено: ${acc} ₽. Кэшбэк за этот понедельник уже получен.`;
     } else if (isMonday) {
-      btn.textContent = 'Забрать кэшбэк';
+      btn.textContent = `Забрать ${acc} ₽`;
       btn.disabled = false;
       btn.style.opacity = '1';
-      desc.textContent = 'Сегодня понедельник! Доступен возврат кэшбэка. Вейджер x5.';
+      desc.textContent = `Накоплено кэшбэка: ${acc} ₽. Сегодня понедельник — можно забрать!`;
     } else {
-      btn.textContent = 'В понедельник';
-      btn.disabled = false;
-      btn.style.opacity = '0.85';
-      desc.textContent = 'Забирай каждый понедельник в 00:00 возврат от активности. Вейджер x5!';
+      btn.textContent = 'Только в понедельник';
+      btn.disabled = true;
+      btn.style.opacity = '0.7';
+      desc.textContent = `Накоплено кэшбэка: ${acc} ₽. Забрать можно только в понедельник.`;
     }
   }
 
   function claimMondayCashback() {
     if (!requireAuth('Кэшбэк')) return;
     const isMonday = new Date().getDay() === 1;
+    const acc = getAccumulatedCashback();
     if (!isMonday) {
-      showTopRightToast('Доступно в понедельник', 'Кэшбэк можно забирать каждый понедельник с 00:00');
+      showTopRightToast('Только в понедельник', `Накоплено ${acc} ₽ — забрать можно только в понедельник`);
       return;
     }
     if (appState.lastCashbackDate === getTodayKey()) {
       showTopRightToast('Уже получено', 'Вы уже забрали кэшбэк за этот понедельник');
       return;
     }
-    const cbAmount = 35;
+    const cbAmount = getAccumulatedCashback();
     appState.lastCashbackDate = getTodayKey();
     appState.bonusBalance += cbAmount;
     if (!appState.activeBonuses) appState.activeBonuses = [];
@@ -4512,6 +4499,270 @@
     }
     ABYSS.rafId = requestAnimationFrame(abyssLoop);
   }
+
+
+  // ===== BACKEND SYNC BRIDGE (SQLITE / API + FALLBACK) =====
+  async function apiCall(url, payload) {
+    try {
+      const opts = payload
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }
+        : { method: 'GET' };
+      const res = await fetch(url, opts);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function refreshUserFromServer() {
+    if (!appState.loggedIn || !appState.serverId) return;
+    const d = await apiCall('/api/user/' + appState.serverId);
+    if (d && d.ok && d.user) {
+      appState.nickname = d.user.nickname;
+      appState.realBalance = d.user.realBalance;
+      appState.bonusBalance = d.user.bonusBalance;
+      appState.xp = d.user.xp;
+      appState.spins = d.user.spins;
+      appState.runeCounts = d.user.runeCounts;
+      saveState();
+    }
+  }
+
+  async function loadLiveBigWins() {
+    const row = document.getElementById('liveBigWinsRow');
+    if (!row) return;
+    const d = await apiCall('/api/big-wins');
+    if (d && d.ok && Array.isArray(d.wins) && d.wins.length) {
+      row.innerHTML = d.wins.map(w => `
+        <div class="win-card">
+          <img src="${w.img_base || '3'}.jpg" data-base="${w.img_base || '3'}" onerror="tryNextExt(this)" alt="${w.game_name}" class="win-thumb">
+          <div class="win-info">
+            <span class="win-user">${w.masked_user}</span>
+            <span class="win-game">${w.game_name}</span>
+            <span class="win-amount">${Number(w.amount).toFixed(1)} ₽</span>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  // Override submitAuth to register/login via /api/auth when server is running
+  const _origSubmitAuth = submitAuth;
+  submitAuth = async function(mode) {
+    const login = (document.getElementById('authLoginInput').value || '').trim();
+    const pass = (document.getElementById('authPassInput').value || '').trim();
+    if (login.length < 2 || pass.length < 4) {
+      alert('Укажите логин (от 2 символов) и пароль (от 4 символов)');
+      return;
+    }
+    const apiRes = await apiCall('/api/auth', { mode, username: login, password: pass });
+    if (apiRes && apiRes.ok && apiRes.user) {
+      appState.serverId = apiRes.user.id;
+      appState.nickname = apiRes.user.nickname;
+      appState.realBalance = apiRes.user.realBalance;
+      appState.bonusBalance = apiRes.user.bonusBalance;
+      appState.xp = apiRes.user.xp;
+      appState.spins = apiRes.user.spins;
+      appState.runeCounts = apiRes.user.runeCounts;
+      appState.loggedIn = true;
+      saveState();
+      closeModal();
+      showTopRightToast(mode === 'register' ? 'Аккаунт создан' : 'Добро пожаловать', 'Вы вошли как ' + appState.nickname);
+      return;
+    }
+    if (apiRes && apiRes.error) {
+      alert(apiRes.error);
+      return;
+    }
+    _origSubmitAuth(mode);
+  };
+
+  // Strict pending deposit request: NEVER auto-credits balance without admin approval
+  confirmPaidYes = async function() {
+    closeConfirmPay();
+    const amt = depState.amount;
+    const bonusRub = calcDepBonus(amt);
+    const usedId = (bonusRub > 0) ? depState.selectedBonusId : null;
+
+    if (!appState.serverId) {
+      showTopRightToast('Требуется серверный вход', 'Войдите в аккаунт для отправки заявки на проверку');
+      return;
+    }
+
+    const r = await apiCall('/api/deposit-request', {
+      userId: appState.serverId,
+      method: depState.methodId,
+      amount: amt,
+      bonusRub,
+      bonusId: usedId,
+      orderId: depState.orderId
+    });
+
+    if (r && r.ok) {
+      if (usedId && !appState.usedBonuses.includes(usedId)) {
+        appState.usedBonuses.push(usedId);
+        depState.selectedBonusId = null;
+      }
+      appState.payments.unshift({
+        id: depState.orderId,
+        methodId: depState.methodId,
+        amount: amt,
+        date: getDateNowStr(),
+        status: 'wait',
+        statusText: 'На проверке'
+      });
+      saveState();
+      closeModal();
+      showTopRightToast('Заявка на проверке', `Платёж #${depState.orderId} (${amt} ₽) ожидает подтверждения в админке`);
+    } else {
+      showTopRightToast('Ошибка отправки', (r && r.error) || 'Не удалось создать заявку');
+    }
+  };
+
+  // Override craftRuneShard & claimRitual to sync with server when logged in
+  const _origCraftRune = craftRuneShard;
+  craftRuneShard = async function() {
+    if (appState.spins <= 0) return;
+    if (appState.serverId) {
+      const r = await apiCall('/api/runes/craft', { userId: appState.serverId });
+      if (r && r.ok && r.user) {
+        appState.spins = r.user.spins;
+        appState.runeCounts = r.user.runeCounts;
+        saveState();
+        document.getElementById('modalBody').innerHTML = renderAltarHTML();
+        const picked = RUNE_CATALOG.find(x => x.key === r.key) || RUNE_CATALOG[0];
+        showCraftReveal(picked, !!r.isDupe);
+        return;
+      }
+    }
+    _origCraftRune();
+  };
+
+  const _origClaimRitual = claimRitual;
+  claimRitual = async function() {
+    if (appState.serverId) {
+      const r = await apiCall('/api/runes/ritual', { userId: appState.serverId });
+      if (r && r.ok && r.user) {
+        appState.realBalance = r.user.realBalance;
+        appState.runeCounts = r.user.runeCounts;
+        saveState();
+        document.getElementById('modalBody').innerHTML = renderAltarHTML();
+        showTopRightToast('Ритуал завершён', '+' + Number(r.reward || 50).toFixed(2) + ' ₽ на основной счёт');
+        loadLiveBigWins();
+        return;
+      }
+    }
+    _origClaimRitual();
+  };
+
+
+  // Sync withdraw with server
+  submitWithdraw = async function() {
+    if (!appState.serverId) {
+      alert('Войдите в аккаунт для оформления вывода');
+      return;
+    }
+    const wVal = (document.getElementById('wdWalletInput').value || '').trim();
+    const amt = Number(document.getElementById('wdAmountInput').value || 0);
+    const isCrypto = wdState.methodId === 'Криптовалюта';
+    if (!wVal) { alert('Укажите реквизиты для вывода'); return; }
+    if (isCrypto) {
+      if (amt < 2 || amt > 1000) { alert('На крипту вывод от 2$ до 1000$'); return; }
+    } else {
+      if (amt < 2000 || amt > 20000) { alert('На банк вывод от 2 000 ₽ до 20 000 ₽'); return; }
+    }
+    if (amt > appState.realBalance) { alert('Недостаточно средств на основном балансе'); return; }
+
+    const r = await apiCall('/api/withdraw-request', {
+      userId: appState.serverId,
+      method: wdState.methodId,
+      amount: amt,
+      wallet: wVal
+    });
+    if (r && r.ok && r.user) {
+      appState.realBalance = r.user.realBalance;
+      appState.bonusBalance = r.user.bonusBalance;
+      const masked = wVal.length > 6 ? '*** ' + wVal.slice(-4) : wVal;
+      appState.withdrawals.unshift({
+        id: String(Math.floor(55200000 + Math.random() * 90000)),
+        methodId: wdState.methodId,
+        wallet: masked,
+        amount: amt,
+        date: getDateNowStr(),
+        status: 'wait',
+        statusText: 'В обработке'
+      });
+      saveState();
+      closeModal();
+      showTopRightToast('Заявка на вывод создана', `${amt} ₽ • ${getMethodById(wdState.methodId).name}`);
+    } else {
+      alert((r && r.error) || 'Ошибка при создании заявки на вывод');
+    }
+  };
+
+  // Sync promo code with server
+  applyPromoCode = async function() {
+    const inp = document.getElementById('promoInput');
+    const msg = document.getElementById('promoMsg');
+    const code = (inp.value || '').trim().toUpperCase();
+    if (!code) { msg.textContent = 'Введите промокод.'; return; }
+    if (!appState.serverId) { msg.textContent = 'Войдите в аккаунт для активации промокода.'; return; }
+
+    const r = await apiCall('/api/promo/redeem', { userId: appState.serverId, code });
+    if (r && r.ok && r.user) {
+      appState.bonusBalance = r.user.bonusBalance;
+      appState.spins = r.user.spins;
+      appState.usedPromos = r.user.usedPromos || [];
+      saveState();
+      inp.value = '';
+      msg.textContent = 'Промокод ' + code + ' активирован: +25 ₽ бонус и +1 осколок руны!';
+    } else {
+      msg.textContent = (r && r.error) || 'Промокод не найден';
+    }
+  };
+
+  // Sync tournament join with server
+  joinTournament = async function(id, title) {
+    if (!requireAuth('Турниры')) return;
+    if (appState.serverId) {
+      const r = await apiCall('/api/tournaments/join', { userId: appState.serverId, tournamentId: id });
+      if (r && r.ok && r.user) {
+        appState.joinedTournaments = r.user.joinedTournaments || [];
+        saveState();
+        renderTournamentsTab();
+        showTopRightToast('Вы в турнире', 'Участие в «' + title + '» активировано');
+        return;
+      }
+    }
+    if (!appState.joinedTournaments.includes(id)) {
+      appState.joinedTournaments.push(id);
+      saveState();
+      renderTournamentsTab();
+      showTopRightToast('Вы в турнире', 'Участие в «' + title + '» активировано');
+    }
+  };
+
+  // Log chat messages to Neon
+  const _origAppendChat = appendChatMsg;
+  appendChatMsg = function(sender, html) {
+    _origAppendChat(sender, html);
+    if (sender === 'user' && appState.serverId) {
+      const plain = String(html || '').replace(/<[^>]+>/g, '');
+      apiCall('/api/support/message', {
+        userId: appState.serverId,
+        username: appState.nickname,
+        sender: 'user',
+        message: plain
+      });
+    }
+  };
+
+  setInterval(() => {
+    refreshUserFromServer();
+    loadLiveBigWins();
+  }, 3000);
+  loadLiveBigWins();
 
   // Init
   syncUI();
