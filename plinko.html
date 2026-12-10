@@ -3,683 +3,200 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#05070e">
-<title>KINGWIN — Plinko</title>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#09080e">
+<title>Падение Искры — ONEX</title>
 <style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800&display=swap');
   :root {
-    --bg-main: #05070e; --bg-panel: #0f131a;
-    --accent: #00e5ff; --accent-green: #00ff88; --gold: #f1c40f;
-    --text-main: #fff; --text-muted: #8b92a5;
-    --border: rgba(255,255,255,0.1); --red: #ff4d4d;
+    --bg-abyss: #09080e; --bg-card: #13111c; --bg-elevated: #1c182a;
+    --border-rune: rgba(212, 168, 83, 0.3); --border-subtle: rgba(155, 114, 242, 0.18);
+    --gold: #e5b85c; --gold-bright: #ffd982; --crimson: #be123c; --arcane: #8b5cf6;
+    --emerald: #22c55e; --text-main: #f3effa; --text-muted: #968eab;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Montserrat', sans-serif; -webkit-tap-highlight-color: transparent; }
-  html, body { height: 100%; overflow: hidden; background: var(--bg-main); color: var(--text-main); }
-  .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
-
-  .float-menu-btn { position: fixed; top: 15px; left: 15px; z-index: 1000; background: #181a24; border: 1px solid var(--accent); color: var(--accent); width: 44px; height: 44px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); transition: 0.3s; }
-  .float-menu { position: fixed; top: 15px; left: 70px; z-index: 999; background: rgba(17,18,26,0.95); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 6px; width: 180px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); transform: translateX(-20px); opacity: 0; pointer-events: none; transition: 0.3s; }
-  .float-menu.show { transform: translateX(0); opacity: 1; pointer-events: auto; }
-  .float-menu a { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: #8b92a5; font-size: 12px; font-weight: 700; transition: 0.2s; text-transform: uppercase; border: 1px solid transparent; }
-  .float-menu a:hover { background: rgba(0,229,255,0.1); color: var(--accent); border-color: rgba(0,229,255,0.3); }
-
-  .btn-help { background: rgba(0,229,255,0.1); border: 1px solid rgba(0,229,255,0.3); color: var(--accent); padding: 8px 12px; border-radius: 8px; font-weight: 800; font-size: 11px; cursor: pointer; font-family: inherit; white-space: nowrap; min-height: 36px; display: flex; align-items: center; }
-
-  .topbar { height: 60px; background: var(--bg-panel); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; padding: 0 20px; padding-left: 70px; flex-shrink: 0; z-index: 100; }
-  .logo { font-size: 18px; font-weight: 900; letter-spacing: 2px; background: linear-gradient(135deg, #00e5ff, #0077ff); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-decoration: none; }
-  .top-actions { display: flex; align-items: center; gap: 10px; }
-  .balance-pill { background: rgba(0,255,136,0.12); border: 1px solid rgba(0,255,136,0.35); color: var(--accent-green); padding: 8px 16px; border-radius: 8px; font-weight: 900; font-size: 13px; white-space: nowrap; }
-
-  .main-body { display: flex; flex: 1; overflow: hidden; }
-  .sidebar { width: 300px; background: var(--bg-panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px; flex-shrink: 0; z-index: 10; overflow-y: auto; }
-  .sidebar h3 { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; font-weight: 800; margin-bottom: 10px; margin-top: 5px; }
-  .input-group { background: rgba(0,0,0,0.4); border: 1px solid var(--border); border-radius: 10px; padding: 10px 15px; margin-bottom: 15px; display: flex; align-items: center; gap: 10px; }
-  .input-group input { flex: 1; background: transparent; border: none; color: #fff; font-size: 20px; font-weight: 900; outline: none; font-family: inherit; min-width: 0; }
-  .input-group .currency { color: var(--text-muted); font-size: 14px; font-weight: 700; }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; min-height: 100%; background: #050408; color: var(--text-main); font-family: 'Inter', sans-serif; display: flex; justify-content: center; }
+  .shell { width: 100%; max-width: 440px; min-height: 100dvh; background: radial-gradient(circle at 50% 0%, #1a122e 0%, #09080e 60%); padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-rune); }
+  .back-btn { background: var(--bg-elevated); border: 1px solid var(--border-rune); color: var(--gold-bright); font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
+  .game-title { font-family: 'Cinzel', serif; font-size: 15px; font-weight: 900; color: var(--gold-bright); text-align: center; letter-spacing: 0.6px; }
+  .bal-pill { background: var(--bg-elevated); border: 1px solid var(--border-rune); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 13px; }
+  .bet-row { display: flex; gap: 7px; margin-bottom: 8px; }
+  .bet-input-wrap { flex: 1; background: #0b0912; border: 1px solid var(--border-rune); border-radius: 11px; padding: 8px 11px; display: flex; align-items: center; }
+  .bet-input-wrap input { width: 100%; background: none; border: none; color: #fff; font-size: 16px; font-weight: 800; outline: none; }
+  .mod-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--gold-bright); font-size: 12px; font-weight: 800; padding: 0 11px; border-radius: 10px; cursor: pointer; }
+  .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .q-btn { background: #1f1a30; border: 1px solid var(--border-subtle); border-radius: 9px; padding: 7px 4px; color: #e2daf0; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  .action-btn { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(255, 224, 150, 0.45); background: linear-gradient(135deg, #b45309 0%, #d97706 55%, #92400e 100%); color: #fff7e6; font-weight: 800; font-size: 14.5px; cursor: pointer; box-shadow: 0 4px 16px rgba(217, 119, 6, 0.4); }
+  .action-btn:disabled { opacity: 0.55; cursor: default; }
+  .action-btn.green { background: linear-gradient(135deg, #15803d, #16a34a); border-color: rgba(134, 239, 172, 0.5); box-shadow: 0 4px 16px rgba(34, 197, 94, 0.35); }
+  .action-btn.crimson { background: linear-gradient(135deg, #9f1239, #be123c); border-color: rgba(253, 164, 175, 0.4); }
+  .status-bar { text-align: center; font-size: 13px; font-weight: 700; min-height: 22px; color: var(--gold-bright); padding: 4px 0; }
+  .status-bar.win { color: #4ade80; }
+  .status-bar.loss { color: #fb7185; }
+  .seg-row { display: grid; gap: 6px; margin-bottom: 10px; }
+  .seg-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-muted); padding: 8px 6px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .seg-btn.active { border-color: var(--gold); color: var(--gold-bright); background: rgba(229, 184, 92, 0.16); }
   
-  .quick-bets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
-  .quick-bets button { flex: 1; min-width: 40px; background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--text-muted); padding: 8px 0; border-radius: 8px; font-weight: 700; font-size: 11px; cursor: pointer; transition: 0.2s; }
-  .quick-bets button.active { border-color: var(--accent); color: var(--accent); background: rgba(0,229,255,0.1); }
+  #plinkoCanvas { width: 100%; height: 270px; display: block; border-radius: 12px; background: radial-gradient(circle at 50% 20%, #1d1236, #090712); border: 1px solid var(--border-rune); margin-bottom: 8px; }
+  .buckets-row { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; }
+  .b-slot { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 6px; padding: 5px 1px; text-align: center; font-size: 9.5px; font-weight: 800; color: var(--gold-bright); }
+  .b-slot.hit { background: #22c55e; color: #051b0d; border-color: #86efac; transform: scale(1.1); }
 
-  .risk-grid { display: flex; gap: 6px; margin-bottom: 20px; }
-  .risk-btn { flex: 1; background: transparent; border: 1px solid var(--border); color: var(--text-muted); padding: 10px 0; border-radius: 8px; font-weight: 800; font-size: 11px; cursor: pointer; transition: 0.2s; text-transform: uppercase; }
-  .risk-btn.active[data-risk="low"] { border-color: #3fbf7f; color: #3fbf7f; background: rgba(63,191,127,0.1); }
-  .risk-btn.active[data-risk="medium"] { border-color: #f1c40f; color: #f1c40f; background: rgba(241,196,15,0.1); }
-  .risk-btn.active[data-risk="high"] { border-color: #ff4d4d; color: #ff4d4d; background: rgba(255,77,77,0.1); }
-
-  .buttons-row { display: flex; gap: 10px; margin-top: auto; flex-shrink: 0; }
-  
-  .btn-play { flex: 1; background: linear-gradient(135deg, var(--accent), #0077ff); color: #000; border: none; border-radius: 10px; padding: 16px; font-size: 15px; font-weight: 900; text-transform: uppercase; cursor: pointer; transition: 0.3s; box-shadow: 0 4px 15px rgba(0,229,255,0.3); }
-  .btn-play:hover:not(:disabled) { box-shadow: 0 6px 20px rgba(0,229,255,0.5); transform: translateY(-2px); }
-  .btn-play:disabled { opacity: 0.5; cursor: not-allowed; background: #333; color: #888; box-shadow: none; }
-
-  .btn-auto { flex: 1; background: rgba(255,255,255,0.1); border: 1px solid var(--border); color: #fff; border-radius: 10px; padding: 16px; font-size: 15px; font-weight: 900; text-transform: uppercase; cursor: pointer; transition: 0.3s; }
-  .btn-auto:hover:not(:disabled) { background: rgba(255,255,255,0.2); }
-  .btn-auto:disabled { opacity: 0.5; cursor: not-allowed; }
-  .btn-auto.stop { background: var(--red); color: #fff; border-color: var(--red); }
-
-  .game-area { flex: 1; display: flex; flex-direction: column; position: relative; overflow: hidden; background: #05070e; padding: 15px; }
-  
-  .canvas-wrap { flex: 1; position: relative; display: flex; justify-content: center; align-items: center; }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-
-  .toast-container { position: fixed; top: 80px; right: 20px; z-index: 999999; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
-  .toast { background: rgba(24,26,36,0.95); border-left: 4px solid var(--accent); padding: 16px 20px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); min-width: 250px; transform: translateX(120%); transition: 0.3s; font-weight: 600; font-size: 14px; color: #fff; }
-  .toast.show { transform: translateX(0); }
-  .toast.success { border-left-color: var(--accent-green); }
-  .toast.error { border-left-color: var(--red); }
-
-  .howto-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.88); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; z-index: 99999; padding: 20px; }
-  .howto-backdrop.show { display: flex; }
-  .howto-modal { background: linear-gradient(135deg, #111625, #0a0d14); border: 1px solid rgba(0,229,255,0.3); border-radius: 20px; max-width: 480px; width: 100%; margin: auto; padding: 30px 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.8); }
-  .howto-modal h2 { font-size: 22px; font-weight: 900; margin-bottom: 16px; text-align: center; color: var(--accent); }
-  .howto-modal p { color: var(--text-muted); font-size: 14px; margin-bottom: 15px; line-height: 1.6; }
-  .howto-modal b { color: #fff; }
-  .howto-close { display: block; width: 100%; margin-top: 20px; background: #00e5ff; color: #000; border: none; border-radius: 12px; padding: 14px; font-size: 14px; font-weight: 900; text-transform: uppercase; cursor: pointer; }
-
-  @media (max-width: 900px) {
-    .main-body { flex-direction: column; }
-    .sidebar { width: 100%; height: auto; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--border); padding: 10px; align-items: center; justify-content: space-between; gap: 8px; }
-    .sidebar h3 { display: none; }
-    .input-group { margin-bottom: 0; flex: 1; min-width: 90px; }
-    .quick-bets { margin-bottom: 0; flex: 2; min-width: 140px; }
-    .risk-grid { margin-bottom: 0; flex: 2; min-width: 150px; }
-    .buttons-row { width: 100%; margin-top: 10px; }
-    .game-area { padding: 5px; }
-    .toast-container { top: 60px; right: 10px; left: 10px; }
-    .toast { width: 100%; min-width: 0; transform: translateY(-120%); }
-    .toast.show { transform: translateY(0); }
-  }
 </style>
 </head>
 <body>
-
-<div class="toast-container" id="toastContainer"></div>
-
-<button class="float-menu-btn" onclick="document.getElementById('floatMenu').classList.toggle('show')">☰</button>
-<div class="float-menu" id="floatMenu">
-  <a href="/">Главная</a>
-  <a href="/crash.html">Crash</a>
-  <a href="/cases.html">Cases</a>
-  <a href="/miner.html">Miner</a>
-  <a href="/ladder.html">Ladder</a>
-  <a href="/plinko.html" style="color:var(--accent); border-color:rgba(0,229,255,0.3); background:rgba(0,229,255,0.1);">Plinko</a>
-</div>
-
-<div class="app">
+<div class="shell">
   <div class="topbar">
-    <a href="/" class="logo">KINGWIN</a>
-    <div class="top-actions">
-      <div class="balance-pill"><span id="balanceVal">0.00</span> ₽</div>
-      <button class="btn-help" onclick="openHowTo()">Как играть</button>
-    </div>
+    <a class="back-btn" href="index.html">‹ Главная</a>
+    <div class="game-title">Падение Искры</div>
+    <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
   </div>
 
-  <div class="main-body">
-    <div class="sidebar">
-      <h3>Сумма ставки</h3>
-      <div class="input-group">
-        <input type="number" id="betAmount" value="10.00" min="1" max="100" step="1">
-        <span class="currency">₽</span>
-      </div>
-      <div class="quick-bets" id="quickBets">
-        <button onclick="setBet(1)">1</button>
-        <button onclick="setBet(5)">5</button>
-        <button onclick="setBet(10)" class="active">10</button>
-        <button onclick="setBet(50)">50</button>
-        <button onclick="setBet(100)">100</button>
-      </div>
-      
-      <h3>Уровень риска</h3>
-      <div class="risk-grid" id="riskGrid">
-        <button class="risk-btn active" data-risk="low" onclick="setRisk('low')">Низкий</button>
-        <button class="risk-btn" data-risk="medium" onclick="setRisk('medium')">Средний</button>
-        <button class="risk-btn" data-risk="high" onclick="setRisk('high')">Высокий</button>
-      </div>
-
-      <div class="buttons-row">
-        <button class="btn-play" id="btnPlay" onclick="dropBall()">Играть</button>
-        <button class="btn-auto" id="btnAuto" onclick="toggleAuto()">Авто</button>
-      </div>
+  <div class="panel">
+    <div class="seg-row" style="grid-template-columns:repeat(3,1fr);">
+      <button class="seg-btn active" id="rLow" onclick="setRisk('low')">Низкий</button>
+      <button class="seg-btn" id="rMed" onclick="setRisk('med')">Средний</button>
+      <button class="seg-btn" id="rHigh" onclick="setRisk('high')">Высокий</button>
     </div>
-
-    <div class="game-area">
-      <div class="canvas-wrap">
-        <canvas id="gameCanvas"></canvas>
-      </div>
+    <canvas id="plinkoCanvas" width="380" height="270"></canvas>
+    <div class="buckets-row" id="bucketsRow"></div>
+    <div class="status-bar" id="statusBar">Запустите искру в пирамиду теней</div>
+  </div>
+  <div class="panel">
+    <div class="bet-row">
+      <div class="bet-input-wrap"><input type="number" id="betInput" min="1" max="100000" value="10"><span style="color:var(--gold);font-weight:800;">₽</span></div>
+      <button class="mod-btn" onclick="modBet(0.5)">/2</button>
+      <button class="mod-btn" onclick="modBet(2)">x2</button>
     </div>
+    <div class="quick-row">
+      <button class="q-btn" onclick="setBet(10)">10 ₽</button>
+      <button class="q-btn" onclick="setBet(50)">50 ₽</button>
+      <button class="q-btn" onclick="setBet(100)">100 ₽</button>
+      <button class="q-btn" onclick="setBet(500)">500 ₽</button>
+    </div>
+    <button class="action-btn" id="dropBtn" onclick="dropSpark()">Запустить Искру</button>
   </div>
 </div>
-
-<div class="howto-backdrop" id="howtoModal" onclick="if(event.target.id==='howtoModal')closeHowTo()">
-  <div class="howto-modal">
-    <h2>🎮 Как играть в Plinko</h2>
-    <p>Шарик падает сверху вниз по пирамиде колышков. На каждом колышке он случайно отскакивает влево или вправо.</p>
-    <p>Внизу шарик попадает в одну из ячеек с множителем. Ваш выигрыш = <b>ставка × множитель</b>.</p>
-    <p>В центре множители маленькие, но шарик падает туда чаще всего. По краям — большие, но шанс попасть туда очень мал.</p>
-    <p>Кнопка <b>«Авто»</b> запускает шарики автоматически. Баланс будет списываться с каждого шара, пока вы не нажмёте <b>«Стоп»</b>.</p>
-    <button class="howto-close" onclick="closeHowTo()">Понятно, играю</button>
-  </div>
-</div>
-
 <script>
-const $ = id => document.getElementById(id);
-let currentPlayer = null;
-let balance = 0;
-let busy = false;
-let currentBet = 10;
-let currentRisk = 'low';
-let isAutoMode = false;
-let autoTimer = null;
 
-const RISK_CONFIG = {
-  low: { rows: 8, multipliers: [2.4, 1.5, 1.1, 0.9, 0.6, 0.9, 1.1, 1.5, 2.4] },
-  medium: { rows: 8, multipliers: [7.0, 2.2, 1.0, 0.5, 0.25, 0.5, 1.0, 2.2, 7.0] },
-  high: { rows: 8, multipliers: [15.0, 3.5, 0.8, 0.25, 0.1, 0.25, 0.8, 3.5, 15.0] }
-};
-
-const canvas = $('gameCanvas');
-const ctx = canvas.getContext('2d');
-let W, H, pegs = [], slots = [], ROWS = 8;
-let boardWidth = 0, boardHeight = 0, startY = 0, rowGap = 0, pegGap = 0;
-
-const BALL_SIZE = 9;
-const BALL_FALL_SPEED = 2.8;
-const BALL_LAND_SPEED = 3.5;
-const AUTO_INTERVAL_MS = 1400;
-
-let highlightIdx = -1;
-let highlightTime = 0;
-let balls = [];
-let trails = [];
-
-function openHowTo() { $('howtoModal').classList.add('show'); }
-function closeHowTo() { $('howtoModal').classList.remove('show'); }
-
-function resizeCanvas() {
-  const p = canvas.parentElement;
-  const dpr = window.devicePixelRatio || 1;
-  W = p.clientWidth;
-  H = p.clientHeight;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  canvas.style.width = W + 'px';
-  canvas.style.height = H + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  buildBoard();
-}
-window.addEventListener('resize', resizeCanvas);
-
-function buildBoard() {
-  ROWS = 8;
-  const padTop = 60;
-  const padBottom = 100;
-  
-  boardWidth = Math.min(W - 40, 500); 
-  boardHeight = H - padTop - padBottom;
-  
-  startY = padTop + 20;
-  rowGap = boardHeight / ROWS;
-  pegGap = boardWidth / (ROWS + 2);
-  
-  pegs = [];
-  for (let r = 0; r < ROWS; r++) {
-    const count = r + 3;
-    const rowWidth = (count - 1) * pegGap;
-    const rowStartX = W / 2 - rowWidth / 2;
-    
-    for (let c = 0; c < count; c++) {
-      pegs.push({
-        x: rowStartX + c * pegGap,
-        y: startY + r * rowGap,
-        row: r,
-        col: c
-      });
-    }
+  function getToken() {
+    try {
+      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      return localStorage.getItem('onex_session_token') || st.sessionToken || '';
+    } catch (e) { return ''; }
   }
-  
-  slots = [];
-  const slotCount = RISK_CONFIG[currentRisk].multipliers.length;
-  const bottomY = startY + ROWS * rowGap + 15;
-  
-  const lastRowCount = ROWS + 2; 
-  const lastRowWidth = (lastRowCount - 1) * pegGap;
-  const lastRowStartX = W / 2 - lastRowWidth / 2;
-  
-  // Увеличили высоту ячейки до 54px, чтобы текст помещался
-  const slotHeight = W < 600 ? 48 : 54; 
-
-  for (let i = 0; i < slotCount; i++) {
-    const slotX = lastRowStartX + pegGap / 2 + i * pegGap;
-    
-    slots.push({
-      x: slotX, 
-      y: bottomY,
-      w: pegGap - 4,             
-      h: slotHeight,
-      index: i
+  function syncBalanceUI(user) {
+    if (!user) return;
+    const total = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
+    document.getElementById('balVal').textContent = total.toFixed(2);
+    try {
+      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      st.realBalance = Number(user.realBalance || 0);
+      st.bonusBalance = Number(user.bonusBalance || 0);
+      st.xp = Number(user.xp || st.xp || 0);
+      localStorage.setItem('onex_state_v3', JSON.stringify(st));
+    } catch (e) {}
+  }
+  async function apiPost(url, body) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': getToken() },
+      body: JSON.stringify(body || {})
     });
+    return await res.json();
   }
-}
-
-function drawPeg(peg) {
-  ctx.beginPath();
-  ctx.arc(peg.x, peg.y + 4, 8, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(0,229,255,0.3)';
-  ctx.shadowColor = '#00e5ff';
-  ctx.shadowBlur = 10;
-  ctx.fill();
-  ctx.shadowBlur = 0;
-
-  const grad = ctx.createLinearGradient(peg.x - 6, peg.y - 6, peg.x + 6, peg.y + 6);
-  grad.addColorStop(0, '#e0e5ec');
-  grad.addColorStop(0.5, '#8b95a5');
-  grad.addColorStop(1, '#2a3441');
-  
-  ctx.beginPath();
-  ctx.arc(peg.x, peg.y, 7, 0, Math.PI * 2);
-  ctx.fillStyle = grad;
-  ctx.fill();
-  
-  ctx.beginPath();
-  ctx.arc(peg.x - 2, peg.y - 2, 3, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.8)';
-  ctx.fill();
-}
-
-function drawSlot(slot, mult, isHighlighted) {
-  let c1, c2, border, glow;
-  
-  if (mult >= 7.0) { c1 = '#ff4d4d'; c2 = '#8b0000'; border = '#ff4d4d'; glow = 'rgba(255,77,77,0.6)'; }
-  else if (mult >= 2.2) { c1 = '#f1c40f'; c2 = '#b8860b'; border = '#f1c40f'; glow = 'rgba(241,196,15,0.6)'; }
-  else if (mult >= 0.9) { c1 = '#00ff88'; c2 = '#006633'; border = '#00ff88'; glow = 'rgba(0,255,136,0.6)'; }
-  else { c1 = '#1a1f2b'; c2 = '#05070e'; border = '#4a5a70'; glow = 'rgba(0,0,0,0)'; }
-
-  const radius = 10;
-  const x = slot.x - slot.w / 2;
-  const y = slot.y;
-  const w = slot.w;
-  const h = slot.h;
-
-  if (isHighlighted) {
-    const pulse = 1 + Math.sin(Date.now() / 100) * 0.05;
-    const scaleW = w * pulse;
-    const scaleH = h * pulse;
-    const scaleX = slot.x - scaleW / 2;
-    const scaleY = y - (scaleH - h) / 2;
-
-    ctx.beginPath();
-    ctx.roundRect(scaleX, scaleY, scaleW, scaleH, [radius]);
-    ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.shadowColor = '#fff';
-    ctx.shadowBlur = 40;
-    ctx.fill();
-    ctx.shadowBlur = 0;
+  async function loadMe() {
+    const tok = getToken();
+    if (!tok) return;
+    try {
+      const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
+      const d = await res.json();
+      if (d && d.ok && d.user) syncBalanceUI(d.user);
+    } catch (e) {}
   }
-
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, [radius]);
-  const bgGrad = ctx.createLinearGradient(x, y, x, y + h);
-  bgGrad.addColorStop(0, c1);
-  bgGrad.addColorStop(1, c2);
-  ctx.fillStyle = bgGrad;
-  ctx.shadowColor = glow;
-  ctx.shadowBlur = isHighlighted ? 30 : 15;
-  ctx.fill();
-  ctx.shadowBlur = 0;
-
-  ctx.beginPath();
-  ctx.roundRect(x + 2, y + 2, w - 4, h - 4, [radius - 2]);
-  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.roundRect(x + 4, y + 4, w - 8, h / 2 - 4, [radius - 3, radius - 3, 0, 0]);
-  ctx.fillStyle = 'rgba(255,255,255,0.2)';
-  ctx.fill();
-
-  // --- АВТОПОДГОНКА ШРИФТА ---
-  const text = mult + 'x';
-  let fontSize = 14; // базовый размер
-  ctx.font = `900 ${fontSize}px Montserrat`;
-  
-  // Уменьшаем шрифт, пока текст не станет меньше ширины слота (с отступами по 6px с каждой стороны)
-  while (ctx.measureText(text).width > (w - 12) && fontSize > 8) {
-    fontSize -= 1;
-    ctx.font = `900 ${fontSize}px Montserrat`;
+  function setBet(v) { document.getElementById('betInput').value = v; }
+  function modBet(f) {
+    const el = document.getElementById('betInput');
+    let v = Math.max(1, Math.min(100000, Math.round((Number(el.value) || 10) * f)));
+    el.value = v;
   }
+  loadMe();
 
-  ctx.fillStyle = mult >= 0.9 ? '#fff' : '#8b92a5';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.shadowColor = mult >= 0.9 ? glow : 'transparent';
-  ctx.shadowBlur = 8;
-  // +2px вниз для идеального центрирования
-  ctx.fillText(text, slot.x, y + h / 2 + 2);
-  ctx.shadowBlur = 0;
-}
+  const PLINKO_MULTS = {
+    low:  [5.2, 2.0, 1.3, 1.0, 0.5, 1.0, 1.3, 2.0, 5.2],
+    med:  [12,  3.0, 1.4, 0.7, 0.4, 0.7, 1.4, 3.0, 12],
+    high: [28,  4.0, 1.5, 0.3, 0.2, 0.3, 1.5, 4.0, 28]
+  };
+  let risk = 'low', busy = false;
+  const ROWS = 8;
 
-function drawBackground() {
-  ctx.fillStyle = '#05070e';
-  ctx.fillRect(0, 0, W, H);
-
-  const bgGrad = ctx.createRadialGradient(W/2, 0, 10, W/2, 0, W/1.5);
-  bgGrad.addColorStop(0, 'rgba(0,229,255,0.15)');
-  bgGrad.addColorStop(0.5, 'rgba(100,0,255,0.05)');
-  bgGrad.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(0, 0, W, H);
-
-  ctx.strokeStyle = 'rgba(0,229,255,0.1)';
-  ctx.lineWidth = 1;
-  const horizon = H * 0.8;
-  for (let i = 0; i < 10; i++) {
-    ctx.beginPath();
-    ctx.moveTo(W/2, horizon);
-    ctx.lineTo(W/2 + (i - 5) * W, H);
-    ctx.stroke();
+  function setRisk(r) {
+    risk = r;
+    ['low','med','high'].forEach(k => document.getElementById('r'+k[0].toUpperCase()+k.slice(1)).classList.toggle('active', k===r));
+    renderBuckets(-1);
   }
-  for (let i = 1; i < 10; i++) {
-    const y = horizon + (H - horizon) * (i / 10);
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(W, y);
-    ctx.stroke();
+  function renderBuckets(hitIdx) {
+    const arr = PLINKO_MULTS[risk];
+    document.getElementById('bucketsRow').innerHTML = arr.map((m, i) => `<div class="b-slot ${i===hitIdx?'hit':''}">${m}x</div>`).join('');
   }
-}
-
-function drawBoard() {
-  drawBackground();
-  
-  pegs.forEach(peg => drawPeg(peg));
-  
-  const mults = RISK_CONFIG[currentRisk].multipliers;
-  slots.forEach((slot, i) => {
-    drawSlot(slot, mults[slot.index], i === highlightIdx);
-  });
-
-  trails.forEach((t) => {
-    const alpha = 1 - (Date.now() - t.time) / 400;
-    if (alpha > 0) {
+  function drawBoard(ballPos) {
+    const c = document.getElementById('plinkoCanvas');
+    const ctx = c.getContext('2d');
+    const W = c.width, H = c.height;
+    ctx.clearRect(0, 0, W, H);
+    const topY = 24, gapY = (H - 46) / ROWS, gapX = 36;
+    for (let r = 0; r < ROWS; r++) {
+      const cols = r + 3;
+      const startX = W / 2 - ((cols - 1) * gapX) / 2;
+      for (let k = 0; k < cols; k++) {
+        ctx.fillStyle = '#e5b85c';
+        ctx.beginPath();
+        ctx.arc(startX + k * gapX, topY + r * gapY, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (ballPos) {
+      ctx.fillStyle = '#ffd982';
+      ctx.shadowColor = '#f59e0b'; ctx.shadowBlur = 14;
       ctx.beginPath();
-      ctx.arc(t.x, t.y, BALL_SIZE * (alpha * 0.8), 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(0, 229, 255, ${alpha * 0.4})`;
-      ctx.shadowColor = '#00e5ff';
-      ctx.shadowBlur = 10;
+      ctx.arc(ballPos.x, ballPos.y, 7, 0, Math.PI * 2);
       ctx.fill();
       ctx.shadowBlur = 0;
     }
-  });
-
-  balls.forEach(ball => {
-    ctx.beginPath();
-    ctx.arc(ball.x, ball.y, BALL_SIZE + 6, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0, 229, 255, 0.2)';
-    ctx.shadowColor = '#00e5ff';
-    ctx.shadowBlur = 25;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    const grad = ctx.createRadialGradient(ball.x - 2, ball.y - 2, 1, ball.x, ball.y, BALL_SIZE);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.3, '#00e5ff');
-    grad.addColorStop(1, '#0055ff');
-    
-    ctx.beginPath();
-    ctx.fillStyle = grad;
-    ctx.arc(ball.x, ball.y, BALL_SIZE, 0, Math.PI * 2);
-    ctx.fill();
-  });
-}
-
-function animate() {
-  drawBoard();
-  
-  if (highlightIdx !== -1 && Date.now() - highlightTime > 2000) {
-    highlightIdx = -1;
   }
-
-  trails = trails.filter(t => Date.now() - t.time < 400);
-
-  for (let i = balls.length - 1; i >= 0; i--) {
-    const b = balls[i];
-    
-    if (Math.random() < 0.5) {
-      trails.push({ x: b.x, y: b.y, time: Date.now() });
-    }
-
-    if (b.state === 'falling') {
-      b.y += b.speedY;
-      b.x += (b.targetX - b.x) * 0.15;
-      
-      if (b.y >= b.nextPegY) {
-        b.y = b.nextPegY;
-        b.step++;
-        
-        if (b.step < b.path.length) {
-          const nextPeg = getNextPegCoord(b.path, b.step);
-          b.targetX = nextPeg.x;
-          b.nextPegY = nextPeg.y;
-        } else {
-          b.targetX = slots[b.finalSlot].x;
-          b.state = 'landing';
-          b.landY = slots[b.finalSlot].y;
+  async function dropSpark() {
+    if (busy) return;
+    const amt = Number(document.getElementById('betInput').value || 0);
+    if (amt < 1) return;
+    busy = true; document.getElementById('dropBtn').disabled = true;
+    renderBuckets(-1);
+    const st = document.getElementById('statusBar');
+    st.className = 'status-bar'; st.textContent = 'Искра падает...';
+    try {
+      const d = await apiPost('/api/plinko/play', { amount: amt, risk });
+      if (!d || !d.ok) { st.className = 'status-bar loss'; st.textContent = (d && d.error) || 'Ошибка'; return; }
+      const c = document.getElementById('plinkoCanvas');
+      const W = c.width, H = c.height, topY = 24, gapY = (H - 46) / ROWS, gapX = 36;
+      let x = W / 2;
+      for (let r = 0; r < d.path.length; r++) {
+        const dir = d.path[r] === 1 ? 1 : -1;
+        const targetX = x + dir * (gapX / 2);
+        const startY = topY + r * gapY;
+        const endY = topY + (r + 1) * gapY;
+        for (let step = 1; step <= 4; step++) {
+          drawBoard({ x: x + (targetX - x) * (step / 4), y: startY + (endY - startY) * (step / 4) });
+          await new Promise(res => setTimeout(res, 18));
         }
+        x = targetX;
       }
-    } else if (b.state === 'landing') {
-      b.y += b.speedY * 1.5;
-      b.x += (b.targetX - b.x) * 0.2;
-      
-      if (b.y >= b.landY) {
-        b.state = 'done';
-        
-        highlightIdx = b.finalSlot;
-        highlightTime = Date.now();
-
-        const win = currentBet * RISK_CONFIG[currentRisk].multipliers[b.finalSlot];
-        showToast(`Множитель: ${RISK_CONFIG[currentRisk].multipliers[b.finalSlot]}x (${win.toFixed(2)} ₽)`, win >= currentBet ? 'success' : 'error');
-        
-        setTimeout(() => { 
-          balls = balls.filter(x => x.id !== b.id); 
-          if (!isAutoMode) {
-            busy = false; 
-            $('btnPlay').disabled = false;
-          }
-        }, 800);
-      }
-    }
+      renderBuckets(d.bucket);
+      syncBalanceUI(d.user);
+      st.className = 'status-bar ' + (d.win >= amt ? 'win' : 'loss');
+      st.textContent = `Ячейка ${d.mult}x • Выплата: ${Number(d.win).toFixed(2)} ₽`;
+    } finally { busy = false; document.getElementById('dropBtn').disabled = false; }
   }
-  
-  requestAnimationFrame(animate);
-}
-
-function getNextPegCoord(path, step) {
-  const count = step + 2;
-  const rowWidth = (count - 1) * pegGap;
-  const rowStartX = W/2 - rowWidth / 2;
-  
-  let offset = 0;
-  for (let i = 0; i < step; i++) {
-    offset += (path[i] === 1 ? 1 : -1);
-  }
-  
-  const targetCol = offset + Math.floor(count/2);
-  const clampedCol = Math.max(0, Math.min(count-1, targetCol));
-  
-  return {
-    x: rowStartX + clampedCol * pegGap,
-    y: startY + (step) * rowGap 
-  };
-}
-
-function showToast(text, type='success') {
-  const container = $('toastContainer');
-  const toast = document.createElement('div');
-  toast.className = `toast ${type}`;
-  toast.textContent = text;
-  container.appendChild(toast);
-  setTimeout(() => toast.classList.add('show'), 10);
-  setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.remove(), 300); }, 3000);
-}
-
-function loadMe() {
-  try {
-    const urlParams = new URLSearchParams(window.location.search);
-    const urlId = urlParams.get('id');
-    if (urlId) { localStorage.setItem('kingwin_guest_id', urlId); return { guestId: String(urlId) }; }
-    const savedId = localStorage.getItem('kingwin_guest_id');
-    if (savedId) return { guestId: String(savedId) };
-  } catch(e) {}
-  return null;
-}
-
-async function refreshBalance() {
-  if (!currentPlayer) return;
-  try {
-    const r = await fetch('/api/guest/me?id=' + encodeURIComponent(currentPlayer.guestId));
-    if (!r.ok) return;
-    const data = await r.json();
-    if (data.balance && typeof data.balance.total === 'number') balance = data.balance.total;
-    else if (data.guest) balance = (parseFloat(data.guest.deposit_balance) || 0) + (parseFloat(data.guest.bonus_balance) || 0);
-    $('balanceVal').textContent = balance.toFixed(2);
-  } catch(e) {}
-}
-
-function setBet(v) {
-  if (busy || isAutoMode) return;
-  currentBet = v;
-  $('betAmount').value = v.toFixed(2);
-  document.querySelectorAll('#quickBets button').forEach(b => b.classList.remove('active'));
-  if (event && event.target) event.target.classList.add('active');
-}
-
-function setRisk(r) {
-  if (busy || isAutoMode) return;
-  currentRisk = r;
-  document.querySelectorAll('#riskGrid button').forEach(b => b.classList.remove('active'));
-  if (event && event.target) event.target.classList.add('active');
-  buildBoard();
-  drawBoard();
-}
-
-async function dropBall() {
-  if (busy && !isAutoMode) return;
-  if (!currentPlayer) { showToast('Войдите в аккаунт', 'error'); return; }
-  
-  currentBet = parseFloat($('betAmount').value) || 0;
-  if (currentBet < 1) { showToast('Мин. ставка 1 ₽', 'error'); stopAuto(); return; }
-  if (currentBet > 100) { showToast('Макс. ставка 100 ₽', 'error'); stopAuto(); return; }
-  
-  await refreshBalance();
-  if (balance < currentBet) { 
-    showToast(`Недостаточно средств. Баланс: ${balance.toFixed(2)} ₽`, 'error'); 
-    stopAuto(); 
-    return; 
-  }
-
-  if (!isAutoMode) {
-    busy = true;
-    $('btnPlay').disabled = true;
-  }
-  
-  highlightIdx = -1;
-
-  try {
-    const r = await fetch('/api/plinko/drop', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ guest_id: currentPlayer.guestId, bet: currentBet, risk: currentRisk })
-    });
-    const d = await r.json();
-    
-    if (!r.ok) {
-      showToast(d.error || 'Ошибка', 'error');
-      if (!isAutoMode) {
-        busy = false;
-        $('btnPlay').disabled = false;
-      } else {
-        stopAuto();
-      }
-      return;
-    }
-    
-    const countTop = 3;
-    const rowWidthTop = (countTop - 1) * pegGap;
-    const topPegX = W/2 - rowWidthTop / 2 + pegGap;
-    
-    const ball = {
-      id: Date.now() + Math.random(),
-      x: topPegX, 
-      y: startY - 20,
-      targetX: topPegX,
-      nextPegY: startY,
-      speedY: BALL_FALL_SPEED,
-      path: d.path,
-      step: 0,
-      state: 'falling',
-      finalSlot: d.slot
-    };
-    
-    balls.push(ball);
-    refreshBalance();
-  } catch(e) {
-    showToast('Ошибка соединения', 'error');
-    if (!isAutoMode) {
-      busy = false;
-      $('btnPlay').disabled = false;
-    } else {
-      stopAuto();
-    }
-  }
-}
-
-function toggleAuto() {
-  if (isAutoMode) {
-    stopAuto();
-  } else {
-    startAuto();
-  }
-}
-
-function startAuto() {
-  if (!currentPlayer) { showToast('Войдите в аккаунт', 'error'); return; }
-  isAutoMode = true;
-  $('btnAuto').textContent = 'Стоп';
-  $('btnAuto').classList.add('stop');
-  $('btnPlay').disabled = true;
-  $('btnAuto').disabled = false;
-  
-  dropBall();
-  
-  autoTimer = setInterval(() => {
-    dropBall();
-  }, AUTO_INTERVAL_MS);
-}
-
-function stopAuto() {
-  isAutoMode = false;
-  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
-  $('btnAuto').textContent = 'Авто';
-  $('btnAuto').classList.remove('stop');
-  $('btnPlay').disabled = false;
-  $('btnAuto').disabled = false;
-  busy = false;
-}
-
-window.onload = () => {
-  currentPlayer = loadMe();
-  if (currentPlayer) {
-    refreshBalance();
-    setInterval(refreshBalance, 3000);
-  } else {
-    showToast('Войдите в аккаунт на главной странице', 'error');
-    setTimeout(() => { window.location.href = '/'; }, 1500);
-  }
-  
-  resizeCanvas();
-  animate();
-};
+  renderBuckets(-1);
+  drawBoard(null);
 </script>
-</body>
-</html>
+</body></html>
