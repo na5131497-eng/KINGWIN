@@ -1831,21 +1831,32 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
   }
 });
 
-// 2) Печать Затмения (Coin Flip with Streak)
+// 2) Печать Затмения (Coin Flip: bet first -> choose outcome -> cashout)
 const activeCoinRounds = new Map();
+
+app.post('/api/coin/bet', requireUser, async (req, res) => {
+  try {
+    if (activeCoinRounds.has(req.user.id)) {
+      return res.status(400).json({ ok: false, error: 'У вас уже есть активная ставка — выберите исход или заберите выигрыш' });
+    }
+    const amt = Number((req.body && req.body.amount) || 0);
+    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    const spent = await spendUserBalance(req.user.id, amt);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    await adjustCashbox(amt);
+    activeCoinRounds.set(req.user.id, { bet: amt, streak: 0, mult: 1.0 });
+    res.json({ ok: true, bet: amt, user: formatUserPayload(spent.user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка ставки в Печати Затмения' });
+  }
+});
 
 app.post('/api/coin/flip', requireUser, async (req, res) => {
   try {
     const side = (req.body && req.body.side === 'moon') ? 'moon' : 'sun';
     let rd = activeCoinRounds.get(req.user.id);
     if (!rd) {
-      const amt = Number((req.body && req.body.amount) || 0);
-      if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
-      const spent = await spendUserBalance(req.user.id, amt);
-      if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
-      await adjustCashbox(amt);
-      rd = { bet: amt, streak: 0, mult: 1.0 };
-      activeCoinRounds.set(req.user.id, rd);
+      return res.status(400).json({ ok: false, error: 'Сначала сделайте ставку' });
     }
 
     const nextMult = +(rd.mult * 1.92).toFixed(2);
@@ -1957,36 +1968,136 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
   }
 });
 
-// 5) Оракул Тьмы (Wheel of Fortune)
-const WHEEL_TABLES = {
-  low:  [0, 1.2, 1.5, 0, 1.2, 2.0, 0, 1.2, 1.5, 0, 1.2, 3.0],
-  med:  [0, 1.5, 0, 2.0, 0, 3.0, 0, 1.5, 0, 2.0, 0, 5.0],
-  high: [0, 0, 0, 2.0, 0, 0, 5.0, 0, 0, 0, 0, 15.0]
+// 5) Оракул Тьмы — GLOBAL SHARED MULTIPLAYER ROUND FOR ALL PLAYERS
+const SHARED_WHEEL_SECTORS = [0, 1.5, 0, 2.0, 0, 3.0, 0, 1.5, 0, 2.0, 0, 5.0];
+const WHEEL_COUNTDOWN_MS = 10000;
+const WHEEL_SPIN_MS = 2800;
+const WHEEL_RESULT_MS = 2200;
+
+const GLOBAL_WHEEL = {
+  roundId: 1,
+  phase: 'countdown', // 'countdown' | 'spinning' | 'result'
+  phaseStartMs: Date.now(),
+  sector: 1,
+  mult: 1.5,
+  settled: false,
+  bets: new Map()
 };
 
-app.post('/api/wheel/play', requireUser, async (req, res) => {
+async function settleSharedWheelRound() {
+  if (GLOBAL_WHEEL.settled) return;
+  GLOBAL_WHEEL.settled = true;
+  const mult = GLOBAL_WHEEL.mult;
+  for (const b of GLOBAL_WHEEL.bets.values()) {
+    const rawWin = +(b.amount * mult).toFixed(2);
+    const winAmt = Math.min(MINI_MAX_WIN_RUB, rawWin);
+    b.win = winAmt;
+    if (sql) {
+      try {
+        if (winAmt > 0) {
+          await adjustCashbox(-winAmt);
+          await sql`
+            UPDATE users
+            SET real_balance = real_balance + ${winAmt},
+                total_won = total_won + ${winAmt}
+            WHERE id = ${b.userId}
+          `;
+          await recordWinToFeed(b.username, 'Оракул Тьмы', winAmt, 'game_wheel');
+        }
+        await sql`
+          INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+          VALUES (${b.userId}, ${b.username}, 'Оракул Тьмы', ${b.amount}, ${winAmt > 0 ? mult : 0}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${nowFormatted()})
+        `;
+      } catch (e) {}
+    }
+  }
+}
+
+async function tickGlobalWheel() {
+  const now = Date.now();
+  if (GLOBAL_WHEEL.phase === 'countdown') {
+    if (now - GLOBAL_WHEEL.phaseStartMs >= WHEEL_COUNTDOWN_MS) {
+      const cashbox = await getCashboxBalance();
+      const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+      let totalBank = 0;
+      for (const b of GLOBAL_WHEEL.bets.values()) totalBank += b.amount;
+
+      let chosen = Math.floor(Math.random() * SHARED_WHEEL_SECTORS.length);
+      let chosenMult = SHARED_WHEEL_SECTORS[chosen];
+      if (totalBank > 0 && Math.min(MINI_MAX_WIN_RUB, totalBank * chosenMult) > maxPayable) {
+        chosen = SHARED_WHEEL_SECTORS.indexOf(0);
+        chosenMult = 0;
+      }
+      GLOBAL_WHEEL.sector = chosen;
+      GLOBAL_WHEEL.mult = chosenMult;
+      GLOBAL_WHEEL.phase = 'spinning';
+      GLOBAL_WHEEL.phaseStartMs = now;
+      GLOBAL_WHEEL.settled = false;
+    }
+  } else if (GLOBAL_WHEEL.phase === 'spinning') {
+    if (now - GLOBAL_WHEEL.phaseStartMs >= WHEEL_SPIN_MS) {
+      await settleSharedWheelRound();
+      GLOBAL_WHEEL.phase = 'result';
+      GLOBAL_WHEEL.phaseStartMs = now;
+    }
+  } else if (GLOBAL_WHEEL.phase === 'result') {
+    if (now - GLOBAL_WHEEL.phaseStartMs >= WHEEL_RESULT_MS) {
+      GLOBAL_WHEEL.roundId++;
+      GLOBAL_WHEEL.phase = 'countdown';
+      GLOBAL_WHEEL.phaseStartMs = now;
+      GLOBAL_WHEEL.settled = false;
+      GLOBAL_WHEEL.bets.clear();
+    }
+  }
+}
+
+setInterval(() => { tickGlobalWheel().catch(() => {}); }, 100);
+
+app.get('/api/wheel/state', (req, res) => {
+  const now = Date.now();
+  res.json({
+    ok: true,
+    roundId: GLOBAL_WHEEL.roundId,
+    phase: GLOBAL_WHEEL.phase,
+    sector: GLOBAL_WHEEL.sector,
+    mult: GLOBAL_WHEEL.mult,
+    countdownLeftMs: GLOBAL_WHEEL.phase === 'countdown' ? Math.max(0, WHEEL_COUNTDOWN_MS - (now - GLOBAL_WHEEL.phaseStartMs)) : 0,
+    bets: Array.from(GLOBAL_WHEEL.bets.values())
+  });
+});
+
+app.post('/api/wheel/bet', requireUser, async (req, res) => {
   try {
+    if (GLOBAL_WHEEL.phase !== 'countdown') {
+      return res.status(400).json({ ok: false, error: 'Ставки принимаются только во время отсчёта' });
+    }
     const amt = Number((req.body && req.body.amount) || 0);
-    const risk = WHEEL_TABLES[req.body && req.body.risk] ? req.body.risk : 'low';
     if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
-    const cashbox = await adjustCashbox(amt);
-    const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+    await adjustCashbox(amt);
 
-    const tbl = WHEEL_TABLES[risk];
-    let sector = Math.floor(Math.random() * tbl.length);
-    let mult = tbl[sector];
-    if (Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
-      sector = tbl.indexOf(0);
-      mult = 0;
+    const existing = GLOBAL_WHEEL.bets.get(req.user.id);
+    if (existing) {
+      existing.amount = +(existing.amount + amt).toFixed(2);
+    } else {
+      GLOBAL_WHEEL.bets.set(req.user.id, {
+        userId: req.user.id,
+        username: req.user.username,
+        amount: amt,
+        win: 0
+      });
     }
 
-    const settled = await settleInstantMiniGame(req.user, 'Оракул Тьмы', 'game_wheel', amt, mult);
-    res.json({ ok: true, sector, mult, win: settled.winAmt, user: formatUserPayload(settled.user) });
+    const xpGain = Math.max(5, Math.round(amt / 2));
+    const upd = await sql`
+      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    res.json({ ok: true, user: formatUserPayload(upd[0]) });
   } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка в Оракуле Тьмы' });
+    res.status(500).json({ ok: false, error: 'Ошибка ставки в Оракуле Тьмы' });
   }
 });
 
