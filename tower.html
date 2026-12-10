@@ -95,10 +95,14 @@
 
   .row-tiles { display: grid; gap: 7px; }
   .t-tile {
-    height: 40px; border-radius: 10px; background: linear-gradient(160deg, #211a36 0%, #141024 100%);
-    border: 1.5px solid rgba(155, 114, 242, 0.22); display: flex; align-items: center; justify-content: center;
-    font-size: 16px; cursor: default; transition: all 0.16s ease;
+    height: 46px; border-radius: 11px; background: #141022; overflow: hidden; position: relative;
+    border: 1.5px solid rgba(212, 168, 83, 0.25); display: flex; align-items: center; justify-content: center;
+    font-size: 18px; cursor: default; transition: all 0.16s ease;
   }
+  .t-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .t-tile .fb-ic { display: none; }
+  .t-tile.no-img img { display: none; }
+  .t-tile.no-img .fb-ic { display: block; }
   .tower-row.current .t-tile {
     border-color: var(--gold); cursor: pointer;
     box-shadow: 0 0 12px rgba(229, 184, 92, 0.18);
@@ -188,9 +192,9 @@
 
   <div class="control-panel">
     <div class="diff-row">
-      <button class="diff-btn active" onclick="setDiff('easy', this)">Лёгкий</button>
-      <button class="diff-btn" onclick="setDiff('med', this)">Средний</button>
-      <button class="diff-btn" onclick="setDiff('hard', this)">Сложный</button>
+      <button class="diff-btn active" onclick="setDiff('easy', this)">Лёгкий (до 25x)</button>
+      <button class="diff-btn" onclick="setDiff('med', this)">Средний (до 50x)</button>
+      <button class="diff-btn" onclick="setDiff('hard', this)">Сложный (до 100x)</button>
     </div>
 
     <div class="main-bet-grid">
@@ -267,9 +271,9 @@
 
   const FLOORS = 8;
   const DIFFS = {
-    easy: { cols: 3, traps: 1 },
-    med:  { cols: 2, traps: 1 },
-    hard: { cols: 3, traps: 2 }
+    easy: { cols: 3, traps: 1, maxX: 25 },
+    med:  { cols: 2, traps: 1, maxX: 50 },
+    hard: { cols: 3, traps: 2, maxX: 100 }
   };
 
   const T = {
@@ -285,9 +289,9 @@
 
   function floorMult(step1Based) {
     const cfg = DIFFS[T.diff];
-    const safeCols = cfg.cols - cfg.traps;
-    const raw = 0.93 * Math.pow(cfg.cols / safeCols, step1Based);
-    return Math.max(1.01, +raw.toFixed(2));
+    if (step1Based >= FLOORS) return cfg.maxX;
+    const raw = Math.pow(cfg.maxX, step1Based / FLOORS);
+    return Math.max(1.10, +raw.toFixed(2));
   }
 
   function setDiff(key, btn) {
@@ -315,21 +319,18 @@
       let tilesHtml = '';
       for (let c = 0; c < cfg.cols; c++) {
         let tCls = 't-tile';
-        let icon = '⛩️';
+        let icon = '✦';
+        let imgSrc = 'grim_closed.jpg';
         const isTrap = T.layout[f] && T.layout[f].has(c);
         const pickedCol = T.picks[f];
 
-        if (T.revealed) {
-          if (isTrap) { tCls += ' trap'; icon = '💀'; }
-          else if (pickedCol === c) { tCls += ' safe'; icon = '✨'; }
-          else { icon = '◇'; }
-        } else if (isPassed) {
-          if (pickedCol === c) { tCls += ' safe'; icon = '✨'; }
-          else if (isTrap) { tCls += ' trap'; icon = '💀'; }
-          else { icon = '◇'; }
+        if (T.revealed || isPassed) {
+          if (isTrap) { tCls += ' trap'; icon = '💀'; imgSrc = 'grim_trap.jpg'; }
+          else if (pickedCol === c) { tCls += ' safe'; icon = '💎'; imgSrc = 'grim_safe.jpg'; }
+          else { imgSrc = 'grim_safe.jpg'; icon = '💎'; }
         }
 
-        tilesHtml += `<div class="${tCls}" onclick="pickTile(${f}, ${c})">${icon}</div>`;
+        tilesHtml += `<div class="${tCls}" onclick="pickTile(${f}, ${c})"><img src="${imgSrc}" onerror="this.parentElement.classList.add('no-img')" alt=""><span class="fb-ic">${icon}</span></div>`;
       }
 
       html += `
@@ -382,9 +383,18 @@
     renderTower();
   }
 
-  function pickTile(f, c) {
+  async function pickTile(f, c) {
     if (!T.active || f !== T.floor) return;
-    if (T.layout[f].has(c)) {
+    let isTrapHit = T.layout[f].has(c);
+    if (!isTrapHit && appState.serverId) {
+      const nextM = floorMult(T.picks.length + 1);
+      const chk = await syncApi('/api/game/check-step', { betAmount: T.bet, nextMult: nextM });
+      if (chk && chk.forceTrap) {
+        T.layout[f].add(c);
+        isTrapHit = true;
+      }
+    }
+    if (isTrapHit) {
       T.active = false;
       T.revealed = true;
       syncApi('/api/tower/loss', { userId: appState.serverId, betAmount: T.bet });
@@ -423,6 +433,14 @@
 
   saveState();
   renderTower();
+
+  (function initOnlinePing() {
+    let sid = localStorage.getItem('onex_sid');
+    if (!sid) { sid = 's_' + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem('onex_sid', sid); }
+    const ping = () => fetch('/api/online/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid, userId: appState.serverId || null }) }).catch(() => {});
+    ping(); setInterval(ping, 10000);
+  })();
+
 </script>
 </body>
 </html>
