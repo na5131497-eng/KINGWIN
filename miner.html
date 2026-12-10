@@ -395,9 +395,18 @@
     renderBoard();
   }
 
-  function clickCell(idx) {
+  async function clickCell(idx) {
     if (!M.active || M.opened.has(idx)) return;
-    if (M.traps.has(idx)) {
+    let isTrapHit = M.traps.has(idx);
+    if (!isTrapHit && appState.serverId) {
+      const nextM = calcMult(M.opened.size + 1, M.trapsCount);
+      const chk = await syncApi('/api/game/check-step', { betAmount: M.bet, nextMult: nextM });
+      if (chk && chk.forceTrap) {
+        M.traps.add(idx);
+        isTrapHit = true;
+      }
+    }
+    if (isTrapHit) {
       M.active = false;
       M.revealedAll = true;
       syncApi('/api/miner/loss', { userId: appState.serverId, betAmount: M.bet });
@@ -434,6 +443,14 @@
 
   saveState();
   renderBoard();
+
+  (function initOnlinePing() {
+    let sid = localStorage.getItem('onex_sid');
+    if (!sid) { sid = 's_' + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem('onex_sid', sid); }
+    const ping = () => fetch('/api/online/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid, userId: appState.serverId || null }) }).catch(() => {});
+    ping(); setInterval(ping, 10000);
+  })();
+
 </script>
 </body>
 </html>
