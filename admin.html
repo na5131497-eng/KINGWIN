@@ -243,10 +243,17 @@
       <!-- ОБЗОР -->
       <section id="tab-dashboard" class="section active">
         <div class="grid-4">
-          <div class="card"><div class="stat-label">Баланс игроков (реал)</div><div id="statRealSum" class="stat-val">0.00 ₽</div></div>
-          <div class="card"><div class="stat-label">Бонусный баланс</div><div id="statBonusSum" class="stat-val">0.00 ₽</div></div>
-          <div class="card"><div class="stat-label">Выплачено игрокам</div><div id="statTotalWon" class="stat-val">0.00 ₽</div></div>
-          <div class="card"><div class="stat-label">Всего ставок в логе</div><div id="statBetsTotal" class="stat-val">0</div></div>
+          <div class="card" style="border-color:rgba(229,184,92,0.5);">
+            <div class="stat-label">Общая касса (лимит до -300 ₽)</div>
+            <div id="statCashbox" class="stat-val" style="color:#ffd982;">2000.00 ₽</div>
+            <div class="row" style="margin-top:10px;margin-bottom:0;">
+              <input id="cashboxDeltaInput" type="number" step="50" value="1000" style="width:100px;padding:6px 8px;" />
+              <button class="btn btn-primary btn-sm" onclick="updateCashbox()">+/- Касса</button>
+            </div>
+          </div>
+          <div class="card"><div class="stat-label">Онлайн на сайте</div><div id="statOnlineNow" class="stat-val" style="color:#4ade80;">1</div></div>
+          <div class="card"><div class="stat-label">Баланс игроков (реал / бонус)</div><div id="statRealSum" class="stat-val">0.00 ₽</div><div id="statBonusSum" class="muted" style="margin-top:4px;">Бонус: 0.00 ₽</div></div>
+          <div class="card"><div class="stat-label">Выплачено / Ставок</div><div id="statTotalWon" class="stat-val">0.00 ₽</div><div id="statBetsTotal" class="muted" style="margin-top:4px;">Ставок: 0</div></div>
         </div>
         <div class="card">
           <h3>Лента последних ставок и игр</h3>
@@ -516,10 +523,18 @@
       const users = overviewData.users || [];
       const txs = overviewData.transactions || [];
       const bets = overviewData.bets || [];
+      const cbVal = Number(overviewData.cashboxBalance ?? 2000);
+      const cbEl = document.getElementById('statCashbox');
+      if (cbEl) {
+        cbEl.textContent = cbVal.toFixed(2) + ' ₽';
+        cbEl.style.color = cbVal < 0 ? '#fb7185' : '#ffd982';
+      }
+      const onEl = document.getElementById('statOnlineNow');
+      if (onEl) onEl.textContent = String(overviewData.onlineCount || 1);
       document.getElementById('statRealSum').textContent = users.reduce((s, u) => s + Number(u.realBalance || 0), 0).toFixed(2) + ' ₽';
-      document.getElementById('statBonusSum').textContent = users.reduce((s, u) => s + Number(u.bonusBalance || 0), 0).toFixed(2) + ' ₽';
+      document.getElementById('statBonusSum').textContent = 'Бонус: ' + users.reduce((s, u) => s + Number(u.bonusBalance || 0), 0).toFixed(2) + ' ₽';
       document.getElementById('statTotalWon').textContent = users.reduce((s, u) => s + Number(u.totalWon || 0), 0).toFixed(2) + ' ₽';
-      document.getElementById('statBetsTotal').textContent = String(bets.length);
+      document.getElementById('statBetsTotal').textContent = 'Ставок: ' + bets.length;
       document.getElementById('pendingBadge').textContent = 'Заявок: ' + txs.filter(t => t.status === 'pending').length;
     }
 
@@ -775,6 +790,17 @@
           imgBase: document.getElementById('bwImgSelect').value
         });
         showToast('Добавлено на главную');
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    
+    async function updateCashbox() {
+      const delta = Number(document.getElementById('cashboxDeltaInput').value || 0);
+      if (!delta) return;
+      try {
+        const d = await adminApi('/api/admin/cashbox', { delta });
+        showToast('Касса обновлена: ' + Number(d.cashboxBalance).toFixed(2) + ' ₽');
         refreshAll();
       } catch (e) { showToast(e.message, 'error'); }
     }
