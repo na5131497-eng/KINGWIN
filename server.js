@@ -1743,6 +1743,253 @@ app.post('/api/grimoire/settle', requireUser, async (req, res) => {
   }
 });
 
+
+// ===== NEW MINI-GAMES: ПЛИТА ПРОРОЧЕСТВ (KENO), ПЕЧАТЬ ЗАТМЕНИЯ (COIN), ВЕСЫ БЕЗДНЫ (DICE), ПАДЕНИЕ ИСКРЫ (PLINKO), ОРАКУЛ ТЬМЫ (WHEEL) =====
+const MINI_MAX_WIN_RUB = 5000;
+
+async function settleInstantMiniGame(user, gameName, imgBase, betAmt, mult) {
+  let winAmt = Math.min(MINI_MAX_WIN_RUB, +(betAmt * mult).toFixed(2));
+  const cashbox = await getCashboxBalance();
+  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+  if (winAmt > maxPayable) winAmt = 0;
+
+  const xpGain = Math.max(5, Math.round(betAmt / 2));
+  let updatedRows;
+  if (winAmt > 0) {
+    await adjustCashbox(-winAmt);
+    updatedRows = await sql`
+      UPDATE users
+      SET real_balance = real_balance + ${winAmt},
+          total_won = total_won + ${winAmt},
+          xp = xp + ${xpGain},
+          games_played = games_played + 1
+      WHERE id = ${user.id} RETURNING *
+    `;
+    await recordWinToFeed(user.username, gameName, winAmt, imgBase);
+  } else {
+    updatedRows = await sql`
+      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+      WHERE id = ${user.id} RETURNING *
+    `;
+  }
+  await sql`
+    INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+    VALUES (${user.id}, ${user.username}, ${gameName}, ${betAmt}, ${winAmt > 0 ? mult : 0}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${nowFormatted()})
+  `;
+  return { winAmt, user: updatedRows[0] };
+}
+
+// 1) Плита Пророчеств (Keno)
+const KENO_PAYTABLE = {
+  1: { 1: 3.2 },
+  2: { 1: 1.5, 2: 5.5 },
+  3: { 2: 2.2, 3: 18 },
+  4: { 2: 1.4, 3: 6, 4: 45 },
+  5: { 2: 1.1, 3: 3.5, 4: 14, 5: 90 },
+  6: { 3: 2.2, 4: 8, 5: 35, 6: 160 },
+  7: { 3: 1.6, 4: 5, 5: 18, 6: 75, 7: 250 },
+  8: { 3: 1.2, 4: 3.5, 5: 11, 6: 40, 7: 140, 8: 350 },
+  9: { 4: 2.5, 5: 7.5, 6: 25, 7: 85, 8: 220, 9: 450 },
+  10: { 4: 2.0, 5: 5.5, 6: 16, 7: 55, 8: 150, 9: 350, 10: 500 }
+};
+
+app.post('/api/keno/play', requireUser, async (req, res) => {
+  try {
+    const amt = Number((req.body && req.body.amount) || 0);
+    const rawPicks = Array.isArray(req.body && req.body.picks) ? req.body.picks : [];
+    const picks = Array.from(new Set(rawPicks.map(n => parseInt(n, 10)).filter(n => n >= 1 && n <= 36))).slice(0, 10);
+    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    if (picks.length < 1) return res.status(400).json({ ok: false, error: 'Выберите от 1 до 10 рун' });
+
+    const spent = await spendUserBalance(req.user.id, amt);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    const cashbox = await adjustCashbox(amt);
+    const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+
+    let drawn = [], hits = 0, mult = 0;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const pool = Array.from({ length: 36 }, (_, i) => i + 1);
+      drawn = [];
+      for (let i = 0; i < 10; i++) {
+        const idx = Math.floor(Math.random() * pool.length);
+        drawn.push(pool.splice(idx, 1)[0]);
+      }
+      hits = drawn.filter(n => picks.includes(n)).length;
+      mult = (KENO_PAYTABLE[picks.length] && KENO_PAYTABLE[picks.length][hits]) ? KENO_PAYTABLE[picks.length][hits] : 0;
+      if (Math.min(MINI_MAX_WIN_RUB, amt * mult) <= maxPayable) break;
+    }
+    if (Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
+      const safePool = Array.from({ length: 36 }, (_, i) => i + 1).filter(n => !picks.includes(n));
+      drawn = safePool.slice(0, 10);
+      hits = 0; mult = 0;
+    }
+
+    const settled = await settleInstantMiniGame(req.user, 'Плита Пророчеств', 'game_keno', amt, mult);
+    res.json({ ok: true, drawn, hits, mult, win: settled.winAmt, user: formatUserPayload(settled.user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка в Плите Пророчеств' });
+  }
+});
+
+// 2) Печать Затмения (Coin Flip with Streak)
+const activeCoinRounds = new Map();
+
+app.post('/api/coin/flip', requireUser, async (req, res) => {
+  try {
+    const side = (req.body && req.body.side === 'moon') ? 'moon' : 'sun';
+    let rd = activeCoinRounds.get(req.user.id);
+    if (!rd) {
+      const amt = Number((req.body && req.body.amount) || 0);
+      if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+      const spent = await spendUserBalance(req.user.id, amt);
+      if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+      await adjustCashbox(amt);
+      rd = { bet: amt, streak: 0, mult: 1.0 };
+      activeCoinRounds.set(req.user.id, rd);
+    }
+
+    const nextMult = +(rd.mult * 1.92).toFixed(2);
+    const cashbox = await getCashboxBalance();
+    const canWin = ((cashbox - Math.min(MINI_MAX_WIN_RUB, rd.bet * nextMult)) >= CASHBOX_MIN_LIMIT);
+    const won = canWin && (Math.random() < 0.485);
+    const result = won ? side : (side === 'sun' ? 'moon' : 'sun');
+
+    if (won) {
+      rd.streak++;
+      rd.mult = nextMult;
+      const uRows = await sql`SELECT * FROM users WHERE id = ${req.user.id} LIMIT 1`;
+      return res.json({ ok: true, won: true, result, bet: rd.bet, streak: rd.streak, mult: rd.mult, user: formatUserPayload(uRows[0]) });
+    } else {
+      activeCoinRounds.delete(req.user.id);
+      const xpGain = Math.max(5, Math.round(rd.bet / 2));
+      const uRows = await sql`
+        UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      await sql`
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+        VALUES (${req.user.id}, ${req.user.username}, 'Печать Затмения', ${rd.bet}, 0, 0, 0, ${nowFormatted()})
+      `;
+      return res.json({ ok: true, won: false, result, bet: rd.bet, streak: 0, mult: 0, user: formatUserPayload(uRows[0]) });
+    }
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка в Печати Затмения' });
+  }
+});
+
+app.post('/api/coin/cashout', requireUser, async (req, res) => {
+  try {
+    const rd = activeCoinRounds.get(req.user.id);
+    if (!rd || rd.streak <= 0) return res.status(400).json({ ok: false, error: 'Нет активной серии' });
+    activeCoinRounds.delete(req.user.id);
+    const settled = await settleInstantMiniGame(req.user, 'Печать Затмения', 'game_coin', rd.bet, rd.mult);
+    res.json({ ok: true, win: settled.winAmt, mult: rd.mult, user: formatUserPayload(settled.user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка вывода из Печати Затмения' });
+  }
+});
+
+// 3) Весы Бездны (Dice)
+app.post('/api/dice/play', requireUser, async (req, res) => {
+  try {
+    const amt = Number((req.body && req.body.amount) || 0);
+    const target = Math.max(2, Math.min(95, parseInt((req.body && req.body.target) || 48, 10)));
+    const mode = (req.body && req.body.mode === 'over') ? 'over' : 'under';
+    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+
+    const spent = await spendUserBalance(req.user.id, amt);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    const cashbox = await adjustCashbox(amt);
+
+    const chance = mode === 'under' ? target : (100 - target);
+    const mult = Math.max(1.01, +(93 / Math.max(2, chance)).toFixed(2));
+    const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+
+    let roll = +(Math.random() * 100).toFixed(2);
+    let isWin = mode === 'under' ? (roll < target) : (roll > target);
+    if (isWin && Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
+      roll = mode === 'under' ? +(target + Math.random() * (100 - target)).toFixed(2) : +(Math.random() * target).toFixed(2);
+      isWin = false;
+    }
+
+    const settled = await settleInstantMiniGame(req.user, 'Весы Бездны', 'game_dice', amt, isWin ? mult : 0);
+    res.json({ ok: true, roll, mult: isWin ? mult : 0, win: settled.winAmt, user: formatUserPayload(settled.user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка в Весах Бездны' });
+  }
+});
+
+// 4) Падение Искры (Plinko)
+const PLINKO_TABLES = {
+  low:  [5.2, 2.0, 1.3, 1.0, 0.5, 1.0, 1.3, 2.0, 5.2],
+  med:  [12,  3.0, 1.4, 0.7, 0.4, 0.7, 1.4, 3.0, 12],
+  high: [28,  4.0, 1.5, 0.3, 0.2, 0.3, 1.5, 4.0, 28]
+};
+
+app.post('/api/plinko/play', requireUser, async (req, res) => {
+  try {
+    const amt = Number((req.body && req.body.amount) || 0);
+    const risk = PLINKO_TABLES[req.body && req.body.risk] ? req.body.risk : 'low';
+    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+
+    const spent = await spendUserBalance(req.user.id, amt);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    const cashbox = await adjustCashbox(amt);
+    const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+
+    const tbl = PLINKO_TABLES[risk];
+    let path = [], bucket = 4, mult = tbl[4];
+    for (let attempt = 0; attempt < 6; attempt++) {
+      path = Array.from({ length: 8 }, () => Math.random() < 0.5 ? 0 : 1);
+      bucket = path.reduce((a, b) => a + b, 0);
+      mult = tbl[bucket];
+      if (Math.min(MINI_MAX_WIN_RUB, amt * mult) <= maxPayable) break;
+    }
+    if (Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
+      path = [0, 1, 0, 1, 0, 1, 0, 1];
+      bucket = 4; mult = tbl[4];
+    }
+
+    const settled = await settleInstantMiniGame(req.user, 'Падение Искры', 'game_plinko', amt, mult);
+    res.json({ ok: true, path, bucket, mult, win: settled.winAmt, user: formatUserPayload(settled.user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка в Падении Искры' });
+  }
+});
+
+// 5) Оракул Тьмы (Wheel of Fortune)
+const WHEEL_TABLES = {
+  low:  [0, 1.2, 1.5, 0, 1.2, 2.0, 0, 1.2, 1.5, 0, 1.2, 3.0],
+  med:  [0, 1.5, 0, 2.0, 0, 3.0, 0, 1.5, 0, 2.0, 0, 5.0],
+  high: [0, 0, 0, 2.0, 0, 0, 5.0, 0, 0, 0, 0, 15.0]
+};
+
+app.post('/api/wheel/play', requireUser, async (req, res) => {
+  try {
+    const amt = Number((req.body && req.body.amount) || 0);
+    const risk = WHEEL_TABLES[req.body && req.body.risk] ? req.body.risk : 'low';
+    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+
+    const spent = await spendUserBalance(req.user.id, amt);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    const cashbox = await adjustCashbox(amt);
+    const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+
+    const tbl = WHEEL_TABLES[risk];
+    let sector = Math.floor(Math.random() * tbl.length);
+    let mult = tbl[sector];
+    if (Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
+      sector = tbl.indexOf(0);
+      mult = 0;
+    }
+
+    const settled = await settleInstantMiniGame(req.user, 'Оракул Тьмы', 'game_wheel', amt, mult);
+    res.json({ ok: true, sector, mult, win: settled.winAmt, user: formatUserPayload(settled.user) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка в Оракуле Тьмы' });
+  }
+});
+
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
