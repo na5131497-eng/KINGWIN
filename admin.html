@@ -754,7 +754,12 @@
     }
 
     async function finishTournament(id) {
-      try { await adminApi('/api/admin/tournaments/finish', { id }); showToast('Турнир завершён'); refreshAll(); } catch (e) { showToast(e.message, 'error'); }
+      try {
+        const d = await adminApi('/api/admin/tournaments/finish', { id });
+        const paid = (d.paidOut && d.paidOut.length) ? (' Выплачено: ' + d.paidOut.join(', ')) : ' (призёров не было)';
+        showToast('Турнир завершён!' + paid);
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
     }
 
     // ===== BETS & WINS =====
