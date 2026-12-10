@@ -1642,6 +1642,51 @@
     opacity: 0.55;
   }
 
+
+  /* ===== КУЗНИЦА РУН (RUNE FORGE) ===== */
+  .forge-chamber {
+    position: relative;
+    border-radius: 16px;
+    padding: 16px 14px;
+    margin-bottom: 12px;
+    background: radial-gradient(circle at 50% 85%, rgba(234, 88, 12, 0.32) 0%, rgba(124, 58, 237, 0.22) 48%, #0e0a19 100%);
+    border: 1.5px solid rgba(229, 184, 92, 0.45);
+    text-align: center;
+    overflow: hidden;
+    box-shadow: inset 0 -18px 34px rgba(234, 88, 12, 0.25), 0 8px 24px rgba(0, 0, 0, 0.65);
+  }
+  .forge-anvil-orb {
+    width: 74px; height: 74px; margin: 0 auto 8px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fde047 0%, #ea580c 52%, #4c1d95 100%);
+    border: 2px solid #ffd982;
+    box-shadow: 0 0 28px rgba(234, 88, 12, 0.65), 0 0 14px rgba(139, 92, 246, 0.6);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 32px;
+    animation: forgePulse 2.2s ease-in-out infinite;
+  }
+  .forge-anvil-orb.striking {
+    animation: forgeStrike 0.45s ease;
+  }
+  @keyframes forgePulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 24px rgba(234, 88, 12, 0.6); }
+    50% { transform: scale(1.06); box-shadow: 0 0 38px rgba(250, 204, 21, 0.85); }
+  }
+  @keyframes forgeStrike {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.22) rotate(-8deg); box-shadow: 0 0 50px #fde047; }
+    100% { transform: scale(1); }
+  }
+  .forge-title { font-family: 'Cinzel', serif; font-size: 16px; font-weight: 900; color: #ffd982; margin-bottom: 4px; }
+  .forge-sub { font-size: 11.5px; color: #dcd3ec; line-height: 1.4; }
+  .cashback-action-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    position: relative; z-index: 2; margin-top: 6px;
+  }
+  .cashback-amt-pill {
+    background: rgba(11, 9, 18, 0.85); border: 1px solid var(--border-rune);
+    color: var(--gold-bright); font-size: 13px; font-weight: 800; padding: 8px 12px; border-radius: 10px;
+  }
+
 </style>
 </head>
 <body>
@@ -1752,7 +1797,7 @@
           <img src="5.jpg" data-base="5" onerror="tryNextExt(this)" alt="Гримуар">
           <div class="game-card-top">ГРИМУАР</div>
         </div>
-        <div class="game-card tower-card" onclick="openGamePreview('БАШНЯ ТЕНЕЙ', 'Поднимайся по этажам обсидиановой башни, обходя ловушки и забирая множитель.')">
+        <div class="game-card tower-card" onclick="window.location.href='tower.html'">
           <img src="6.jpg" data-base="6" onerror="tryNextExt(this)" alt="Башня Теней">
           <div class="game-card-top">БАШНЯ ТЕНЕЙ</div>
         </div>
@@ -2034,11 +2079,11 @@
       <img src="18.jpg" data-base="18" onerror="tryNextExt(this)" alt="Кэшбэк ONEX" class="fb-bg">
       <div class="fb-content">
         <h3>КЭШБЭК ДО 15%</h3>
-        <p id="cashbackBannerDesc">Забирай каждый понедельник возврат от активности. Вейджер x5!</p>
+        <p id="cashbackBannerDesc">Доступно к получению в понедельник с 00:00 по МСК. Вейджер x5!</p>
       </div>
-      <div style="display:flex;gap:8px;position:relative;z-index:2;">
-        <button class="fb-btn" id="claimCashbackBtn" onclick="claimMondayCashback()">Забрать кэшбэк</button>
-        <button class="btn-all" style="background:rgba(11,9,18,0.85);" onclick="openModal('cashback')">Инфо</button>
+      <div class="cashback-action-row">
+        <span class="cashback-amt-pill" id="cashbackAmountPill">Накоплено: 35 ₽</span>
+        <button class="fb-btn" id="claimCashbackBtn" onclick="claimMondayCashback()">Забрать</button>
       </div>
     </div>
 
@@ -2249,11 +2294,11 @@
             <img src="3.jpg" data-base="3" onerror="tryNextExt(this)" alt="Бездна">
             <div class="game-card-top">БЕЗДНА (КРАШ)</div>
           </div>
-          <div class="game-card" onclick="openGamePreview('ГРИМУАР', 'Открывай страницы древней книги и лови множители.')">
+          <div class="game-card" onclick="window.location.href='miner.html'">
             <img src="5.jpg" data-base="5" onerror="tryNextExt(this)" alt="Гримуар">
             <div class="game-card-top">ГРИМУАР</div>
           </div>
-          <div class="game-card tower-card" onclick="openGamePreview('БАШНЯ ТЕНЕЙ', 'Поднимайся по этажам обсидиановой башни.')">
+          <div class="game-card tower-card" onclick="window.location.href='tower.html'">
             <img src="6.jpg" data-base="6" onerror="tryNextExt(this)" alt="Башня Теней">
             <div class="game-card-top">БАШНЯ ТЕНЕЙ</div>
           </div>
@@ -4767,6 +4812,378 @@
   syncUI();
   syncAuthHeader();
   renderTournamentsTab();
+
+  // ===== V4 UPGRADES: КУЗНИЦА РУН, MSK MONDAY CASHBACK, DYNAMIC TOURNAMENTS/BANNERS, ADMIN PROMOS & LIVE ADMIN CHAT =====
+
+  // 1) MSK Time Helpers (UTC+3)
+  function getMskNow() { return new Date(Date.now() + 3 * 3600 * 1000); }
+  function getMskDateKey() {
+    const m = getMskNow();
+    const p = n => String(n).padStart(2, '0');
+    return `${m.getUTCFullYear()}-${p(m.getUTCMonth() + 1)}-${p(m.getUTCDate())}`;
+  }
+  function isMondayMskClient() {
+    return getMskNow().getUTCDay() === 1;
+  }
+
+  updateCashbackUI = function() {
+    const btn = document.getElementById('claimCashbackBtn');
+    const desc = document.getElementById('cashbackBannerDesc');
+    const pill = document.getElementById('cashbackAmountPill');
+    if (!btn || !desc) return;
+    const isMon = isMondayMskClient();
+    const claimedToday = appState.lastCashbackDate === getMskDateKey();
+    const acc = getAccumulatedCashback();
+    if (pill) pill.textContent = `Накоплено: ${acc} ₽`;
+
+    if (claimedToday) {
+      btn.textContent = 'Получено ✓';
+      btn.disabled = true;
+      btn.style.opacity = '0.55';
+      desc.textContent = 'Кэшбэк за этот понедельник уже зачислен.';
+    } else if (isMon) {
+      btn.textContent = 'Забрать';
+      btn.disabled = false;
+      btn.style.opacity = '1';
+      desc.textContent = 'Понедельник (МСК) — жми «Забрать», чтобы получить кэшбэк!';
+    } else {
+      btn.textContent = 'Забрать';
+      btn.disabled = true;
+      btn.style.opacity = '0.45';
+      desc.textContent = 'Кнопка «Забрать» откроется в понедельник в 00:00 по МСК.';
+    }
+  };
+
+  claimMondayCashback = async function() {
+    if (!requireAuth('Кэшбэк')) return;
+    if (!isMondayMskClient()) {
+      showTopRightToast('Только в понедельник', 'Кэшбэк доступен с 00:00 понедельника по МСК');
+      return;
+    }
+    if (appState.serverId) {
+      const r = await apiCall('/api/cashback/claim', { userId: appState.serverId });
+      if (r && r.ok && r.user) {
+        appState.bonusBalance = r.user.bonusBalance;
+        appState.lastCashbackDate = r.user.lastCashbackDate;
+        saveState();
+        showTopRightToast('Кэшбэк получен', `+${r.amount} ₽ на бонусный счёт (вейджер x5)`);
+        return;
+      } else {
+        showTopRightToast('Недоступно', (r && r.error) || 'Доступно только в понедельник с 00:00 МСК');
+        return;
+      }
+    }
+  };
+
+  // 2) КУЗНИЦА РУН (RUNE FORGE)
+  renderAltarHTML = function() {
+    const rc = getRuneCounts();
+    const all4 = RUNE_CATALOG.every(r => (rc[r.key] || 0) >= 1);
+    const dupes = getTotalDuplicates();
+    const canCraft = appState.spins > 0;
+
+    return `
+      <div class="forge-chamber">
+        <div class="forge-anvil-orb" id="forgeOrb">⚒️</div>
+        <div class="forge-title">КУЗНИЦА РУН ONEX</div>
+        <div class="forge-sub">Бросай осколки в горнило, чтобы выковать 4 древние стихии. Собери полный комплект и проведи Ритуал на +50 ₽!</div>
+      </div>
+      <div class="altar-log" id="altarLog">${all4 ? '🔥 Все 4 руны выкованы! Можно провести Ритуал.' : (canCraft ? '🔥 В горниле готово осколков: ' + appState.spins : 'Горнило пусто (0 осколков). Получай за миссии и депозиты от 100 ₽.')}</div>
+      <div class="rune-grid">
+        ${RUNE_CATALOG.map(r => {
+          const qty = rc[r.key] || 0;
+          return `
+            <div class="rune-card ${qty > 0 ? 'collected' : ''}" style="position:relative;">
+              ${qty > 0 ? `<span class="rune-qty-badge">x${qty}</span>` : ''}
+              <img src="${r.img}.jpg" data-base="${r.img}" onerror="tryNextExt(this)" alt="${r.name}" class="rune-shard-img">
+              <span class="rarity-tag ${r.rarClass}">${r.rarity}</span>
+              <div class="rune-name">${r.name}</div>
+              <div class="rune-status">${qty > 0 ? 'Выкована' : 'Не выкована'}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      ${all4
+        ? `<button class="hero-btn gold-btn" onclick="claimRitual()">Провести Ритуал (+50 ₽ на баланс)</button>`
+        : (canCraft
+            ? `<button class="hero-btn gold-btn" onclick="forgeStrikeCraft()">⚒️ Выковать руну (Осколков: ${appState.spins})</button>`
+            : `<button class="hero-btn disabled-btn" disabled>Нет осколков для ковки (0)</button>`)
+      }
+      ${dupes >= 2 ? `<button class="btn-all" style="width:100%;margin-top:9px;padding:10px;font-size:12.5px;" onclick="reforgeDuplicates()">🔥 Переплавить 2 дубля в новую руну (Дублей: ${dupes})</button>` : ''}
+    `;
+  };
+
+  window.forgeStrikeCraft = function() {
+    const orb = document.getElementById('forgeOrb');
+    if (orb) { orb.classList.remove('striking'); void orb.offsetWidth; orb.classList.add('striking'); }
+    setTimeout(() => craftRuneShard(), 240);
+  };
+
+  // 3) ADMIN-CREATED PROMOCODES ON BOTH BONUSES PAGE & DEPOSIT MODAL
+  depState.appliedPromoCode = null;
+  depState.appliedPromoPct = 0;
+
+  const _origCalcDepBonus = calcDepBonus;
+  calcDepBonus = function(amt) {
+    let base = _origCalcDepBonus(amt);
+    if (depState.appliedPromoCode && depState.appliedPromoPct > 0) {
+      base += Math.round(amt * depState.appliedPromoPct / 100);
+    }
+    return base;
+  };
+
+  applyDepPromo = async function() {
+    const inp = document.getElementById('depPromoInput');
+    const msg = document.getElementById('depPromoMsg');
+    const code = (inp && inp.value || '').trim().toUpperCase();
+    if (!code) { msg.textContent = 'Введите промокод.'; return; }
+    if (!appState.serverId) { msg.textContent = 'Войдите в аккаунт для активации промокода.'; return; }
+
+    const r = await apiCall('/api/promo/redeem', { userId: appState.serverId, code });
+    if (r && r.ok) {
+      if (r.isDepositPromo) {
+        depState.appliedPromoCode = r.code;
+        depState.appliedPromoPct = Number(r.percent || 0);
+        msg.textContent = r.message || `Промокод ${r.code} применён (+${r.percent}% к депозиту)!`;
+        refreshDepositView();
+      } else if (r.user) {
+        appState.bonusBalance = r.user.bonusBalance;
+        appState.spins = r.user.spins;
+        appState.usedPromos = r.user.usedPromos || [];
+        saveState();
+        inp.value = '';
+        msg.textContent = r.message || 'Промокод активирован!';
+      }
+    } else {
+      msg.textContent = (r && r.error) || 'Промокод не найден или отключён';
+    }
+  };
+
+  applyPromoCode = async function() {
+    const inp = document.getElementById('promoInput');
+    const msg = document.getElementById('promoMsg');
+    const code = (inp && inp.value || '').trim().toUpperCase();
+    if (!code) { msg.textContent = 'Введите промокод.'; return; }
+    if (!appState.serverId) { msg.textContent = 'Войдите в аккаунт для активации промокода.'; return; }
+
+    const r = await apiCall('/api/promo/redeem', { userId: appState.serverId, code });
+    if (r && r.ok) {
+      if (r.isDepositPromo) {
+        depState.appliedPromoCode = r.code;
+        depState.appliedPromoPct = Number(r.percent || 0);
+        msg.textContent = r.message + ' Откройте Пополнение (+), чтобы применить!';
+      } else if (r.user) {
+        appState.bonusBalance = r.user.bonusBalance;
+        appState.spins = r.user.spins;
+        appState.usedPromos = r.user.usedPromos || [];
+        saveState();
+        inp.value = '';
+        msg.textContent = r.message || 'Промокод активирован!';
+      }
+    } else {
+      msg.textContent = (r && r.error) || 'Промокод не найден или отключён';
+    }
+  };
+
+  // Pass promoCode into deposit-request & enforce 1-time +100% synced from Neon
+  confirmPaidYes = async function() {
+    closeConfirmPay();
+    const amt = depState.amount;
+    const bonusRub = calcDepBonus(amt);
+    const usedId = (depState.bonusToggle && depState.selectedBonusId) ? depState.selectedBonusId : null;
+
+    if (!appState.serverId) {
+      showTopRightToast('Требуется вход', 'Войдите в аккаунт для отправки заявки');
+      return;
+    }
+
+    const r = await apiCall('/api/deposit-request', {
+      userId: appState.serverId,
+      method: depState.methodId,
+      amount: amt,
+      bonusRub,
+      bonusId: usedId,
+      promoCode: depState.appliedPromoCode || '',
+      orderId: depState.orderId || String(Date.now()).slice(-8)
+    });
+
+    if (r && r.ok) {
+      if (usedId && !appState.usedBonuses.includes(usedId)) {
+        appState.usedBonuses.push(usedId);
+        depState.selectedBonusId = null;
+      }
+      depState.appliedPromoCode = null;
+      depState.appliedPromoPct = 0;
+      appState.payments.unshift({
+        id: depState.orderId || String(Date.now()).slice(-8),
+        methodId: depState.methodId,
+        amount: amt,
+        date: getDateNowStr(),
+        status: 'wait',
+        statusText: 'На проверке'
+      });
+      saveState();
+      closeModal();
+      showTopRightToast('Заявка на проверке', `Платёж на ${amt} ₽ отправлен на проверку`);
+    } else {
+      showTopRightToast('Ошибка отправки', (r && r.error) || 'Не удалось создать заявку');
+    }
+  };
+
+  // Sync usedBonuses & lastCashbackDate from server on refresh
+  refreshUserFromServer = async function() {
+    if (!appState.loggedIn || !appState.serverId) return;
+    const d = await apiCall('/api/user/' + appState.serverId);
+    if (d && d.ok && d.user) {
+      appState.nickname = d.user.nickname;
+      appState.realBalance = d.user.realBalance;
+      appState.bonusBalance = d.user.bonusBalance;
+      appState.xp = d.user.xp;
+      appState.spins = d.user.spins;
+      appState.runeCounts = d.user.runeCounts;
+      appState.usedBonuses = d.user.usedBonuses || [];
+      appState.usedPromos = d.user.usedPromos || [];
+      appState.lastCashbackDate = d.user.lastCashbackDate || '';
+      saveState();
+    }
+  };
+
+  // 4) DYNAMIC TOURNAMENTS FROM ADMIN PANEL -> HERO BANNERS (#2, #3...) & TOURNAMENTS TAB
+  async function loadDynamicTournaments() {
+    const d = await apiCall('/api/tournaments');
+    if (!d || !d.ok || !Array.isArray(d.tournaments) || !d.tournaments.length) return;
+
+    const nowMs = Date.now();
+    const mapped = d.tournaments.map(t => ({
+      id: 'db_' + t.id,
+      status: t.status === 'active' ? 'active' : 'done',
+      title: t.title,
+      game: t.game_name || 'Бездна (Краш)',
+      rule: t.rule || 'Набирай очки за выигрыши!',
+      prize: t.prize || '150 ₽',
+      players: 12 + (Number(t.id) * 3) % 25,
+      places: Number(t.places || 10),
+      img: t.img_base || '7',
+      secsLeft: Math.max(0, Math.floor((Number(t.ends_at || nowMs) - nowMs) / 1000)),
+      leaders: [
+        { name: '742****', score: '1 840.0 ₽' },
+        { name: '568****', score: '1 210.5 ₽' },
+        { name: '144****', score: '790.0 ₽' }
+      ]
+    }));
+
+    TOURNAMENTS_DATA.length = 0;
+    mapped.forEach(x => TOURNAMENTS_DATA.push(x));
+    renderTournamentsTab();
+
+    // Update Hero Slider: Banner #1 ALWAYS Deposit +100%, Banners #2, #3... = Active Tournaments
+    const heroTrack = document.getElementById('heroTrack');
+    const heroDots = document.getElementById('heroDots');
+    const activeT = mapped.filter(t => t.status === 'active').slice(0, 3);
+    if (heroTrack && activeT.length) {
+      const firstSlide = `
+        <div class="hero-card">
+          <div class="hero-art-wrap">
+            <img src="2.jpg" data-base="2" onerror="tryNextExt(this)" alt="Бонус +100% ONEX">
+            <span class="hero-tag">Приветственный дар</span>
+          </div>
+          <div class="hero-body">
+            <h1 class="hero-title">+100% к первому депозиту от 100 ₽</h1>
+            <p class="hero-sub">Пополни баланс от 100 ₽ и получи мгновенное удвоение + осколок для Кузницы Рун (1 раз на аккаунт).</p>
+            <button class="hero-btn gold-btn" onclick="openDepositModal('welcome100')">Забрать +100%</button>
+          </div>
+        </div>
+      `;
+      const tournSlides = activeT.map(t => `
+        <div class="hero-card">
+          <div class="hero-art-wrap">
+            <img src="${t.img}.jpg" data-base="${t.img}" onerror="tryNextExt(this)" alt="${t.title}">
+            <span class="hero-tag">Турнир • ${t.prize}</span>
+          </div>
+          <div class="hero-body">
+            <h2 class="hero-title">${t.title}</h2>
+            <p class="hero-sub">${t.rule}</p>
+            <button class="hero-btn" onclick="switchTab('tournaments')">К турниру</button>
+          </div>
+        </div>
+      `).join('');
+      heroTrack.innerHTML = firstSlide + tournSlides;
+      if (heroDots) {
+        const total = 1 + activeT.length;
+        heroDots.innerHTML = Array.from({ length: total }, (_, i) => `<span class="hero-dot ${i === 0 ? 'active' : ''}"></span>`).join('');
+      }
+    }
+
+    // Also update home Tournaments preview section
+    const homeTRow = document.querySelector('#tourn-sec .swipe-row');
+    if (homeTRow && activeT.length) {
+      homeTRow.innerHTML = activeT.map(t => `
+        <div class="tourn-card">
+          <div class="tourn-art">
+            <span class="ribbon-active">Активный</span>
+            <img src="${t.img}.jpg" data-base="${t.img}" onerror="tryNextExt(this)" alt="${t.title}">
+          </div>
+          <div class="tourn-body">
+            <div class="tourn-head">
+              <h4>${t.title}</h4>
+              <span class="excl-badge">Игра: ${t.game}</span>
+            </div>
+            <div class="tourn-stats">
+              <div class="stat-box"><span>Призовой фонд</span><strong>${t.prize}</strong></div>
+              <div class="stat-box"><span>Призовых мест</span><strong>${t.places}</strong></div>
+            </div>
+            <button class="tourn-btn" onclick="switchTab('tournaments')">Открыть турнир</button>
+            <div class="tourn-timer" data-home-timer="${t.id}">Активен</div>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  // 5) PARTNERSHIP & SUPPORT CHAT SYNCED WITH ADMIN PANEL
+  let lastSupportMsgId = 0;
+  let chatTopicMode = 'support';
+
+  openPartnerBotCheck = function() {
+    closeModal();
+    chatTopicMode = 'partner';
+    openChat();
+    const intro = 'Заявка в ONEX Partners: хочу узнать условия сотрудничества!';
+    appendChatMsg('user', intro);
+    if (appState.serverId) {
+      apiCall('/api/support/message', {
+        userId: appState.serverId,
+        username: appState.nickname,
+        sender: 'user',
+        topic: 'partner',
+        message: intro
+      });
+    }
+    setTimeout(() => {
+      appendChatMsg('bot', 'Ваше обращение по <b>ONEX Partners</b> передано напрямую в админ-панель куратору! Можете написать детали ниже — ответ оператора придёт прямо в этот чат.');
+    }, 350);
+  };
+
+  async function pollAdminSupportReplies() {
+    if (!appState.serverId) return;
+    const d = await apiCall('/api/support/messages/' + appState.serverId);
+    if (!d || !d.ok || !Array.isArray(d.messages)) return;
+    d.messages.forEach(m => {
+      if (Number(m.id) > lastSupportMsgId) {
+        lastSupportMsgId = Number(m.id);
+        if (m.sender === 'admin') {
+          _origAppendChat('bot', `<b style="color:#ffd982;">Оператор ONEX:</b><br>${m.message}`);
+        }
+      }
+    });
+  }
+
+  setInterval(() => {
+    loadDynamicTournaments();
+    pollAdminSupportReplies();
+  }, 5000);
+  loadDynamicTournaments();
+
 </script>
 
 </body>
