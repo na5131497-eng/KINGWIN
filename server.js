@@ -183,9 +183,9 @@ async function spendUserBalance(userId, amount) {
   return { ok: true, user: updatedRows[0] };
 }
 
-async function recordBigWinIfNeeded(username, gameName, winAmount, imgBase) {
+async function recordRecentWin(username, gameName, winAmount, imgBase) {
   const amt = Number(winAmount || 0);
-  if (amt >= 100 && sql) {
+  if (amt > 0 && sql) {
     await sql`
       INSERT INTO big_wins (masked_user, game_name, amount, img_base, created_at)
       VALUES (${maskUsername(username)}, ${gameName}, ${+amt.toFixed(2)}, ${imgBase || '3'}, ${nowFormatted()})
@@ -193,6 +193,7 @@ async function recordBigWinIfNeeded(username, gameName, winAmount, imgBase) {
   }
 }
 
+// ===== SHARED WORLD CRASH ENGINE ON SERVER =====
 function mulberry32(a) {
   return function () {
     let t = a += 0x6D2B79F5;
@@ -283,6 +284,7 @@ function getWorldCrashState(nowMs = Date.now()) {
   };
 }
 
+// ===== AUTH & PROFILE ROUTES =====
 app.post('/api/auth', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -321,7 +323,7 @@ app.post('/api/auth', async (req, res) => {
       return res.status(403).json({ ok: false, error: 'Аккаунт заблокирован' });
     }
 
-    res.json({ ok: true, user: formatUserPayload(user) });
+    res.json({ ok: true, message: 'Аккаунт успешно активирован', user: formatUserPayload(user) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ ok: false, error: 'Ошибка сервера при авторизации' });
@@ -378,6 +380,7 @@ app.post('/api/profile/update', async (req, res) => {
   }
 });
 
+// ===== PROMO, TOURNAMENTS & CASHBACK =====
 app.post('/api/promo/redeem', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -444,8 +447,11 @@ app.post('/api/cashback/claim', async (req, res) => {
     const u = rows[0];
     if (!u) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
 
+    if (new Date().getDay() !== 1) {
+      return res.status(400).json({ ok: false, error: 'Забрать кэшбэк можно только в понедельник' });
+    }
     if (String(u.last_cashback_date || '') === String(dateKey || '')) {
-      return res.status(400).json({ ok: false, error: 'Кэшбэк за этот день уже получен' });
+      return res.status(400).json({ ok: false, error: 'Кэшбэк за этот понедельник уже получен' });
     }
 
     const cbAmount = 35;
@@ -462,6 +468,7 @@ app.post('/api/cashback/claim', async (req, res) => {
   }
 });
 
+// ===== SUPPORT CHAT =====
 app.post('/api/support/message', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true });
@@ -477,6 +484,7 @@ app.post('/api/support/message', async (req, res) => {
   }
 });
 
+// ===== BIG WINS LIVE FEED =====
 app.get('/api/big-wins', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, wins: [] });
@@ -487,6 +495,7 @@ app.get('/api/big-wins', async (req, res) => {
   }
 });
 
+// ===== DEPOSIT & WITHDRAW REQUESTS =====
 app.post('/api/deposit-request', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -518,8 +527,18 @@ app.post('/api/withdraw-request', async (req, res) => {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
     const { userId, method, amount, wallet } = req.body || {};
     const amt = Number(amount || 0);
-    if (!userId || amt < 100 || !wallet) {
-      return res.status(400).json({ ok: false, error: 'Укажите реквизиты и сумму от 100 ₽' });
+    const isCrypto = String(method || '').toLowerCase().includes('крипт') || String(method || '').toLowerCase().includes('usdt') || String(method || '').toLowerCase().includes('ton');
+    if (!userId || !wallet) {
+      return res.status(400).json({ ok: false, error: 'Укажите реквизиты для вывода' });
+    }
+    if (isCrypto) {
+      if (amt < 2 || amt > 1000) {
+        return res.status(400).json({ ok: false, error: 'Вывод на крипту от 2$ до 1000$' });
+      }
+    } else {
+      if (amt < 2000 || amt > 20000) {
+        return res.status(400).json({ ok: false, error: 'Вывод на банк от 2 000 ₽ до 20 000 ₽' });
+      }
     }
     const spent = await spendUserBalance(userId, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
@@ -535,6 +554,7 @@ app.post('/api/withdraw-request', async (req, res) => {
   }
 });
 
+// ===== CRASH WORLD STATE & BET/CASHOUT =====
 app.get('/api/crash/state', (req, res) => {
   res.json({ ok: true, crash: getWorldCrashState(Date.now()) });
 });
@@ -595,13 +615,14 @@ app.post('/api/crash/cashout', async (req, res) => {
       INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
       VALUES (${u.id}, ${u.username}, 'Бездна (Краш)', ${amt}, ${st.mult}, ${win}, 1, ${nowFormatted()})
     `;
-    await recordBigWinIfNeeded(u.username, 'Бездна (Краш)', win, '3');
+    await recordRecentWin(u.username, 'Бездна (Краш)', win, '3');
     res.json({ ok: true, win, coeff: st.mult, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Краша' });
   }
 });
 
+// ===== MINER / GRIMOIRE START & CASHOUT =====
 app.post('/api/miner/start', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -651,7 +672,7 @@ app.post('/api/miner/cashout', async (req, res) => {
       INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
       VALUES (${u.id}, ${u.username}, 'Гримуар', ${bet}, ${coeff}, ${win}, 1, ${nowFormatted()})
     `;
-    await recordBigWinIfNeeded(u.username, 'Гримуар', win, '5');
+    await recordRecentWin(u.username, 'Гримуар', win, '5');
     res.json({ ok: true, win, coeff, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Гримуара' });
@@ -677,6 +698,7 @@ app.post('/api/miner/loss', async (req, res) => {
   }
 });
 
+// ===== RUNES CRAFT & RITUAL =====
 app.post('/api/runes/craft', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -740,13 +762,14 @@ app.post('/api/runes/ritual', async (req, res) => {
       RETURNING *
     `;
 
-    await recordBigWinIfNeeded(u.username, 'Алтарь Рун', reward, '4');
+    await recordRecentWin(u.username, 'Алтарь Рун', reward, '4');
     res.json({ ok: true, reward, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка проведения Ритуала' });
   }
 });
 
+// ===== ADMIN PANEL API =====
 function requireAdmin(req, res, next) {
   const token = req.headers['x-admin-token'] || req.query.token || (req.body && req.body.adminToken);
   if (token !== ADMIN_SECRET) {
