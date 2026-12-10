@@ -5184,6 +5184,132 @@
   }, 5000);
   loadDynamicTournaments();
 
+
+  // ===== V5 UPGRADES: REAL ONLINE, REAL TOURNAMENT LEADERS, REAL WINS ONLY =====
+  (function initLiveOnline() {
+    let sid = localStorage.getItem('onex_sid');
+    if (!sid) { sid = 's_' + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem('onex_sid', sid); }
+    async function pingOnline() {
+      const d = await apiCall('/api/online/ping', { sessionId: sid, userId: appState.serverId || null });
+      const el = document.getElementById('onlineCountVal');
+      if (d && d.ok && el) el.textContent = String(d.online || 1);
+    }
+    pingOnline();
+    setInterval(pingOnline, 8000);
+  })();
+
+  // Real recent wins only (clear static placeholders when server responds empty)
+  loadLiveBigWins = async function() {
+    const row = document.getElementById('liveBigWinsRow');
+    if (!row) return;
+    const d = await apiCall('/api/big-wins');
+    if (d && d.ok && Array.isArray(d.wins)) {
+      if (!d.wins.length) {
+        row.innerHTML = `<div style="padding:14px;font-size:12.5px;color:var(--text-muted);">Пока нет выигрышей — стань первым в ленте!</div>`;
+        return;
+      }
+      row.innerHTML = d.wins.map(w => `
+        <div class="win-card">
+          <img src="${w.img_base || '3'}.jpg" data-base="${w.img_base || '3'}" onerror="tryNextExt(this)" alt="${w.game_name}" class="win-thumb">
+          <div class="win-info">
+            <span class="win-user">${w.masked_user}</span>
+            <span class="win-game">${w.game_name}</span>
+            <span class="win-amount">${Number(w.amount).toFixed(1)} ₽</span>
+          </div>
+        </div>
+      `).join('');
+    }
+  };
+
+  // Real tournament leaderboard from server bets_log (no fake players)
+  loadDynamicTournaments = async function() {
+    const d = await apiCall('/api/tournaments');
+    if (!d || !d.ok || !Array.isArray(d.tournaments)) return;
+    const nowMs = Date.now();
+    const mapped = d.tournaments.map(t => ({
+      id: 'db_' + t.id,
+      status: t.status === 'active' ? 'active' : 'done',
+      title: t.title,
+      game: t.game_name || 'Бездна (Краш)',
+      rule: t.rule || 'Набирай очки за выигрыши!',
+      prize: t.prize || '150 ₽',
+      players: Number(t.real_players || 0),
+      places: Number(t.places || 10),
+      img: t.img_base || '7',
+      secsLeft: Math.max(0, Math.floor((Number(t.ends_at || nowMs) - nowMs) / 1000)),
+      leaders: Array.isArray(t.leaders) && t.leaders.length
+        ? t.leaders
+        : [{ name: 'Пока нет участников', score: '0.0 ₽' }]
+    }));
+
+    TOURNAMENTS_DATA.length = 0;
+    mapped.forEach(x => TOURNAMENTS_DATA.push(x));
+    renderTournamentsTab();
+
+    const heroTrack = document.getElementById('heroTrack');
+    const heroDots = document.getElementById('heroDots');
+    const activeT = mapped.filter(t => t.status === 'active').slice(0, 3);
+    if (heroTrack && activeT.length) {
+      const firstSlide = `
+        <div class="hero-card">
+          <div class="hero-art-wrap">
+            <img src="2.jpg" data-base="2" onerror="tryNextExt(this)" alt="Бонус +100% ONEX">
+            <span class="hero-tag">Приветственный дар</span>
+          </div>
+          <div class="hero-body">
+            <h1 class="hero-title">+100% к первому депозиту от 100 ₽</h1>
+            <p class="hero-sub">Пополни баланс от 100 ₽ и получи мгновенное удвоение + осколок для Кузницы Рун (1 раз на аккаунт).</p>
+            <button class="hero-btn gold-btn" onclick="openDepositModal('welcome100')">Забрать +100%</button>
+          </div>
+        </div>
+      `;
+      const tournSlides = activeT.map(t => `
+        <div class="hero-card">
+          <div class="hero-art-wrap">
+            <img src="${t.img}.jpg" data-base="${t.img}" onerror="tryNextExt(this)" alt="${t.title}">
+            <span class="hero-tag">Турнир • ${t.prize}</span>
+          </div>
+          <div class="hero-body">
+            <h2 class="hero-title">${t.title}</h2>
+            <p class="hero-sub">${t.rule}</p>
+            <button class="hero-btn" onclick="switchTab('tournaments')">К турниру</button>
+          </div>
+        </div>
+      `).join('');
+      heroTrack.innerHTML = firstSlide + tournSlides;
+      if (heroDots) {
+        const total = 1 + activeT.length;
+        heroDots.innerHTML = Array.from({ length: total }, (_, i) => `<span class="hero-dot ${i === 0 ? 'active' : ''}"></span>`).join('');
+      }
+    }
+
+    const homeTRow = document.querySelector('#tourn-sec .swipe-row');
+    if (homeTRow && activeT.length) {
+      homeTRow.innerHTML = activeT.map(t => `
+        <div class="tourn-card">
+          <div class="tourn-art">
+            <span class="ribbon-active">Активный</span>
+            <img src="${t.img}.jpg" data-base="${t.img}" onerror="tryNextExt(this)" alt="${t.title}">
+          </div>
+          <div class="tourn-body">
+            <div class="tourn-head">
+              <h4>${t.title}</h4>
+              <span class="excl-badge">Игра: ${t.game}</span>
+            </div>
+            <div class="tourn-stats">
+              <div class="stat-box"><span>Призовой фонд</span><strong>${t.prize}</strong></div>
+              <div class="stat-box"><span>Участников</span><strong>${t.players}</strong></div>
+            </div>
+            <button class="tourn-btn" onclick="switchTab('tournaments')">Открыть турнир</button>
+            <div class="tourn-timer" data-home-timer="${t.id}">Активен</div>
+          </div>
+        </div>
+      `).join('');
+    }
+  };
+  loadDynamicTournaments();
+  loadLiveBigWins();
+
 </script>
 
 </body>
