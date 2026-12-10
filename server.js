@@ -849,30 +849,4 @@ app.post('/api/admin/ban', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/big-win', requireAdmin, async (req, res) => {
-  try {
-    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
-    const { maskedUser, gameName, amount, imgBase } = req.body || {};
-    await sql`
-      INSERT INTO big_wins (masked_user, game_name, amount, img_base, created_at)
-      VALUES (${String(maskedUser || '777****')}, ${String(gameName || 'Бездна (Краш)')}, ${Number(amount || 250)}, ${String(imgBase || '3')}, ${nowFormatted()})
-    `;
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка добавления выигрыша' });
-  }
-});
-
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
-
-const PORT = process.env.PORT || 3000;
-initDb()
-  .then(() => {
-    app.listen(PORT, () => console.log('ONEX Full Server (Neon) running on port ' + PORT));
-  })
-  .catch(err => {
-    console.error('Failed to init Neon DB:', err);
-    app.listen(PORT, () => console.log('ONEX Server running (DB init warning) on port ' + PORT));
-  });
+app.post('/api/admin/big-
