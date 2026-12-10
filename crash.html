@@ -348,7 +348,7 @@
 </div>
 
 <script>
-  const DEFAULT_STATE = { nickname: 'Kain_77', realBalance: 0, bonusBalance: 0, spins: 1, xp: 12560, loggedIn: false, serverId: null };
+  const DEFAULT_STATE = { nickname: 'Kain_77', realBalance: 0, bonusBalance: 0, spins: 1, xp: 12560, loggedIn: false, serverId: null, sessionToken: '' };
   let appState = Object.assign({}, DEFAULT_STATE);
   try {
     const saved = JSON.parse(localStorage.getItem('onex_state_v3') || 'null');
@@ -357,7 +357,15 @@
 
   function saveState() {
     try { localStorage.setItem('onex_state_v3', JSON.stringify(appState)); } catch (e) {}
-    syncBalanceUI();
+  
+  (function initOnlinePingOnce() {
+    let sid = localStorage.getItem('onex_sid');
+    if (!sid) { sid = 's_' + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem('onex_sid', sid); }
+    const ping = () => fetch('/api/online/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid }) }).catch(() => {});
+    ping(); setInterval(ping, 12000);
+  })();
+
+  syncBalanceUI();
   }
   function getTotalBalance() { return Number(appState.realBalance || 0) + Number(appState.bonusBalance || 0); }
   function syncBalanceUI() { document.getElementById('balanceAmount').textContent = getTotalBalance().toFixed(2); }
@@ -441,7 +449,7 @@
     return Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
   }
 
-  const COUNTDOWN_MS = 2500;
+  const COUNTDOWN_MS = 12000;
   const CRASH_SHOW_MS = 1600;
   const EXP_RATE = 0.068; // Standard smooth crash pace (~10s to 2.00x)
 
@@ -497,7 +505,7 @@
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-session-token': appState.sessionToken || '' },
         body: JSON.stringify(body)
       });
       if (!res.ok) return null;
@@ -530,27 +538,29 @@
       return;
     }
     const amt = getBetInputVal();
-    if (!spendBalance(amt)) {
+    if (amt > getTotalBalance()) {
       showTopRightToast('Недостаточно средств', 'Пополните баланс на главной странице');
       return;
     }
 
-    GAME.myBet = { amount: amt, cashedOut: false, cashMult: 0, win: 0 };
-    GAME.crashPoint = rollCrashPoint();
-    GAME.mult = 1.0;
-    GAME.phase = 'countdown';
-    GAME.phaseStartMs = performance.now();
-
-    appState.xp = (appState.xp || 0) + Math.max(10, Math.round(amt / 2));
-    saveState();
-
-    if (appState.serverId) {
-      syncServerAction('/api/crash/start', { userId: appState.serverId, amount: amt }).then(d => {
-        if (d && d.ok && typeof d.crashPoint === 'number') {
-          GAME.crashPoint = d.crashPoint;
-        }
-      });
+    if (!appState.sessionToken) {
+      showTopRightToast('Сессия устарела', 'Войдите заново на главной странице');
+      return;
     }
+    syncServerAction('/api/crash/start', { amount: amt }).then(d => {
+      if (!d || !d.ok) {
+        showTopRightToast('Ошибка ставки', (d && d.error) || 'Не удалось сделать ставку');
+        return;
+      }
+      GAME.myBet = { amount: amt, cashedOut: false, cashMult: 0, win: 0 };
+      GAME.crashPoint = Number(d.crashPoint ?? 0);
+      GAME.mult = 1.0;
+      GAME.phase = 'countdown';
+      GAME.phaseStartMs = performance.now();
+      renderPlayersList();
+      updateActionBtn();
+    });
+    return;
 
     renderPlayersList();
     updateActionBtn();
@@ -564,30 +574,25 @@
     enterIdleWaitingForBet();
   }
 
-  function cashOut() {
+  async function cashOut() {
     if (!GAME.myBet || GAME.myBet.cashedOut || GAME.phase !== 'flying') return;
-    const win = +(GAME.myBet.amount * GAME.mult).toFixed(2);
     GAME.myBet.cashedOut = true;
-    GAME.myBet.cashMult = GAME.mult;
-    GAME.myBet.win = win;
-
-    appState.realBalance += win;
-    saveState();
-
-    // Dedicated CRASH cashout endpoint (logs as Бездна (Краш)!)
-    if (appState.serverId) {
-      syncServerAction('/api/crash/cashout', { userId: appState.serverId, betAmount: GAME.myBet.amount, mult: GAME.mult });
+    const d = await syncServerAction('/api/crash/cashout', {});
+    if (d && d.ok) {
+      GAME.myBet.cashMult = Number(d.coeff || GAME.mult);
+      GAME.myBet.win = Number(d.win || 0);
+      document.getElementById('multDisplay').classList.add('cashed');
+      showTopRightToast('Выигрыш в Бездне', `+${GAME.myBet.win.toFixed(2)} ₽ (${GAME.myBet.cashMult.toFixed(2)}x)`);
+    } else {
+      GAME.myBet.cashedOut = false;
     }
-
-    document.getElementById('multDisplay').classList.add('cashed');
-    showTopRightToast('Выигрыш в Бездне', `+${win.toFixed(2)} ₽ (${GAME.mult.toFixed(2)}x)`);
     renderPlayersList();
     updateActionBtn();
   }
 
   function handleMainAction() {
     if (GAME.phase === 'idle') placeBetAndStartRound();
-    else if (GAME.phase === 'countdown') cancelCountdownBet();
+    else if (GAME.phase === 'countdown') { return; }
     else if (GAME.phase === 'flying') {
       if (GAME.myBet && !GAME.myBet.cashedOut) cashOut();
     }
@@ -597,7 +602,7 @@
   function updateActionBtn() {
     const btn = document.getElementById('actionBtn');
     let cls = 'action-btn', htmlText = 'ПОСТАВИТЬ';
-    if (GAME.phase === 'countdown') { cls = 'action-btn cancel'; htmlText = 'ОТМЕНИТЬ'; }
+    if (GAME.phase === 'countdown') { cls = 'action-btn wait-btn'; htmlText = 'ОЖИДАНИЕ'; }
     else if (GAME.phase === 'flying') {
       if (GAME.myBet && !GAME.myBet.cashedOut) {
         cls = 'action-btn cashout';
@@ -802,15 +807,7 @@
     }
 
     ctx.restore();
-    
-  (function initOnlinePing() {
-    let sid = localStorage.getItem('onex_sid');
-    if (!sid) { sid = 's_' + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem('onex_sid', sid); }
-    const ping = () => fetch('/api/online/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid, userId: appState.serverId || null }) }).catch(() => {});
-    ping(); setInterval(ping, 10000);
-  })();
-
-  requestAnimationFrame(renderLoop);
+    requestAnimationFrame(renderLoop);
   }
 
   syncBalanceUI();
