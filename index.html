@@ -3550,30 +3550,12 @@
     document.getElementById('modalBackdrop').classList.add('open');
   }
 
-  async function submitAuth(mode) {
+  function submitAuth(mode) {
     const login = (document.getElementById('authLoginInput').value || '').trim();
     const pass = (document.getElementById('authPassInput').value || '').trim();
     if (login.length < 2 || pass.length < 4) {
       alert('Укажите логин (от 2 символов) и пароль (от 4 символов)');
       return;
-    }
-    try {
-      const res = await fetch('/api/auth/' + mode, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: login, password: pass })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.user) {
-          appState.nickname = data.user.username;
-          appState.realBalance = Number(data.user.real_balance || 0);
-          appState.bonusBalance = Number(data.user.bonus_balance || 0);
-          appState.xp = Number(data.user.xp || 0);
-        }
-      }
-    } catch (e) {
-      // Offline / static fallback
     }
     appState.nickname = login;
     appState.loggedIn = true;
@@ -3605,28 +3587,9 @@
     }, 450);
   }
 
-  // ===== REALTIME ONLINE PING & NEON DB SYNC =====
-  const SESSION_ID = localStorage.getItem('onex_sid') || ('sid_' + Math.random().toString(36).slice(2));
-  try { localStorage.setItem('onex_sid', SESSION_ID); } catch (e) {}
-
-  async function pingOnline() {
-    try {
-      const res = await fetch('/api/online/ping', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sid: SESSION_ID })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const el = document.getElementById('onlineCountVal');
-        if (el && data.online) el.textContent = data.online;
-      }
-    } catch (e) {
-      // Static mode fallback: shows 1 online
-    }
-  }
-  pingOnline();
-  setInterval(pingOnline, 5000);
+  // ===== STATIC ONLINE DISPLAY =====
+  const onlineEl = document.getElementById('onlineCountVal');
+  if (onlineEl) onlineEl.textContent = '1';
 
 
   // ===== SPEND LOGIC: REAL BALANCE FIRST, THEN BONUS BALANCE =====
