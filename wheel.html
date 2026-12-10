@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#09080e">
+<title>Оракул Тьмы — ONEX</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800&display=swap');
+  :root {
+    --bg-abyss: #09080e; --bg-card: #13111c; --bg-elevated: #1c182a;
+    --border-rune: rgba(212, 168, 83, 0.3); --border-subtle: rgba(155, 114, 242, 0.18);
+    --gold: #e5b85c; --gold-bright: #ffd982; --crimson: #be123c; --arcane: #8b5cf6;
+    --emerald: #22c55e; --text-main: #f3effa; --text-muted: #968eab;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; min-height: 100%; background: #050408; color: var(--text-main); font-family: 'Inter', sans-serif; display: flex; justify-content: center; }
+  .shell { width: 100%; max-width: 440px; min-height: 100dvh; background: radial-gradient(circle at 50% 0%, #1a122e 0%, #09080e 60%); padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-rune); }
+  .back-btn { background: var(--bg-elevated); border: 1px solid var(--border-rune); color: var(--gold-bright); font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
+  .game-title { font-family: 'Cinzel', serif; font-size: 15px; font-weight: 900; color: var(--gold-bright); text-align: center; letter-spacing: 0.6px; }
+  .bal-pill { background: var(--bg-elevated); border: 1px solid var(--border-rune); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 13px; }
+  .bet-row { display: flex; gap: 7px; margin-bottom: 8px; }
+  .bet-input-wrap { flex: 1; background: #0b0912; border: 1px solid var(--border-rune); border-radius: 11px; padding: 8px 11px; display: flex; align-items: center; }
+  .bet-input-wrap input { width: 100%; background: none; border: none; color: #fff; font-size: 16px; font-weight: 800; outline: none; }
+  .mod-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--gold-bright); font-size: 12px; font-weight: 800; padding: 0 11px; border-radius: 10px; cursor: pointer; }
+  .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .q-btn { background: #1f1a30; border: 1px solid var(--border-subtle); border-radius: 9px; padding: 7px 4px; color: #e2daf0; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  .action-btn { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(255, 224, 150, 0.45); background: linear-gradient(135deg, #b45309 0%, #d97706 55%, #92400e 100%); color: #fff7e6; font-weight: 800; font-size: 14.5px; cursor: pointer; box-shadow: 0 4px 16px rgba(217, 119, 6, 0.4); }
+  .action-btn:disabled { opacity: 0.55; cursor: default; }
+  .action-btn.green { background: linear-gradient(135deg, #15803d, #16a34a); border-color: rgba(134, 239, 172, 0.5); box-shadow: 0 4px 16px rgba(34, 197, 94, 0.35); }
+  .action-btn.crimson { background: linear-gradient(135deg, #9f1239, #be123c); border-color: rgba(253, 164, 175, 0.4); }
+  .status-bar { text-align: center; font-size: 13px; font-weight: 700; min-height: 22px; color: var(--gold-bright); padding: 4px 0; }
+  .status-bar.win { color: #4ade80; }
+  .status-bar.loss { color: #fb7185; }
+  .seg-row { display: grid; gap: 6px; margin-bottom: 10px; }
+  .seg-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-muted); padding: 8px 6px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .seg-btn.active { border-color: var(--gold); color: var(--gold-bright); background: rgba(229, 184, 92, 0.16); }
+  
+  .wheel-wrap { position: relative; width: 248px; height: 248px; margin: 8px auto; }
+  #wheelCanvas { width: 248px; height: 248px; display: block; transition: transform 3.2s cubic-bezier(0.15, 0.85, 0.2, 1); }
+  .wheel-ptr { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 22px solid var(--gold-bright); filter: drop-shadow(0 2px 6px #000); z-index: 4; }
+
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <a class="back-btn" href="index.html">‹ Главная</a>
+    <div class="game-title">Оракул Тьмы</div>
+    <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
+  </div>
+
+  <div class="panel">
+    <div class="seg-row" style="grid-template-columns:repeat(3,1fr);">
+      <button class="seg-btn active" id="wLow" onclick="setWRisk('low')">Низкий</button>
+      <button class="seg-btn" id="wMed" onclick="setWRisk('med')">Средний</button>
+      <button class="seg-btn" id="wHigh" onclick="setWRisk('high')">Высокий</button>
+    </div>
+    <div class="wheel-wrap">
+      <div class="wheel-ptr"></div>
+      <canvas id="wheelCanvas" width="248" height="248"></canvas>
+    </div>
+    <div class="status-bar" id="statusBar">Поверните колесо Оракула</div>
+  </div>
+  <div class="panel">
+    <div class="bet-row">
+      <div class="bet-input-wrap"><input type="number" id="betInput" min="1" max="100000" value="10"><span style="color:var(--gold);font-weight:800;">₽</span></div>
+      <button class="mod-btn" onclick="modBet(0.5)">/2</button>
+      <button class="mod-btn" onclick="modBet(2)">x2</button>
+    </div>
+    <div class="quick-row">
+      <button class="q-btn" onclick="setBet(10)">10 ₽</button>
+      <button class="q-btn" onclick="setBet(50)">50 ₽</button>
+      <button class="q-btn" onclick="setBet(100)">100 ₽</button>
+      <button class="q-btn" onclick="setBet(500)">500 ₽</button>
+    </div>
+    <button class="action-btn" id="spinBtn" onclick="spinWheel()">Вращать Оракул</button>
+  </div>
+</div>
+<script>
+
+  function getToken() {
+    try {
+      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      return localStorage.getItem('onex_session_token') || st.sessionToken || '';
+    } catch (e) { return ''; }
+  }
+  function syncBalanceUI(user) {
+    if (!user) return;
+    const total = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
+    document.getElementById('balVal').textContent = total.toFixed(2);
+    try {
+      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      st.realBalance = Number(user.realBalance || 0);
+      st.bonusBalance = Number(user.bonusBalance || 0);
+      st.xp = Number(user.xp || st.xp || 0);
+      localStorage.setItem('onex_state_v3', JSON.stringify(st));
+    } catch (e) {}
+  }
+  async function apiPost(url, body) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': getToken() },
+      body: JSON.stringify(body || {})
+    });
+    return await res.json();
+  }
+  async function loadMe() {
+    const tok = getToken();
+    if (!tok) return;
+    try {
+      const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
+      const d = await res.json();
+      if (d && d.ok && d.user) syncBalanceUI(d.user);
+    } catch (e) {}
+  }
+  function setBet(v) { document.getElementById('betInput').value = v; }
+  function modBet(f) {
+    const el = document.getElementById('betInput');
+    let v = Math.max(1, Math.min(100000, Math.round((Number(el.value) || 10) * f)));
+    el.value = v;
+  }
+  loadMe();
+
+  const WHEEL_SECTORS = {
+    low:  [0, 1.2, 1.5, 0, 1.2, 2.0, 0, 1.2, 1.5, 0, 1.2, 3.0],
+    med:  [0, 1.5, 0, 2.0, 0, 3.0, 0, 1.5, 0, 2.0, 0, 5.0],
+    high: [0, 0, 0, 2.0, 0, 0, 5.0, 0, 0, 0, 0, 15.0]
+  };
+  let wRisk = 'low', busy = false, curDeg = 0;
+
+  function setWRisk(r) {
+    if (busy) return;
+    wRisk = r;
+    ['low','med','high'].forEach(k => document.getElementById('w'+k[0].toUpperCase()+k.slice(1)).classList.toggle('active', k===r));
+    drawWheel();
+  }
+  function drawWheel() {
+    const c = document.getElementById('wheelCanvas');
+    const ctx = c.getContext('2d');
+    const arr = WHEEL_SECTORS[wRisk];
+    const n = arr.length, arc = (Math.PI * 2) / n, R = 120, cx = 124, cy = 124;
+    ctx.clearRect(0, 0, 248, 248);
+    arr.forEach((m, i) => {
+      const a0 = -Math.PI/2 + i * arc, a1 = a0 + arc;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a0, a1); ctx.closePath();
+      ctx.fillStyle = m === 0 ? '#181426' : m >= 10 ? '#b45309' : m >= 3 ? '#9f1239' : m >= 2 ? '#6d28d9' : '#15803d';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(229,184,92,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a0 + arc/2);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Inter'; ctx.textAlign = 'right';
+      ctx.fillText(m + 'x', R - 12, 4);
+      ctx.restore();
+    });
+    ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+    ctx.fillStyle = '#0d0a16'; ctx.fill(); ctx.strokeStyle = '#ffd982'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  async function spinWheel() {
+    if (busy) return;
+    const amt = Number(document.getElementById('betInput').value || 0);
+    if (amt < 1) return;
+    busy = true; document.getElementById('spinBtn').disabled = true;
+    const st = document.getElementById('statusBar');
+    st.className = 'status-bar'; st.textContent = 'Оракул вращается...';
+    try {
+      const d = await apiPost('/api/wheel/play', { amount: amt, risk: wRisk });
+      if (!d || !d.ok) { st.className = 'status-bar loss'; st.textContent = (d && d.error) || 'Ошибка'; return; }
+      const n = WHEEL_SECTORS[wRisk].length;
+      const segDeg = 360 / n;
+      const targetAngle = 360 - (d.sector * segDeg + segDeg / 2);
+      curDeg = curDeg - (curDeg % 360) + 360 * 5 + targetAngle;
+      document.getElementById('wheelCanvas').style.transform = `rotate(${curDeg}deg)`;
+      await new Promise(r => setTimeout(r, 3300));
+      syncBalanceUI(d.user);
+      if (d.win > 0) {
+        st.className = 'status-bar win';
+        st.textContent = `Сектор ${d.mult}x • Выигрыш +${Number(d.win).toFixed(2)} ₽!`;
+      } else {
+        st.className = 'status-bar loss';
+        st.textContent = 'Выпал 0x — попробуйте ещё раз';
+      }
+    } finally { busy = false; document.getElementById('spinBtn').disabled = false; }
+  }
+  drawWheel();
+</script>
+</body></html>
