@@ -678,8 +678,16 @@
 
   const dragonImg = new Image();
   let dragonLoaded = false;
+  const dragonExts = ['jpg', 'png', 'jpeg', 'webp'];
+  let dragonExtIdx = 0;
   dragonImg.onload = () => { dragonLoaded = true; };
-  dragonImg.src = 'dragon.png';
+  dragonImg.onerror = () => {
+    dragonExtIdx++;
+    if (dragonExtIdx < dragonExts.length) {
+      dragonImg.src = 'dragon.' + dragonExts[dragonExtIdx];
+    }
+  };
+  dragonImg.src = 'dragon.jpg';
 
   const GAME = {
     phase: 'waiting',
@@ -916,7 +924,10 @@
     if (!crashed) {
       const bob = Math.sin(now * 0.012) * 3;
       if (dragonLoaded) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighten';
         ctx.drawImage(dragonImg, -size / 2, -size / 2 + bob, size, size);
+        ctx.restore();
       } else {
         ctx.fillStyle = '#6d28d9';
         ctx.strokeStyle = '#ffd982';
