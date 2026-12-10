@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#09080e">
+<title>Плита Пророчеств — ONEX</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800&display=swap');
+  :root {
+    --bg-abyss: #09080e; --bg-card: #13111c; --bg-elevated: #1c182a;
+    --border-rune: rgba(212, 168, 83, 0.3); --border-subtle: rgba(155, 114, 242, 0.18);
+    --gold: #e5b85c; --gold-bright: #ffd982; --crimson: #be123c; --arcane: #8b5cf6;
+    --emerald: #22c55e; --text-main: #f3effa; --text-muted: #968eab;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { width: 100%; min-height: 100%; background: #050408; color: var(--text-main); font-family: 'Inter', sans-serif; display: flex; justify-content: center; }
+  .shell { width: 100%; max-width: 440px; min-height: 100dvh; background: radial-gradient(circle at 50% 0%, #1a122e 0%, #09080e 60%); padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-rune); }
+  .back-btn { background: var(--bg-elevated); border: 1px solid var(--border-rune); color: var(--gold-bright); font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
+  .game-title { font-family: 'Cinzel', serif; font-size: 15px; font-weight: 900; color: var(--gold-bright); text-align: center; letter-spacing: 0.6px; }
+  .bal-pill { background: var(--bg-elevated); border: 1px solid var(--border-rune); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 13px; }
+  .bet-row { display: flex; gap: 7px; margin-bottom: 8px; }
+  .bet-input-wrap { flex: 1; background: #0b0912; border: 1px solid var(--border-rune); border-radius: 11px; padding: 8px 11px; display: flex; align-items: center; }
+  .bet-input-wrap input { width: 100%; background: none; border: none; color: #fff; font-size: 16px; font-weight: 800; outline: none; }
+  .mod-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--gold-bright); font-size: 12px; font-weight: 800; padding: 0 11px; border-radius: 10px; cursor: pointer; }
+  .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+  .q-btn { background: #1f1a30; border: 1px solid var(--border-subtle); border-radius: 9px; padding: 7px 4px; color: #e2daf0; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  .action-btn { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(255, 224, 150, 0.45); background: linear-gradient(135deg, #b45309 0%, #d97706 55%, #92400e 100%); color: #fff7e6; font-weight: 800; font-size: 14.5px; cursor: pointer; box-shadow: 0 4px 16px rgba(217, 119, 6, 0.4); }
+  .action-btn:disabled { opacity: 0.55; cursor: default; }
+  .action-btn.green { background: linear-gradient(135deg, #15803d, #16a34a); border-color: rgba(134, 239, 172, 0.5); box-shadow: 0 4px 16px rgba(34, 197, 94, 0.35); }
+  .action-btn.crimson { background: linear-gradient(135deg, #9f1239, #be123c); border-color: rgba(253, 164, 175, 0.4); }
+  .status-bar { text-align: center; font-size: 13px; font-weight: 700; min-height: 22px; color: var(--gold-bright); padding: 4px 0; }
+  .status-bar.win { color: #4ade80; }
+  .status-bar.loss { color: #fb7185; }
+  .seg-row { display: grid; gap: 6px; margin-bottom: 10px; }
+  .seg-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-muted); padding: 8px 6px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer; }
+  .seg-btn.active { border-color: var(--gold); color: var(--gold-bright); background: rgba(229, 184, 92, 0.16); }
+  
+  .keno-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+  .k-cell { aspect-ratio: 1 / 1; border-radius: 10px; background: #161224; border: 1px solid var(--border-subtle); color: #dcd3ec; font-family: 'Cinzel', serif; font-weight: 900; font-size: 14px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.16s ease; }
+  .k-cell.picked { border-color: var(--gold); background: rgba(229, 184, 92, 0.22); color: var(--gold-bright); box-shadow: 0 0 10px rgba(229, 184, 92, 0.25); }
+  .k-cell.drawn { border-color: var(--arcane); background: rgba(139, 92, 246, 0.28); color: #e9d5ff; }
+  .k-cell.hit { border-color: #4ade80; background: linear-gradient(135deg, rgba(34,197,94,0.45), rgba(229,184,92,0.35)); color: #fff; box-shadow: 0 0 14px rgba(34,197,94,0.6); transform: scale(1.05); }
+  .keno-tools { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; color: var(--text-muted); }
+  .payout-strip { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+  .p-chip { flex: 0 0 auto; background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 4px 8px; font-size: 11px; text-align: center; }
+  .p-chip strong { display: block; color: var(--gold-bright); }
+
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <a class="back-btn" href="index.html">‹ Главная</a>
+    <div class="game-title">Плита Пророчеств</div>
+    <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
+  </div>
+
+  <div class="panel">
+    <div class="keno-tools">
+      <span>Выбрано рун: <strong id="pickedCnt" style="color:var(--gold-bright);">0</strong> / 10</span>
+      <div style="display:flex;gap:6px;">
+        <button class="mod-btn" style="padding:5px 9px;" onclick="autoPick()">Случайно</button>
+        <button class="mod-btn" style="padding:5px 9px;" onclick="clearPick()">Очистить</button>
+      </div>
+    </div>
+    <div class="keno-grid" id="kenoGrid"></div>
+    <div class="payout-strip" id="payoutStrip"></div>
+    <div class="status-bar" id="statusBar">Выберите от 1 до 10 рун на плите</div>
+  </div>
+  <div class="panel">
+    <div class="bet-row">
+      <div class="bet-input-wrap"><input type="number" id="betInput" min="1" max="100000" value="10"><span style="color:var(--gold);font-weight:800;">₽</span></div>
+      <button class="mod-btn" onclick="modBet(0.5)">/2</button>
+      <button class="mod-btn" onclick="modBet(2)">x2</button>
+    </div>
+    <div class="quick-row">
+      <button class="q-btn" onclick="setBet(10)">10 ₽</button>
+      <button class="q-btn" onclick="setBet(50)">50 ₽</button>
+      <button class="q-btn" onclick="setBet(100)">100 ₽</button>
+      <button class="q-btn" onclick="setBet(500)">500 ₽</button>
+    </div>
+    <button class="action-btn" id="playBtn" onclick="playKeno()">Призвать молнии</button>
+  </div>
+</div>
+<script>
+
+  function getToken() {
+    try {
+      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      return localStorage.getItem('onex_session_token') || st.sessionToken || '';
+    } catch (e) { return ''; }
+  }
+  function syncBalanceUI(user) {
+    if (!user) return;
+    const total = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
+    document.getElementById('balVal').textContent = total.toFixed(2);
+    try {
+      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      st.realBalance = Number(user.realBalance || 0);
+      st.bonusBalance = Number(user.bonusBalance || 0);
+      st.xp = Number(user.xp || st.xp || 0);
+      localStorage.setItem('onex_state_v3', JSON.stringify(st));
+    } catch (e) {}
+  }
+  async function apiPost(url, body) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-session-token': getToken() },
+      body: JSON.stringify(body || {})
+    });
+    return await res.json();
+  }
+  async function loadMe() {
+    const tok = getToken();
+    if (!tok) return;
+    try {
+      const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
+      const d = await res.json();
+      if (d && d.ok && d.user) syncBalanceUI(d.user);
+    } catch (e) {}
+  }
+  function setBet(v) { document.getElementById('betInput').value = v; }
+  function modBet(f) {
+    const el = document.getElementById('betInput');
+    let v = Math.max(1, Math.min(100000, Math.round((Number(el.value) || 10) * f)));
+    el.value = v;
+  }
+  loadMe();
+
+  const KENO_PAY = {
+    1: {1: 3.2},
+    2: {1: 1.5, 2: 5.5},
+    3: {2: 2.2, 3: 18},
+    4: {2: 1.4, 3: 6, 4: 45},
+    5: {2: 1.1, 3: 3.5, 4: 14, 5: 90},
+    6: {3: 2.2, 4: 8, 5: 35, 6: 160},
+    7: {3: 1.6, 4: 5, 5: 18, 6: 75, 7: 250},
+    8: {3: 1.2, 4: 3.5, 5: 11, 6: 40, 7: 140, 8: 350},
+    9: {4: 2.5, 5: 7.5, 6: 25, 7: 85, 8: 220, 9: 450},
+    10: {4: 2.0, 5: 5.5, 6: 16, 7: 55, 8: 150, 9: 350, 10: 500}
+  };
+  let picked = new Set();
+  let drawn = new Set();
+  let busy = false;
+
+  function renderGrid() {
+    const g = document.getElementById('kenoGrid');
+    g.innerHTML = '';
+    for (let i = 1; i <= 36; i++) {
+      const div = document.createElement('div');
+      const isP = picked.has(i), isD = drawn.has(i);
+      div.className = 'k-cell' + (isP && isD ? ' hit' : isP ? ' picked' : isD ? ' drawn' : '');
+      div.textContent = i;
+      div.onclick = () => {
+        if (busy) return;
+        drawn.clear();
+        if (picked.has(i)) picked.delete(i);
+        else if (picked.size < 10) picked.add(i);
+        renderGrid();
+      };
+      g.appendChild(div);
+    }
+    document.getElementById('pickedCnt').textContent = picked.size;
+    const strip = document.getElementById('payoutStrip');
+    const tbl = KENO_PAY[picked.size] || {};
+    strip.innerHTML = Object.entries(tbl).map(([k, v]) => `<div class="p-chip"><span>${k} совп.</span><strong>${v}x</strong></div>`).join('');
+  }
+  function autoPick() {
+    if (busy) return;
+    drawn.clear(); picked.clear();
+    while (picked.size < 6) picked.add(1 + Math.floor(Math.random() * 36));
+    renderGrid();
+  }
+  function clearPick() { if (busy) return; drawn.clear(); picked.clear(); renderGrid(); }
+
+  async function playKeno() {
+    if (busy) return;
+    if (picked.size < 1) { document.getElementById('statusBar').textContent = 'Выберите хотя бы 1 руну!'; return; }
+    const amt = Number(document.getElementById('betInput').value || 0);
+    if (amt < 1) return;
+    busy = true;
+    document.getElementById('playBtn').disabled = true;
+    drawn.clear(); renderGrid();
+    const st = document.getElementById('statusBar');
+    st.className = 'status-bar'; st.textContent = 'Молнии бьют по плите...';
+    try {
+      const d = await apiPost('/api/keno/play', { amount: amt, picks: Array.from(picked) });
+      if (!d || !d.ok) { st.className = 'status-bar loss'; st.textContent = (d && d.error) || 'Ошибка'; return; }
+      for (const n of d.drawn) {
+        drawn.add(n); renderGrid();
+        await new Promise(r => setTimeout(r, 70));
+      }
+      syncBalanceUI(d.user);
+      if (d.win > 0) {
+        st.className = 'status-bar win';
+        st.textContent = `Совпадений: ${d.hits} • Выигрыш +${Number(d.win).toFixed(2)} ₽ (${d.mult}x)`;
+      } else {
+        st.className = 'status-bar loss';
+        st.textContent = `Совпадений: ${d.hits} • В этот раз мимо`;
+      }
+    } finally {
+      busy = false;
+      document.getElementById('playBtn').disabled = false;
+    }
+  }
+  renderGrid();
+</script>
+</body></html>
