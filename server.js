@@ -779,115 +779,7 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
   }
 });
 
-// ===== AUTHORITATIVE CRASH API (12s COUNTDOWN, NO CANCEL, ANTI-CHEAT) =====
-app.post('/api/crash/start', requireUser, async (req, res) => {
-  try {
-    const amt = Number((req.body && req.body.amount) || 0);
-    if (amt < 10 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 10 ₽ до 100 000 ₽' });
-    if (activeCrashRounds.has(req.user.id)) {
-      const existing = activeCrashRounds.get(req.user.id);
-      if (!existing.settled && Date.now() < existing.flyStartMs + 120000) {
-        return res.status(400).json({ ok: false, error: 'У вас уже есть активная ставка в этом раунде' });
-      }
-    }
-
-    const spent = await spendUserBalance(req.user.id, amt);
-    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
-
-    const prevGames = Number(spent.user.games_played || 0);
-    const cashbox = await adjustCashbox(amt);
-    const maxPayout = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
-    const maxAllowedMult = amt > 0 ? Math.floor((maxPayout / amt) * 100) / 100 : 0;
-
-    let crashPoint = 0.00;
-    if (maxAllowedMult < 1.05) {
-      crashPoint = 0.00;
-    } else {
-      const u = Math.random();
-      const isNewbie = prevGames < 5;
-      if (!isNewbie && u < 0.08) {
-        crashPoint = 0.00;
-      } else if (isNewbie && u < 0.35) {
-        crashPoint = Math.min(maxAllowedMult, +(1.8 + Math.random() * 2.8).toFixed(2));
-      } else {
-        const scaled = Math.min(0.999, Math.max(0.001, u));
-        const raw = 0.93 / (1 - scaled);
-        crashPoint = Math.min(99.99, maxAllowedMult, Math.max(1.01, Math.floor(raw * 100) / 100));
-      }
-    }
-
-    const nowMs = Date.now();
-    activeCrashRounds.set(req.user.id, {
-      bet: amt,
-      crashPoint,
-      flyStartMs: nowMs + CRASH_COUNTDOWN_MS,
-      settled: false
-    });
-
-    const xpGain = Math.max(10, Math.round(amt / 2));
-    await updateMissionProgress(req.user.id, 'crash');
-    const updatedRows = await sql`
-      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
-      WHERE id = ${req.user.id} RETURNING *
-    `;
-    res.json({ ok: true, crashPoint, countdownMs: CRASH_COUNTDOWN_MS, user: formatUserPayload(updatedRows[0]) });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка ставки в Краше' });
-  }
-});
-
-app.post('/api/crash/cashout', requireUser, async (req, res) => {
-  try {
-    const rd = activeCrashRounds.get(req.user.id);
-    if (!rd || rd.settled) return res.status(400).json({ ok: false, error: 'Нет активного полёта' });
-
-    const nowMs = Date.now();
-    if (nowMs < rd.flyStartMs) return res.status(400).json({ ok: false, error: 'Дракон ещё не взлетел' });
-
-    const flySec = (nowMs - rd.flyStartMs) / 1000;
-    const serverMult = Math.min(99.99, +(Math.pow(Math.E, CRASH_EXP_RATE * flySec)).toFixed(2));
-    if (rd.crashPoint <= 0 || serverMult >= rd.crashPoint) {
-      rd.settled = true;
-      activeCrashRounds.delete(req.user.id);
-      return res.status(400).json({ ok: false, error: 'Раунд уже завершился крашем' });
-    }
-
-    rd.settled = true;
-    activeCrashRounds.delete(req.user.id);
-
-    const win = +(rd.bet * serverMult).toFixed(2);
-    const updatedRows = await sql`
-      UPDATE users SET real_balance = real_balance + ${win}, total_won = total_won + ${win}
-      WHERE id = ${req.user.id} RETURNING *
-    `;
-    await sql`
-      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-      VALUES (${req.user.id}, ${req.user.username}, 'Бездна (Краш)', ${rd.bet}, ${serverMult}, ${win}, 1, ${nowFormatted()})
-    `;
-    await adjustCashbox(-win);
-    await recordWinToFeed(req.user.username, 'Бездна (Краш)', win, '3');
-    res.json({ ok: true, win, coeff: serverMult, user: formatUserPayload(updatedRows[0]) });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка вывода из Краша' });
-  }
-});
-
-app.post('/api/crash/loss', requireUser, async (req, res) => {
-  try {
-    const rd = activeCrashRounds.get(req.user.id);
-    if (rd && !rd.settled) {
-      rd.settled = true;
-      activeCrashRounds.delete(req.user.id);
-      await sql`
-        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-        VALUES (${req.user.id}, ${req.user.username}, 'Бездна (Краш)', ${rd.bet}, 0, 0, 0, ${nowFormatted()})
-      `;
-    }
-    res.json({ ok: true });
-  } catch (err) {
-    res.json({ ok: true });
-  }
-});
+// ===== CRASH GAME USES GLOBAL SHARED MULTIPLAYER ENGINE (/api/crash/state, /api/crash/bet, /api/crash/global-cashout) =====
 
 // ===== AUTHORITATIVE MINER (ГРИМУАР) API =====
 app.post('/api/miner/start', requireUser, async (req, res) => {
@@ -1620,9 +1512,6 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
     if (GLOBAL_CRASH.phase !== 'countdown') {
       return res.status(400).json({ ok: false, error: 'Ставки принимаются только во время отсчёта!' });
     }
-    if (GLOBAL_CRASH.bets.has(req.user.id)) {
-      return res.status(400).json({ ok: false, error: 'Вы уже сделали ставку в этом раунде' });
-    }
     const amt = Number((req.body && req.body.amount) || 0);
     if (amt < 10 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 10 ₽ до 100 000 ₽' });
 
@@ -1630,15 +1519,20 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
     await adjustCashbox(amt);
-    GLOBAL_CRASH.bets.set(req.user.id, {
-      userId: req.user.id,
-      username: req.user.username,
-      amount: amt,
-      cashedOut: false,
-      cashMult: 0,
-      win: 0,
-      lossLogged: false
-    });
+    const existing = GLOBAL_CRASH.bets.get(req.user.id);
+    if (existing) {
+      existing.amount = +(existing.amount + amt).toFixed(2);
+    } else {
+      GLOBAL_CRASH.bets.set(req.user.id, {
+        userId: req.user.id,
+        username: req.user.username,
+        amount: amt,
+        cashedOut: false,
+        cashMult: 0,
+        win: 0,
+        lossLogged: false
+      });
+    }
 
     const xpGain = Math.max(10, Math.round(amt / 2));
     await updateMissionProgress(req.user.id, 'crash');
@@ -1646,7 +1540,12 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
       WHERE id = ${req.user.id} RETURNING *
     `;
-    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
+    res.json({
+      ok: true,
+      roundId: GLOBAL_CRASH.roundId,
+      user: formatUserPayload(updatedRows[0]),
+      bets: Array.from(GLOBAL_CRASH.bets.values())
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка ставки в общем Краше' });
   }
