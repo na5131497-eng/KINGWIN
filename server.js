@@ -194,14 +194,20 @@ async function initDb() {
     await sql`INSERT INTO promocodes (code, type, value, max_uses, used_count, active, created_at) VALUES ('ONEX', 'bonus_rub', 25, 0, 0, 1, ${nowFormatted()}) ON CONFLICT DO NOTHING`;
   }
 
+  function randomTournamentPrizeRub() {
+    return 150 + Math.floor(Math.random() * 151); // 150..300 RUB
+  }
+
   const existingTourns = await sql`SELECT COUNT(*)::int AS cnt FROM tournaments`;
   if (!existingTourns[0] || existingTourns[0].cnt === 0) {
     const nowMs = Date.now();
+    const p3d = randomTournamentPrizeRub();
+    const p7d = randomTournamentPrizeRub();
     await sql`
       INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
       VALUES
-        ('Книга Тайн: Гримуар', 'Гримуар', '150 ₽', 10, 'Выиграй больше всех в Гримуаре — займи 1 место и забери главную награду!', '7', ${nowMs + 5 * 86400000}, 'active', ${nowFormatted()}),
-        ('Клинок Сумерек: Бездна', 'Бездна (Краш)', '100 ₽', 10, 'Лови высокие множители в Бездне — учитывается сумма всех выигрышей.', '8', ${nowMs + 2 * 86400000}, 'active', ${nowFormatted()})
+        ('Испытание 3 дней: Гримуар', 'Гримуар', ${p3d + ' ₽'}, 10, 'Турнир на 3 дня — набери максимум выигрышей и забери фонд (150–300 ₽)!', '7', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()}),
+        ('Недельный поход: Бездна', 'Бездна (Краш)', ${p7d + ' ₽'}, 10, 'Турнир на 7 дней — борись за топ весь цикл и забери фонд (150–300 ₽)!', '8', ${nowMs + 7 * 86400000}, 'active', ${nowFormatted()})
     `;
   }
 }
@@ -570,10 +576,43 @@ app.post('/api/promo/redeem', requireUser, async (req, res) => {
   }
 });
 
-// ===== TOURNAMENTS =====
+// ===== TOURNAMENTS (AUTO-RENEWING 3-DAY & 7-DAY CYCLES, PRIZE 150-300 RUB) =====
+function rollPrize150to300() {
+  return (150 + Math.floor(Math.random() * 151)) + ' ₽';
+}
+
+async function rotateExpiredTournaments() {
+  if (!sql) return;
+  const nowMs = Date.now();
+  const activeRows = await sql`SELECT * FROM tournaments WHERE status = 'active' ORDER BY id ASC`;
+  for (const t of activeRows) {
+    if (Number(t.ends_at || 0) <= nowMs) {
+      const isWeekly = String(t.title || '').toLowerCase().includes('недел') || String(t.rule || '').includes('7 дней');
+      const durMs = (isWeekly ? 7 : 3) * 86400000;
+      const nextPrize = rollPrize150to300();
+      await sql`UPDATE tournaments SET status = 'done' WHERE id = ${t.id}`;
+      await sql`
+        INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
+        VALUES (
+          ${t.title},
+          ${t.game_name},
+          ${nextPrize},
+          ${Number(t.places || 10)},
+          ${t.rule},
+          ${t.img_base || '7'},
+          ${nowMs + durMs},
+          'active',
+          ${nowFormatted()}
+        )
+      `;
+    }
+  }
+}
+
 app.get('/api/tournaments', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, tournaments: [] });
+    await rotateExpiredTournaments();
     const rows = await sql`SELECT * FROM tournaments ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, id DESC LIMIT 30`;
     const enriched = [];
     for (const t of rows) {
