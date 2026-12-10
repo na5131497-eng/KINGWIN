@@ -8,6 +8,8 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.static(__dirname));
 
 const DATABASE_URL = process.env.DATABASE_URL;
+const ADMIN_SECRET = process.env.ADMIN_SECRET || 'onex_admin_2026';
+
 if (!DATABASE_URL) {
   console.warn('WARNING: DATABASE_URL is not set. Add DATABASE_URL in Render Environment Variables.');
 }
@@ -16,6 +18,7 @@ const sql = DATABASE_URL ? neon(DATABASE_URL) : null;
 
 async function initDb() {
   if (!sql) return;
+
   await sql`
     CREATE TABLE IF NOT EXISTS users (
       id SERIAL PRIMARY KEY,
@@ -31,10 +34,19 @@ async function initDb() {
       rune_abyss INTEGER NOT NULL DEFAULT 0,
       games_played INTEGER NOT NULL DEFAULT 0,
       total_won NUMERIC(12, 2) NOT NULL DEFAULT 0,
+      joined_tournaments TEXT NOT NULL DEFAULT '[]',
+      used_bonuses TEXT NOT NULL DEFAULT '[]',
+      used_promos TEXT NOT NULL DEFAULT '[]',
+      last_cashback_date TEXT NOT NULL DEFAULT '',
       is_banned INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     )
   `;
+
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS joined_tournaments TEXT NOT NULL DEFAULT '[]'`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS used_bonuses TEXT NOT NULL DEFAULT '[]'`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS used_promos TEXT NOT NULL DEFAULT '[]'`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_cashback_date TEXT NOT NULL DEFAULT ''`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS big_wins (
@@ -75,6 +87,17 @@ async function initDb() {
     )
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS support_messages (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER,
+      username TEXT NOT NULL DEFAULT 'Гость',
+      sender TEXT NOT NULL DEFAULT 'user',
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `;
+
   const existingWins = await sql`SELECT COUNT(*)::int AS cnt FROM big_wins`;
   if (!existingWins[0] || existingWins[0].cnt === 0) {
     const nowStr = nowFormatted();
@@ -100,6 +123,15 @@ function nowFormatted() {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${String(d.getFullYear()).slice(-2)} | ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+function parseJsonArr(val) {
+  try {
+    const parsed = JSON.parse(val || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
 function formatUserPayload(u) {
   if (!u) return null;
   return {
@@ -117,12 +149,16 @@ function formatUserPayload(u) {
     },
     gamesPlayed: Number(u.games_played || 0),
     totalWon: Number(u.total_won || 0),
+    joinedTournaments: parseJsonArr(u.joined_tournaments),
+    usedBonuses: parseJsonArr(u.used_bonuses),
+    usedPromos: parseJsonArr(u.used_promos),
+    lastCashbackDate: String(u.last_cashback_date || ''),
     isBanned: Number(u.is_banned || 0) === 1
   };
 }
 
 async function spendUserBalance(userId, amount) {
-  const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)}`;
+  const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
   const u = rows[0];
   if (!u || Number(u.is_banned || 0) === 1) return { ok: false, error: 'Аккаунт недоступен' };
   const total = Number(u.real_balance) + Number(u.bonus_balance);
@@ -157,6 +193,7 @@ async function recordBigWinIfNeeded(username, gameName, winAmount, imgBase) {
   }
 }
 
+// ===== SHARED WORLD CRASH ENGINE ON SERVER =====
 function mulberry32(a) {
   return function () {
     let t = a += 0x6D2B79F5;
@@ -247,6 +284,7 @@ function getWorldCrashState(nowMs = Date.now()) {
   };
 }
 
+// ===== AUTH & PROFILE ROUTES =====
 app.post('/api/auth', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -297,12 +335,153 @@ app.get('/api/user/:id', async (req, res) => {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
     const rows = await sql`SELECT * FROM users WHERE id = ${Number(req.params.id)} LIMIT 1`;
     if (!rows[0]) return res.status(404).json({ ok: false, error: 'Пользователь не найден' });
-    res.json({ ok: true, user: formatUserPayload(rows[0]) });
+    const u = rows[0];
+    const payments = await sql`
+      SELECT id, method, amount, status, details, created_at
+      FROM transactions_log
+      WHERE user_id = ${u.id} AND type = 'deposit'
+      ORDER BY id DESC LIMIT 25
+    `;
+    const withdrawals = await sql`
+      SELECT id, method, amount, status, details, created_at
+      FROM transactions_log
+      WHERE user_id = ${u.id} AND type = 'withdraw'
+      ORDER BY id DESC LIMIT 25
+    `;
+    const bets = await sql`
+      SELECT id, game_name, bet_amount, coeff, win_amount, is_win, created_at
+      FROM bets_log
+      WHERE user_id = ${u.id}
+      ORDER BY id DESC LIMIT 30
+    `;
+    res.json({ ok: true, user: formatUserPayload(u), payments, withdrawals, bets });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка получения профиля' });
   }
 });
 
+app.post('/api/profile/update', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const { userId, nickname } = req.body || {};
+    const cleanNick = String(nickname || '').trim();
+    if (!userId || cleanNick.length < 2) {
+      return res.status(400).json({ ok: false, error: 'Никнейм должен быть от 2 символов' });
+    }
+    const rows = await sql`
+      UPDATE users SET username = ${cleanNick}
+      WHERE id = ${Number(userId)}
+      RETURNING *
+    `;
+    if (!rows[0]) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
+    res.json({ ok: true, user: formatUserPayload(rows[0]) });
+  } catch (err) {
+    res.status(409).json({ ok: false, error: 'Этот никнейм уже занят' });
+  }
+});
+
+// ===== PROMO, TOURNAMENTS & CASHBACK =====
+app.post('/api/promo/redeem', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const { userId, code } = req.body || {};
+    const cleanCode = String(code || '').trim().toUpperCase();
+    if (!userId || !cleanCode) return res.status(400).json({ ok: false, error: 'Введите промокод' });
+
+    const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
+    const u = rows[0];
+    if (!u) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
+
+    const used = parseJsonArr(u.used_promos);
+    if (used.includes(cleanCode)) {
+      return res.status(400).json({ ok: false, error: 'Этот промокод уже активирован' });
+    }
+
+    if (!['ONEX', 'DARK', 'START'].includes(cleanCode)) {
+      return res.status(404).json({ ok: false, error: 'Промокод не найден (доступен: ONEX)' });
+    }
+
+    used.push(cleanCode);
+    const updatedRows = await sql`
+      UPDATE users
+      SET bonus_balance = bonus_balance + 25,
+          spins = spins + 1,
+          used_promos = ${JSON.stringify(used)}
+      WHERE id = ${Number(userId)}
+      RETURNING *
+    `;
+    res.json({ ok: true, bonusAdded: 25, spinsAdded: 1, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка активации промокода' });
+  }
+});
+
+app.post('/api/tournaments/join', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const { userId, tournamentId } = req.body || {};
+    const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
+    const u = rows[0];
+    if (!u) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
+
+    const joined = parseJsonArr(u.joined_tournaments);
+    if (!joined.includes(tournamentId)) joined.push(tournamentId);
+
+    const updatedRows = await sql`
+      UPDATE users
+      SET joined_tournaments = ${JSON.stringify(joined)}
+      WHERE id = ${Number(userId)}
+      RETURNING *
+    `;
+    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка записи в турнир' });
+  }
+});
+
+app.post('/api/cashback/claim', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const { userId, dateKey } = req.body || {};
+    const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
+    const u = rows[0];
+    if (!u) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
+
+    if (String(u.last_cashback_date || '') === String(dateKey || '')) {
+      return res.status(400).json({ ok: false, error: 'Кэшбэк за этот день уже получен' });
+    }
+
+    const cbAmount = 35;
+    const updatedRows = await sql`
+      UPDATE users
+      SET bonus_balance = bonus_balance + ${cbAmount},
+          last_cashback_date = ${String(dateKey || '')}
+      WHERE id = ${Number(userId)}
+      RETURNING *
+    `;
+    res.json({ ok: true, amount: cbAmount, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка начисления кэшбэка' });
+  }
+});
+
+// ===== SUPPORT CHAT =====
+app.post('/api/support/message', async (req, res) => {
+  try {
+    if (!sql) return res.json({ ok: true });
+    const { userId, username, sender, message } = req.body || {};
+    if (!message || !String(message).trim()) return res.status(400).json({ ok: false });
+    await sql`
+      INSERT INTO support_messages (user_id, username, sender, message, created_at)
+      VALUES (${userId ? Number(userId) : null}, ${String(username || 'Гость')}, ${String(sender || 'user')}, ${String(message).trim()}, ${nowFormatted()})
+    `;
+    res.json({ ok: true });
+  } catch (err) {
+    res.json({ ok: true });
+  }
+});
+
+// ===== BIG WINS LIVE FEED =====
 app.get('/api/big-wins', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, wins: [] });
@@ -313,15 +492,22 @@ app.get('/api/big-wins', async (req, res) => {
   }
 });
 
+// ===== DEPOSIT & WITHDRAW REQUESTS =====
 app.post('/api/deposit-request', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
-    const { userId, method, amount, bonusRub, orderId } = req.body || {};
+    const { userId, method, amount, bonusRub, bonusId, orderId } = req.body || {};
     const amt = Number(amount || 0);
     if (!userId || amt < 50) return res.status(400).json({ ok: false, error: 'Некорректная сумма пополнения' });
     const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
     const u = rows[0];
     if (!u) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
+
+    const usedBonuses = parseJsonArr(u.used_bonuses);
+    if (bonusId && !usedBonuses.includes(bonusId)) {
+      usedBonuses.push(bonusId);
+      await sql`UPDATE users SET used_bonuses = ${JSON.stringify(usedBonuses)} WHERE id = ${Number(userId)}`;
+    }
 
     await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
@@ -355,6 +541,7 @@ app.post('/api/withdraw-request', async (req, res) => {
   }
 });
 
+// ===== CRASH WORLD STATE & BET/CASHOUT =====
 app.get('/api/crash/state', (req, res) => {
   res.json({ ok: true, crash: getWorldCrashState(Date.now()) });
 });
@@ -422,6 +609,7 @@ app.post('/api/crash/cashout', async (req, res) => {
   }
 });
 
+// ===== MINER / GRIMOIRE START & CASHOUT =====
 app.post('/api/miner/start', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -478,6 +666,26 @@ app.post('/api/miner/cashout', async (req, res) => {
   }
 });
 
+app.post('/api/miner/loss', async (req, res) => {
+  try {
+    if (!sql) return res.json({ ok: true });
+    const { userId, betAmount } = req.body || {};
+    if (!userId) return res.json({ ok: true });
+    const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
+    const u = rows[0];
+    if (u) {
+      await sql`
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+        VALUES (${u.id}, ${u.username}, 'Гримуар', ${Number(betAmount || 0)}, 0, 0, 0, ${nowFormatted()})
+      `;
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.json({ ok: true });
+  }
+});
+
+// ===== RUNES CRAFT & RITUAL =====
 app.post('/api/runes/craft', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
@@ -548,8 +756,7 @@ app.post('/api/runes/ritual', async (req, res) => {
   }
 });
 
-const ADMIN_SECRET = process.env.ADMIN_SECRET || 'onex_admin_2026';
-
+// ===== ADMIN PANEL API =====
 function requireAdmin(req, res, next) {
   const token = req.headers['x-admin-token'] || req.query.token || (req.body && req.body.adminToken);
   if (token !== ADMIN_SECRET) {
@@ -565,7 +772,8 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
     const tx = await sql`SELECT * FROM transactions_log ORDER BY id DESC LIMIT 100`;
     const bets = await sql`SELECT * FROM bets_log ORDER BY id DESC LIMIT 100`;
     const bigWins = await sql`SELECT * FROM big_wins ORDER BY id DESC LIMIT 30`;
-    res.json({ ok: true, users: uRows.map(formatUserPayload), transactions: tx, bets, bigWins });
+    const support = await sql`SELECT * FROM support_messages ORDER BY id DESC LIMIT 50`;
+    res.json({ ok: true, users: uRows.map(formatUserPayload), transactions: tx, bets, bigWins, support });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка загрузки админки' });
   }
@@ -662,7 +870,7 @@ app.get('/', (req, res) => {
 const PORT = process.env.PORT || 3000;
 initDb()
   .then(() => {
-    app.listen(PORT, () => console.log('ONEX Neon Server running on port ' + PORT));
+    app.listen(PORT, () => console.log('ONEX Full Server (Neon) running on port ' + PORT));
   })
   .catch(err => {
     console.error('Failed to init Neon DB:', err);
