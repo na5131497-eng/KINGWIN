@@ -74,6 +74,8 @@ async function initDb() {
       last_cashback_date TEXT NOT NULL DEFAULT '',
       referred_by INTEGER,
       referrals_count INTEGER NOT NULL DEFAULT 0,
+      partner_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
+      ref_earned NUMERIC(12, 2) NOT NULL DEFAULT 0,
       missions_state TEXT NOT NULL DEFAULT '{}',
       is_banned INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
@@ -87,6 +89,8 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_cashback_date TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS referrals_count INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_pct NUMERIC(5, 2) NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_earned NUMERIC(12, 2) NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS missions_state TEXT NOT NULL DEFAULT '{}'`;
 
   await sql`
@@ -224,6 +228,7 @@ function formatUserPayload(u, includeToken = false) {
   if (!u) return null;
   const payload = {
     id: u.id,
+    publicId: 100000 + Number(u.id),
     nickname: u.username,
     realBalance: Number(u.real_balance || 0),
     bonusBalance: Number(u.bonus_balance || 0),
@@ -242,6 +247,8 @@ function formatUserPayload(u, includeToken = false) {
     usedPromos: parseJsonArr(u.used_promos),
     lastCashbackDate: String(u.last_cashback_date || ''),
     referralsCount: Number(u.referrals_count || 0),
+    partnerPct: Number(u.partner_pct || 0),
+    refEarned: Number(u.ref_earned || 0),
     missions: parseMissions(u.missions_state),
     isBanned: Number(u.is_banned || 0) === 1
   };
@@ -399,7 +406,8 @@ app.post('/api/auth', async (req, res) => {
     const token = genToken();
     const found = await sql`SELECT * FROM users WHERE LOWER(username) = LOWER(${cleanUser}) LIMIT 1`;
     let user = found[0];
-    const cleanRef = refId ? parseInt(refId, 10) : null;
+    const rawRef = refId ? parseInt(refId, 10) : null;
+    const cleanRef = rawRef ? (rawRef >= 100000 ? rawRef - 100000 : rawRef) : null;
 
     if (mode === 'register') {
       if (user) return res.status(409).json({ ok: false, error: 'Такой логин уже занят' });
@@ -807,7 +815,7 @@ app.post('/api/miner/start', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
     const trapsCount = Math.max(2, Math.min(12, parseInt((req.body && req.body.trapsCount) || 3, 10)));
-    if (amt < 10 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 10 ₽ до 100 000 ₽' });
+    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
@@ -898,7 +906,7 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
     const diff = TOWER_DIFFS[req.body && req.body.diff] ? req.body.diff : 'easy';
-    if (amt < 10 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 10 ₽ до 100 000 ₽' });
+    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
@@ -1065,15 +1073,16 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
 
 app.post('/api/admin/balance', requireAdmin, async (req, res) => {
   try {
-    const { userId, realDelta, bonusDelta, spinsDelta } = req.body || {};
+    const { userId, realDelta, bonusDelta, spinsDelta, partnerPct } = req.body || {};
     const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
     const u = rows[0];
     if (!u) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
     const nextReal = Math.max(0, +(Number(u.real_balance) + Number(realDelta || 0)).toFixed(2));
     const nextBonus = Math.max(0, +(Number(u.bonus_balance) + Number(bonusDelta || 0)).toFixed(2));
     const nextSpins = Math.max(0, Number(u.spins || 0) + parseInt(spinsDelta || 0, 10));
+    const nextPartnerPct = (partnerPct !== undefined && partnerPct !== '') ? Math.max(0, Math.min(60, Number(partnerPct))) : Number(u.partner_pct || 0);
     const updatedRows = await sql`
-      UPDATE users SET real_balance = ${nextReal}, bonus_balance = ${nextBonus}, spins = ${nextSpins}
+      UPDATE users SET real_balance = ${nextReal}, bonus_balance = ${nextBonus}, spins = ${nextSpins}, partner_pct = ${nextPartnerPct}
       WHERE id = ${Number(userId)} RETURNING *
     `;
     res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
@@ -1104,13 +1113,25 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
           RETURNING *
         `;
         if (Number(tx.amount) >= 100) await updateMissionProgress(Number(tx.user_id), 'deposit');
-        // Referral reward: +10% bonus & +1 shard to referrer
+        // Partner (% straight to REAL balance) vs Regular Referral (10% BONUS + 1 shard)
         if (uUpd[0] && uUpd[0].referred_by) {
-          const refBonus = +(Number(tx.amount) * 0.10).toFixed(2);
-          await sql`
-            UPDATE users SET bonus_balance = bonus_balance + ${refBonus}, spins = spins + 1
-            WHERE id = ${Number(uUpd[0].referred_by)}
-          `;
+          const refRows = await sql`SELECT id, partner_pct FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
+          if (refRows[0]) {
+            const pPct = Number(refRows[0].partner_pct || 0);
+            if (pPct > 0) {
+              const partnerCut = +(Number(tx.amount) * (pPct / 100)).toFixed(2);
+              await sql`
+                UPDATE users SET real_balance = real_balance + ${partnerCut}, ref_earned = ref_earned + ${partnerCut}
+                WHERE id = ${Number(refRows[0].id)}
+              `;
+            } else {
+              const refBonus = +(Number(tx.amount) * 0.10).toFixed(2);
+              await sql`
+                UPDATE users SET bonus_balance = bonus_balance + ${refBonus}, ref_earned = ref_earned + ${refBonus}, spins = spins + 1
+                WHERE id = ${Number(refRows[0].id)}
+              `;
+            }
+          }
         }
       }
       await sql`UPDATE transactions_log SET status = 'approved' WHERE id = ${Number(txId)}`;
