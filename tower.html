@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#09080e">
+<title>ONEX — Башня Теней</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+  :root {
+    --bg-abyss: #09080e;
+    --bg-card: #13111c;
+    --bg-elevated: #1c182a;
+    --bg-input: #0c0a14;
+    --border-rune: rgba(212, 168, 83, 0.28);
+    --border-subtle: rgba(155, 114, 242, 0.16);
+    --gold: #e5b85c;
+    --gold-bright: #ffd982;
+    --text-main: #f3effa;
+    --text-muted: #8f87a6;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; min-height: 100%; background: #050408; color: var(--text-main);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; overflow-x: clip;
+  }
+  body { display: flex; justify-content: center; }
+
+  .app-shell {
+    width: 100%; max-width: 440px; min-height: 100dvh; background: var(--bg-abyss);
+    position: relative; padding-top: calc(58px + var(--safe-top)); padding-bottom: calc(28px + var(--safe-bottom));
+  }
+  @media (min-width: 480px) {
+    .app-shell { border-left: 1px solid rgba(212, 168, 83, 0.14); border-right: 1px solid rgba(212, 168, 83, 0.14); box-shadow: 0 0 70px rgba(0, 0, 0, 0.9); }
+  }
+
+  .top-hotbar {
+    position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 440px; height: calc(58px + var(--safe-top)); padding: var(--safe-top) 14px 0;
+    background: rgba(11, 9, 18, 0.95); backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border-rune); display: flex; align-items: center; justify-content: space-between; z-index: 1000;
+  }
+  .top-left { display: flex; align-items: center; gap: 10px; }
+  .back-icon-btn {
+    width: 36px; height: 36px; border-radius: 10px; background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle); color: var(--gold);
+    display: flex; align-items: center; justify-content: center; text-decoration: none; font-size: 18px; font-weight: 800;
+  }
+  .brand-name {
+    font-family: 'Cinzel', serif; font-weight: 900; font-size: 22px; letter-spacing: 2px;
+    background: linear-gradient(180deg, #fff6db 0%, #e5b85c 52%, #a6731e 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-decoration: none; line-height: 1;
+  }
+  .wallet-pill {
+    display: flex; align-items: center; background: var(--bg-elevated);
+    border: 1px solid var(--border-rune); border-radius: 11px; padding: 3px 3px 3px 10px; gap: 8px;
+  }
+  .balance-val { font-size: 13px; font-weight: 700; color: var(--text-main); white-space: nowrap; }
+  .deposit-plus {
+    width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #d97706, #b45309);
+    color: #fff; font-size: 19px; font-weight: 700; display: flex; align-items: center; justify-content: center; text-decoration: none;
+  }
+
+  .game-subhead { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px; }
+  .game-title { font-family: 'Cinzel', serif; font-size: 18px; font-weight: 900; color: #fff; }
+  .floor-badge {
+    background: rgba(139, 92, 246, 0.2); border: 1px solid var(--border-rune);
+    color: var(--gold-bright); font-size: 12px; font-weight: 800; padding: 5px 11px; border-radius: 9px;
+  }
+
+  .tower-card {
+    margin: 0 14px 12px; background: radial-gradient(circle at 50% 20%, #22143d 0%, #0e0a18 85%);
+    border: 1.5px solid var(--border-rune); border-radius: 20px; padding: 12px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+    display: flex; flex-direction: column; gap: 7px;
+  }
+
+  .tower-row {
+    display: grid; grid-template-columns: 56px 1fr; gap: 8px; align-items: center;
+    opacity: 0.45; transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  .tower-row.current { opacity: 1; }
+  .tower-row.passed { opacity: 0.88; }
+
+  .row-mult {
+    font-size: 12px; font-weight: 800; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums;
+  }
+  .tower-row.current .row-mult { color: var(--gold-bright); }
+  .tower-row.passed .row-mult { color: #4ade80; }
+
+  .row-tiles { display: grid; gap: 7px; }
+  .t-tile {
+    height: 40px; border-radius: 10px; background: linear-gradient(160deg, #211a36 0%, #141024 100%);
+    border: 1.5px solid rgba(155, 114, 242, 0.22); display: flex; align-items: center; justify-content: center;
+    font-size: 16px; cursor: default; transition: all 0.16s ease;
+  }
+  .tower-row.current .t-tile {
+    border-color: var(--gold); cursor: pointer;
+    box-shadow: 0 0 12px rgba(229, 184, 92, 0.18);
+  }
+  .tower-row.current .t-tile:active { transform: scale(0.95); }
+  .t-tile.safe {
+    background: linear-gradient(135deg, rgba(21, 128, 61, 0.5), rgba(22, 163, 74, 0.35));
+    border-color: #4ade80 !important; box-shadow: 0 0 14px rgba(34, 197, 94, 0.4);
+  }
+  .t-tile.trap {
+    background: linear-gradient(135deg, rgba(190, 18, 60, 0.55), rgba(136, 19, 55, 0.5));
+    border-color: #fb7185 !important; box-shadow: 0 0 14px rgba(225, 29, 72, 0.5);
+  }
+
+  .control-panel {
+    margin: 0 14px 12px; background: var(--bg-card); border: 1px solid var(--border-subtle);
+    border-radius: 18px; padding: 14px;
+  }
+
+  .diff-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+  .diff-btn {
+    background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-muted);
+    border-radius: 10px; padding: 8px 4px; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .diff-btn.active { border-color: var(--gold); color: var(--gold-bright); background: rgba(229, 184, 92, 0.16); }
+
+  .main-bet-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .bet-amount-box {
+    background: var(--bg-input); border: 1px solid var(--border-rune); border-radius: 12px;
+    padding: 0 14px; height: 54px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .bet-amount-box input { width: 100%; background: none; border: none; color: #fff; font-family: inherit; font-size: 18px; font-weight: 900; outline: none; }
+  .bet-amount-box span { color: var(--gold); font-weight: 800; font-size: 15px; }
+
+  .action-btn {
+    height: 54px; border-radius: 12px; border: 1px solid rgba(255, 224, 150, 0.45);
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%); color: #fff;
+    font-family: 'Inter', sans-serif; font-size: 14px; font-weight: 900; text-transform: uppercase;
+    cursor: pointer; padding: 0 8px; line-height: 1.15;
+  }
+  .action-btn.cashout { background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); border-color: rgba(134, 239, 172, 0.55); }
+  .action-btn:disabled { opacity: 0.55; cursor: default; }
+
+  .quick-chips-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .q-chip {
+    background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 8px;
+    padding: 8px 4px; color: #cfc6e6; font-family: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: center;
+  }
+
+  .toast-top-right {
+    position: fixed; top: calc(14px + var(--safe-top)); right: max(12px, calc(50% - 208px)); max-width: 295px;
+    background: linear-gradient(135deg, rgba(16, 26, 22, 0.97), rgba(13, 18, 28, 0.97));
+    border: 1.5px solid rgba(34, 197, 94, 0.65); border-radius: 14px; padding: 11px 14px;
+    display: flex; align-items: center; gap: 10px; z-index: 3500; transform: translateX(130%); opacity: 0;
+    transition: transform 0.35s var(--ease-smooth), opacity 0.28s ease; pointer-events: none;
+  }
+  .toast-top-right.show { transform: translateX(0); opacity: 1; pointer-events: auto; }
+  .toast-icon {
+    width: 30px; height: 30px; border-radius: 50%; background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(34, 197, 94, 0.6); color: #4ade80;
+    display: flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0;
+  }
+  .toast-text strong { display: block; font-size: 12.5px; color: #4ade80; margin-bottom: 2px; }
+  .toast-text span { display: block; font-size: 11.5px; color: #f3effa; line-height: 1.3; }
+</style>
+</head>
+<body>
+
+<div class="app-shell">
+  <header class="top-hotbar">
+    <div class="top-left">
+      <a href="index.html" class="back-icon-btn" aria-label="Назад">‹</a>
+      <a href="index.html" class="brand-name">ONEX</a>
+    </div>
+    <div class="wallet-pill">
+      <span class="balance-val"><span id="balanceAmount">0.00</span> ₽</span>
+      <a href="index.html" class="deposit-plus" title="Пополнить">+</a>
+    </div>
+  </header>
+
+  <div class="game-subhead">
+    <span class="game-title">БАШНЯ ТЕНЕЙ</span>
+    <span class="floor-badge" id="floorBadge">Этаж 0 / 8</span>
+  </div>
+
+  <div class="tower-card" id="towerBoard"></div>
+
+  <div class="control-panel">
+    <div class="diff-row">
+      <button class="diff-btn active" onclick="setDiff('easy', this)">Лёгкий</button>
+      <button class="diff-btn" onclick="setDiff('med', this)">Средний</button>
+      <button class="diff-btn" onclick="setDiff('hard', this)">Сложный</button>
+    </div>
+
+    <div class="main-bet-grid">
+      <div class="bet-amount-box">
+        <input type="number" id="betInput" min="10" max="100000" value="50">
+        <span>₽</span>
+      </div>
+      <button class="action-btn" id="actionBtn" onclick="handleMainBtn()">НАЧАТЬ</button>
+    </div>
+
+    <div class="quick-chips-grid">
+      <button class="q-chip" onclick="setBet(50)">50 ₽</button>
+      <button class="q-chip" onclick="setBet(100)">100 ₽</button>
+      <button class="q-chip" onclick="setBet(250)">250 ₽</button>
+      <button class="q-chip" onclick="setBet(500)">500 ₽</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-top-right" id="successToast">
+  <div class="toast-icon">✓</div>
+  <div class="toast-text"><strong>ONEX</strong><span id="toastMessage"></span></div>
+</div>
+
+<script>
+  const DEFAULT_STATE = { nickname: 'Kain_77', realBalance: 0, bonusBalance: 0, spins: 1, xp: 12560, loggedIn: false, serverId: null };
+  let appState = Object.assign({}, DEFAULT_STATE);
+  try {
+    const saved = JSON.parse(localStorage.getItem('onex_state_v3') || 'null');
+    if (saved) appState = Object.assign({}, DEFAULT_STATE, saved);
+  } catch (e) {}
+
+  function saveState() {
+    try { localStorage.setItem('onex_state_v3', JSON.stringify(appState)); } catch (e) {}
+    document.getElementById('balanceAmount').textContent = (Number(appState.realBalance || 0) + Number(appState.bonusBalance || 0)).toFixed(2);
+  }
+  function getTotalBalance() { return Number(appState.realBalance || 0) + Number(appState.bonusBalance || 0); }
+
+  function spendBalance(amount) {
+    if (amount > getTotalBalance()) return false;
+    if (appState.realBalance >= amount) appState.realBalance -= amount;
+    else {
+      const rem = amount - appState.realBalance;
+      appState.realBalance = 0;
+      appState.bonusBalance = Math.max(0, appState.bonusBalance - rem);
+    }
+    saveState();
+    return true;
+  }
+
+  function showTopRightToast(title, msg) {
+    const t = document.getElementById('successToast');
+    t.querySelector('strong').textContent = title;
+    document.getElementById('toastMessage').textContent = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3400);
+  }
+
+  async function syncApi(url, body) {
+    if (!appState.serverId) return null;
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!res.ok) return null;
+      const d = await res.json();
+      if (d && d.ok && d.user) {
+        appState.realBalance = d.user.realBalance;
+        appState.bonusBalance = d.user.bonusBalance;
+        appState.xp = d.user.xp;
+        saveState();
+      }
+      return d;
+    } catch (e) { return null; }
+  }
+
+  const FLOORS = 8;
+  const DIFFS = {
+    easy: { cols: 3, traps: 1 },
+    med:  { cols: 2, traps: 1 },
+    hard: { cols: 3, traps: 2 }
+  };
+
+  const T = {
+    active: false,
+    diff: 'easy',
+    bet: 50,
+    floor: 0, // 0..7 currently active floor
+    layout: [], // array of Set(trapColIdx) per floor
+    picks: [],  // chosen col idx per passed floor
+    mult: 1.0,
+    revealed: false
+  };
+
+  function floorMult(step1Based) {
+    const cfg = DIFFS[T.diff];
+    const safeCols = cfg.cols - cfg.traps;
+    const raw = 0.93 * Math.pow(cfg.cols / safeCols, step1Based);
+    return Math.max(1.01, +raw.toFixed(2));
+  }
+
+  function setDiff(key, btn) {
+    if (T.active) return;
+    T.diff = key;
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    renderTower();
+  }
+
+  function setBet(v) { if (!T.active) document.getElementById('betInput').value = v; }
+
+  function renderTower() {
+    const board = document.getElementById('towerBoard');
+    const cfg = DIFFS[T.diff];
+    document.getElementById('floorBadge').textContent = `Этаж ${T.picks.length} / ${FLOORS}`;
+
+    let html = '';
+    for (let f = FLOORS - 1; f >= 0; f--) {
+      const isCurr = T.active && f === T.floor;
+      const isPassed = f < T.picks.length;
+      const rowCls = 'tower-row' + (isCurr ? ' current' : (isPassed ? ' passed' : ''));
+      const mVal = floorMult(f + 1);
+
+      let tilesHtml = '';
+      for (let c = 0; c < cfg.cols; c++) {
+        let tCls = 't-tile';
+        let icon = '⛩️';
+        const isTrap = T.layout[f] && T.layout[f].has(c);
+        const pickedCol = T.picks[f];
+
+        if (T.revealed) {
+          if (isTrap) { tCls += ' trap'; icon = '💀'; }
+          else if (pickedCol === c) { tCls += ' safe'; icon = '✨'; }
+          else { icon = '◇'; }
+        } else if (isPassed) {
+          if (pickedCol === c) { tCls += ' safe'; icon = '✨'; }
+          else if (isTrap) { tCls += ' trap'; icon = '💀'; }
+          else { icon = '◇'; }
+        }
+
+        tilesHtml += `<div class="${tCls}" onclick="pickTile(${f}, ${c})">${icon}</div>`;
+      }
+
+      html += `
+        <div class="${rowCls}">
+          <div class="row-mult">${mVal.toFixed(2)}x</div>
+          <div class="row-tiles" style="grid-template-columns:repeat(${cfg.cols}, 1fr);">${tilesHtml}</div>
+        </div>
+      `;
+    }
+    board.innerHTML = html;
+    updateActionBtn();
+  }
+
+  function updateActionBtn() {
+    const btn = document.getElementById('actionBtn');
+    if (!T.active) {
+      btn.className = 'action-btn'; btn.disabled = false; btn.innerHTML = 'НАЧАТЬ';
+    } else if (T.picks.length === 0) {
+      btn.className = 'action-btn'; btn.disabled = true; btn.innerHTML = 'ВЫБЕРИ ПЛИТУ';
+    } else {
+      const win = (T.bet * T.mult).toFixed(2);
+      btn.className = 'action-btn cashout'; btn.disabled = false;
+      btn.innerHTML = `ЗАБРАТЬ<br><span style="font-size:12px;">${win} ₽</span>`;
+    }
+  }
+
+  function startTower() {
+    if (!appState.loggedIn) { showTopRightToast('Требуется вход', 'Войдите в аккаунт на главной странице ONEX'); return; }
+    const amt = Math.max(10, Math.min(100000, parseInt(document.getElementById('betInput').value || '50', 10)));
+    if (!spendBalance(amt)) { showTopRightToast('Недостаточно средств', 'Пополните баланс на главной'); return; }
+
+    const cfg = DIFFS[T.diff];
+    T.active = true;
+    T.bet = amt;
+    T.floor = 0;
+    T.picks = [];
+    T.mult = 1.0;
+    T.revealed = false;
+    T.layout = [];
+
+    for (let f = 0; f < FLOORS; f++) {
+      const s = new Set();
+      while (s.size < cfg.traps) s.add(Math.floor(Math.random() * cfg.cols));
+      T.layout.push(s);
+    }
+
+    appState.xp = (appState.xp || 0) + Math.max(10, Math.round(amt / 2));
+    saveState();
+    syncApi('/api/tower/start', { userId: appState.serverId, amount: amt });
+    renderTower();
+  }
+
+  function pickTile(f, c) {
+    if (!T.active || f !== T.floor) return;
+    if (T.layout[f].has(c)) {
+      T.active = false;
+      T.revealed = true;
+      syncApi('/api/tower/loss', { userId: appState.serverId, betAmount: T.bet });
+      renderTower();
+      showTopRightToast('Ловушка Башни!', 'Попробуй подняться снова');
+      return;
+    }
+
+    T.picks.push(c);
+    T.mult = floorMult(T.picks.length);
+    T.floor++;
+
+    if (T.floor >= FLOORS) {
+      cashoutTower();
+      return;
+    }
+    renderTower();
+  }
+
+  function cashoutTower() {
+    if (!T.active || T.picks.length === 0) return;
+    const win = +(T.bet * T.mult).toFixed(2);
+    T.active = false;
+    T.revealed = true;
+    appState.realBalance += win;
+    saveState();
+    syncApi('/api/tower/cashout', { userId: appState.serverId, betAmount: T.bet, mult: T.mult });
+    renderTower();
+    showTopRightToast('Победа в Башне Теней!', `+${win.toFixed(2)} ₽ (${T.mult.toFixed(2)}x)`);
+  }
+
+  function handleMainBtn() {
+    if (!T.active) startTower();
+    else cashoutTower();
+  }
+
+  saveState();
+  renderTower();
+</script>
+</body>
+</html>
