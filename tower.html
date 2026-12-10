@@ -220,7 +220,7 @@
 </div>
 
 <script>
-  const DEFAULT_STATE = { nickname: 'Kain_77', realBalance: 0, bonusBalance: 0, spins: 1, xp: 12560, loggedIn: false, serverId: null };
+  const DEFAULT_STATE = { nickname: 'Kain_77', realBalance: 0, bonusBalance: 0, spins: 1, xp: 12560, loggedIn: false, serverId: null, sessionToken: '' };
   let appState = Object.assign({}, DEFAULT_STATE);
   try {
     const saved = JSON.parse(localStorage.getItem('onex_state_v3') || 'null');
@@ -256,7 +256,7 @@
   async function syncApi(url, body) {
     if (!appState.serverId) return null;
     try {
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': appState.sessionToken || '' }, body: JSON.stringify(body) });
       if (!res.ok) return null;
       const d = await res.json();
       if (d && d.ok && d.user) {
@@ -357,73 +357,64 @@
     }
   }
 
-  function startTower() {
-    if (!appState.loggedIn) { showTopRightToast('Требуется вход', 'Войдите в аккаунт на главной странице ONEX'); return; }
+  let tBusy = false;
+  async function startTower() {
+    if (!appState.loggedIn || !appState.sessionToken) { showTopRightToast('Требуется вход', 'Войдите в аккаунт на главной странице ONEX'); return; }
     const amt = Math.max(10, Math.min(100000, parseInt(document.getElementById('betInput').value || '50', 10)));
-    if (!spendBalance(amt)) { showTopRightToast('Недостаточно средств', 'Пополните баланс на главной'); return; }
+    if (amt > getTotalBalance()) { showTopRightToast('Недостаточно средств', 'Пополните баланс на главной'); return; }
 
-    const cfg = DIFFS[T.diff];
+    const d = await syncApi('/api/tower/start', { amount: amt, diff: T.diff });
+    if (!d || !d.ok) { showTopRightToast('Ошибка', (d && d.error) || 'Не удалось начать'); return; }
+
     T.active = true;
     T.bet = amt;
     T.floor = 0;
     T.picks = [];
     T.mult = 1.0;
     T.revealed = false;
-    T.layout = [];
-
-    for (let f = 0; f < FLOORS; f++) {
-      const s = new Set();
-      while (s.size < cfg.traps) s.add(Math.floor(Math.random() * cfg.cols));
-      T.layout.push(s);
-    }
-
-    appState.xp = (appState.xp || 0) + Math.max(10, Math.round(amt / 2));
-    saveState();
-    syncApi('/api/tower/start', { userId: appState.serverId, amount: amt });
+    T.layout = Array.from({ length: FLOORS }, () => new Set());
     renderTower();
   }
 
   async function pickTile(f, c) {
-    if (!T.active || f !== T.floor) return;
-    let isTrapHit = T.layout[f].has(c);
-    if (!isTrapHit && appState.serverId) {
-      const nextM = floorMult(T.picks.length + 1);
-      const chk = await syncApi('/api/game/check-step', { betAmount: T.bet, nextMult: nextM });
-      if (chk && chk.forceTrap) {
-        T.layout[f].add(c);
-        isTrapHit = true;
-      }
-    }
-    if (isTrapHit) {
+    if (!T.active || f !== T.floor || tBusy) return;
+    tBusy = true;
+    const d = await syncApi('/api/tower/step', { col: c });
+    tBusy = false;
+    if (!d || !d.ok) return;
+
+    if (d.trap) {
       T.active = false;
       T.revealed = true;
-      syncApi('/api/tower/loss', { userId: appState.serverId, betAmount: T.bet });
+      T.layout = (d.layout || []).map(arr => new Set(arr));
       renderTower();
       showTopRightToast('Ловушка Башни!', 'Попробуй подняться снова');
       return;
     }
 
+    T.layout[f] = new Set(d.rowTraps || []);
     T.picks.push(c);
-    T.mult = floorMult(T.picks.length);
-    T.floor++;
+    T.mult = Number(d.mult || floorMult(T.picks.length));
+    T.floor = Number(d.floor || (T.floor + 1));
 
-    if (T.floor >= FLOORS) {
+    if (d.autoWin || T.floor >= FLOORS) {
       cashoutTower();
       return;
     }
     renderTower();
   }
 
-  function cashoutTower() {
-    if (!T.active || T.picks.length === 0) return;
-    const win = +(T.bet * T.mult).toFixed(2);
+  async function cashoutTower() {
+    if (!T.active || T.picks.length === 0 || tBusy) return;
+    tBusy = true;
+    const d = await syncApi('/api/tower/cashout', {});
+    tBusy = false;
+    if (!d || !d.ok) return;
     T.active = false;
     T.revealed = true;
-    appState.realBalance += win;
-    saveState();
-    syncApi('/api/tower/cashout', { userId: appState.serverId, betAmount: T.bet, mult: T.mult });
+    T.layout = (d.layout || []).map(arr => new Set(arr));
     renderTower();
-    showTopRightToast('Победа в Башне Теней!', `+${win.toFixed(2)} ₽ (${T.mult.toFixed(2)}x)`);
+    showTopRightToast('Победа в Башне Теней!', `+${Number(d.win || 0).toFixed(2)} ₽ (${Number(d.coeff || T.mult).toFixed(2)}x)`);
   }
 
   function handleMainBtn() {
@@ -437,7 +428,7 @@
   (function initOnlinePing() {
     let sid = localStorage.getItem('onex_sid');
     if (!sid) { sid = 's_' + Math.random().toString(36).slice(2) + Date.now(); localStorage.setItem('onex_sid', sid); }
-    const ping = () => fetch('/api/online/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid, userId: appState.serverId || null }) }).catch(() => {});
+    const ping = () => fetch('/api/online/ping', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': appState.sessionToken || '' }, body: JSON.stringify({ sessionId: sid, userId: appState.serverId || null }) }).catch(() => {});
     ping(); setInterval(ping, 10000);
   })();
 
