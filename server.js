@@ -76,6 +76,10 @@ async function initDb() {
       referrals_count INTEGER NOT NULL DEFAULT 0,
       partner_pct NUMERIC(5, 2) NOT NULL DEFAULT 0,
       ref_earned NUMERIC(12, 2) NOT NULL DEFAULT 0,
+      wager_required NUMERIC(12, 2) NOT NULL DEFAULT 0,
+      wager_progress NUMERIC(12, 2) NOT NULL DEFAULT 0,
+      advent_streak INTEGER NOT NULL DEFAULT 0,
+      advent_last_date TEXT NOT NULL DEFAULT '',
       missions_state TEXT NOT NULL DEFAULT '{}',
       is_banned INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
@@ -91,6 +95,10 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS referrals_count INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_pct NUMERIC(5, 2) NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_earned NUMERIC(12, 2) NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS wager_required NUMERIC(12, 2) NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS wager_progress NUMERIC(12, 2) NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS advent_streak INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS advent_last_date TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS missions_state TEXT NOT NULL DEFAULT '{}'`;
 
   await sql`
@@ -249,6 +257,10 @@ function formatUserPayload(u, includeToken = false) {
     referralsCount: Number(u.referrals_count || 0),
     partnerPct: Number(u.partner_pct || 0),
     refEarned: Number(u.ref_earned || 0),
+    wagerRequired: Number(u.wager_required || 0),
+    wagerProgress: Number(u.wager_progress || 0),
+    adventStreak: Number(u.advent_streak || 0),
+    adventLastDate: String(u.advent_last_date || ''),
     missions: parseMissions(u.missions_state),
     isBanned: Number(u.is_banned || 0) === 1
   };
@@ -267,6 +279,33 @@ async function requireUser(req, res, next) {
   if (Number(u.is_banned || 0) === 1) return res.status(403).json({ ok: false, error: 'Аккаунт заблокирован' });
   req.user = u;
   next();
+}
+
+
+async function addWagerProgress(userId, betAmt) {
+  if (!sql || betAmt <= 0) return null;
+  const rows = await sql`SELECT id, real_balance, bonus_balance, wager_required, wager_progress FROM users WHERE id = ${Number(userId)} LIMIT 1`;
+  const u = rows[0];
+  if (!u || Number(u.bonus_balance || 0) <= 0 || Number(u.wager_required || 0) <= 0) return null;
+  const nextProg = +(Number(u.wager_progress || 0) + Number(betAmt)).toFixed(2);
+  if (nextProg >= Number(u.wager_required)) {
+    const bonusToMove = Number(u.bonus_balance || 0);
+    const upd = await sql`
+      UPDATE users
+      SET real_balance = real_balance + ${bonusToMove},
+          bonus_balance = 0,
+          wager_required = 0,
+          wager_progress = 0
+      WHERE id = ${u.id} RETURNING *
+    `;
+    return { converted: bonusToMove, user: upd[0] };
+  } else {
+    const upd = await sql`
+      UPDATE users SET wager_progress = ${nextProg}
+      WHERE id = ${u.id} RETURNING *
+    `;
+    return { converted: 0, user: upd[0] };
+  }
 }
 
 async function spendUserBalance(userId, amount) {
@@ -288,7 +327,8 @@ async function spendUserBalance(userId, amount) {
     UPDATE users SET real_balance = ${newReal}, bonus_balance = ${newBonus}
     WHERE id = ${Number(userId)} RETURNING *
   `;
-  return { ok: true, user: updatedRows[0] };
+  const wRes = await addWagerProgress(userId, amount);
+  return { ok: true, user: (wRes && wRes.user) ? wRes.user : updatedRows[0] };
 }
 
 async function updateMissionProgress(userId, type) {
@@ -518,7 +558,7 @@ app.post('/api/promo/redeem', requireUser, async (req, res) => {
     const spinsAdd = promo.type === 'spins' ? Math.round(val) : 0;
     await sql`UPDATE promocodes SET used_count = used_count + 1 WHERE id = ${promo.id}`;
     const updatedRows = await sql`
-      UPDATE users SET bonus_balance = bonus_balance + ${bonusAdd}, spins = spins + ${spinsAdd}, used_promos = ${JSON.stringify(used)}
+      UPDATE users SET bonus_balance = bonus_balance + ${bonusAdd}, wager_required = wager_required + ${+(bonusAdd * 3).toFixed(2)}, spins = spins + ${spinsAdd}, used_promos = ${JSON.stringify(used)}
       WHERE id = ${u.id} RETURNING *
     `;
     const msg = promo.type === 'spins'
@@ -576,7 +616,7 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
     }
     const cbAmount = 35 + Math.min(500, Math.round(Number(req.user.xp || 0) / 1000));
     const updatedRows = await sql`
-      UPDATE users SET bonus_balance = bonus_balance + ${cbAmount}, last_cashback_date = ${todayMsk}
+      UPDATE users SET bonus_balance = bonus_balance + ${cbAmount}, wager_required = wager_required + ${+(cbAmount * 5).toFixed(2)}, last_cashback_date = ${todayMsk}
       WHERE id = ${req.user.id} RETURNING *
     `;
     res.json({ ok: true, amount: cbAmount, user: formatUserPayload(updatedRows[0]) });
@@ -1108,6 +1148,7 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
           UPDATE users
           SET real_balance = real_balance + ${Number(tx.amount)},
               bonus_balance = bonus_balance + ${bonusRub},
+              wager_required = wager_required + ${+(bonusRub * 3).toFixed(2)},
               spins = spins + ${addSpins}
           WHERE id = ${Number(tx.user_id)}
           RETURNING *
@@ -1266,6 +1307,400 @@ app.post('/api/admin/cashbox', requireAdmin, async (req, res) => {
     res.json({ ok: true, cashboxBalance: next });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка изменения кассы' });
+  }
+});
+
+
+// ===== 7-DAY ADVENT LOGIN STREAK =====
+const ADVENT_REWARDS = [
+  { day: 1, type: 'bonus', val: 15, label: '+15 ₽ бонус' },
+  { day: 2, type: 'spins', val: 1,  label: '+1 Осколок руны' },
+  { day: 3, type: 'bonus', val: 25, label: '+25 ₽ бонус' },
+  { day: 4, type: 'spins', val: 1,  label: '+1 Осколок руны' },
+  { day: 5, type: 'bonus', val: 40, label: '+40 ₽ бонус' },
+  { day: 6, type: 'spins', val: 2,  label: '+2 Осколка рун' },
+  { day: 7, type: 'bonus', val: 75, label: '+75 ₽ бонус' }
+];
+
+app.post('/api/advent/claim', requireUser, async (req, res) => {
+  try {
+    const today = getMskDateKey();
+    const u = req.user;
+    if (String(u.advent_last_date || '') === today) {
+      return res.status(400).json({ ok: false, error: 'Подарок за сегодня уже получен! Возвращайтесь завтра в 00:00 МСК.' });
+    }
+    const nextStreak = (Number(u.advent_streak || 0) % 7) + 1;
+    const reward = ADVENT_REWARDS[nextStreak - 1];
+    const bonusAdd = reward.type === 'bonus' ? reward.val : 0;
+    const spinsAdd = reward.type === 'spins' ? reward.val : 0;
+
+    const upd = await sql`
+      UPDATE users
+      SET advent_streak = ${nextStreak},
+          advent_last_date = ${today},
+          bonus_balance = bonus_balance + ${bonusAdd},
+          wager_required = wager_required + ${+(bonusAdd * 3).toFixed(2)},
+          spins = spins + ${spinsAdd}
+      WHERE id = ${u.id} RETURNING *
+    `;
+    res.json({ ok: true, day: nextStreak, reward, user: formatUserPayload(upd[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка получения подарка Адвента' });
+  }
+});
+
+// ===== SLOT: ГРИМУАР ЗАТМЕНИЯ (5x3 REELS, 5 PAYLINES, FREE SPINS, CASHBOX) =====
+const SLOT_SYMBOLS = [
+  { id: 'book',    name: 'Гримуар',  w: 6,  p3: 8,  p4: 25, p5: 80, isScatter: true },
+  { id: 'eclipse', name: 'Затмение', w: 8,  p3: 6,  p4: 18, p5: 50 },
+  { id: 'chalice', name: 'Кубок',    w: 12, p3: 4,  p4: 12, p5: 30 },
+  { id: 'ring',    name: 'Перстень', w: 15, p3: 3,  p4: 8,  p5: 20 },
+  { id: 'rune_a',  name: 'Руна A',   w: 20, p3: 1.5, p4: 4, p5: 10 },
+  { id: 'rune_k',  name: 'Руна K',   w: 22, p3: 1.2, p4: 3, p5: 8  },
+  { id: 'rune_q',  name: 'Руна Q',   w: 25, p3: 1.0, p4: 2.5, p5: 6 }
+];
+const SLOT_LINES = [
+  [1, 1, 1, 1, 1],
+  [0, 0, 0, 0, 0],
+  [2, 2, 2, 2, 2],
+  [0, 1, 2, 1, 0],
+  [2, 1, 0, 1, 2]
+];
+
+function rollSlotSym() {
+  const total = SLOT_SYMBOLS.reduce((s, x) => s + x.w, 0);
+  let r = Math.random() * total;
+  for (const s of SLOT_SYMBOLS) {
+    r -= s.w;
+    if (r <= 0) return s.id;
+  }
+  return 'rune_q';
+}
+
+function evalSlotGrid(grid, bet) {
+  let totalMult = 0;
+  const winLines = [];
+  for (let li = 0; li < SLOT_LINES.length; li++) {
+    const line = SLOT_LINES[li];
+    const first = grid[0][line[0]];
+    let count = 1;
+    for (let c = 1; c < 5; c++) {
+      const sym = grid[c][line[c]];
+      if (sym === first || sym === 'book' || first === 'book') {
+        count++;
+      } else break;
+    }
+    if (count >= 3) {
+      const targetId = first === 'book' ? (grid[1][line[1]] !== 'book' ? grid[1][line[1]] : 'book') : first;
+      const def = SLOT_SYMBOLS.find(s => s.id === targetId) || SLOT_SYMBOLS[6];
+      const m = count === 3 ? def.p3 : (count === 4 ? def.p4 : def.p5);
+      const lineMult = +(m / SLOT_LINES.length).toFixed(2);
+      totalMult += lineMult;
+      winLines.push({ lineIdx: li, count, mult: lineMult, symbol: targetId });
+    }
+  }
+  let books = 0;
+  for (let c = 0; c < 5; c++) for (let r = 0; r < 3; r++) if (grid[c][r] === 'book') books++;
+  const freeSpinsWon = books >= 3 ? 5 : 0;
+  const winAmount = +(bet * totalMult).toFixed(2);
+  return { totalMult: +totalMult.toFixed(2), winAmount, winLines, books, freeSpinsWon };
+}
+
+app.post('/api/slot/spin', requireUser, async (req, res) => {
+  try {
+    const amt = Number((req.body && req.body.amount) || 0);
+    const isFree = Boolean(req.body && req.body.isFree);
+    if (!isFree && (amt < 1 || amt > 100000)) {
+      return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    }
+    const betForEval = Math.max(1, amt);
+
+    if (!isFree) {
+      const spent = await spendUserBalance(req.user.id, amt);
+      if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+      await adjustCashbox(amt);
+    }
+
+    const cashbox = await getCashboxBalance();
+    let grid, result;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      grid = Array.from({ length: 5 }, () => Array.from({ length: 3 }, () => rollSlotSym()));
+      result = evalSlotGrid(grid, betForEval);
+      if ((cashbox - result.winAmount) >= CASHBOX_MIN_LIMIT) break;
+    }
+    if ((cashbox - result.winAmount) < CASHBOX_MIN_LIMIT) {
+      grid = [
+        ['rune_q', 'rune_k', 'rune_a'],
+        ['ring', 'chalice', 'eclipse'],
+        ['rune_k', 'rune_q', 'ring'],
+        ['chalice', 'rune_a', 'rune_k'],
+        ['rune_q', 'ring', 'chalice']
+      ];
+      result = evalSlotGrid(grid, betForEval);
+    }
+
+    const xpGain = isFree ? 5 : Math.max(5, Math.round(amt / 2));
+    let updatedRows;
+    if (result.winAmount > 0) {
+      await adjustCashbox(-result.winAmount);
+      updatedRows = await sql`
+        UPDATE users
+        SET real_balance = real_balance + ${result.winAmount},
+            total_won = total_won + ${result.winAmount},
+            xp = xp + ${xpGain},
+            games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      await recordWinToFeed(req.user.username, 'Гримуар Затмения', result.winAmount, 'slot_grimoire');
+    } else {
+      updatedRows = await sql`
+        UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+    }
+
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Гримуар Затмения', ${isFree ? 0 : amt}, ${result.totalMult}, ${result.winAmount}, ${result.winAmount > 0 ? 1 : 0}, ${nowFormatted()})
+    `;
+
+    res.json({ ok: true, grid, result, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: 'Ошибка спина в Гримуаре Затмения' });
+  }
+});
+
+// ===== GLOBAL SHARED MULTIPLAYER CRASH ENGINE =====
+const GLOBAL_CRASH = {
+  roundId: 1,
+  phase: 'countdown',
+  phaseStartMs: Date.now(),
+  crashPoint: 2.0,
+  mult: 1.0,
+  history: [1.64, 2.45, 1.28, 4.90, 1.92, 11.40, 1.45],
+  bets: new Map()
+};
+
+function computeGlobalCrashPoint(totalBank, cashbox) {
+  const maxPayout = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+  const maxAllowedMult = totalBank > 0 ? Math.floor((maxPayout / totalBank) * 100) / 100 : 99.99;
+  if (totalBank > 0 && maxAllowedMult < 1.05) return 0.00;
+  const u = Math.random();
+  if (u < 0.07) return 0.00;
+  const scaled = Math.min(0.999, Math.max(0.001, (u - 0.07) / 0.93));
+  const raw = 0.93 / (1 - scaled);
+  return Math.min(99.99, maxAllowedMult, Math.max(1.01, Math.floor(raw * 100) / 100));
+}
+
+async function tickGlobalCrash() {
+  const now = Date.now();
+  if (GLOBAL_CRASH.phase === 'countdown') {
+    if (now - GLOBAL_CRASH.phaseStartMs >= CRASH_COUNTDOWN_MS) {
+      let totalBank = 0;
+      for (const b of GLOBAL_CRASH.bets.values()) totalBank += b.amount;
+      const cashbox = await getCashboxBalance();
+      GLOBAL_CRASH.crashPoint = computeGlobalCrashPoint(totalBank, cashbox);
+      GLOBAL_CRASH.mult = 1.0;
+      if (GLOBAL_CRASH.crashPoint <= 0.00) {
+        GLOBAL_CRASH.phase = 'crashed';
+        GLOBAL_CRASH.phaseStartMs = now;
+        GLOBAL_CRASH.mult = 0.00;
+        GLOBAL_CRASH.history.unshift(0.00);
+        if (GLOBAL_CRASH.history.length > 14) GLOBAL_CRASH.history.pop();
+        await settleGlobalCrashLosses();
+      } else {
+        GLOBAL_CRASH.phase = 'flying';
+        GLOBAL_CRASH.phaseStartMs = now;
+      }
+    }
+  } else if (GLOBAL_CRASH.phase === 'flying') {
+    const flySec = (now - GLOBAL_CRASH.phaseStartMs) / 1000;
+    const curM = Math.min(99.99, +(Math.pow(Math.E, CRASH_EXP_RATE * flySec)).toFixed(2));
+    if (curM >= GLOBAL_CRASH.crashPoint) {
+      GLOBAL_CRASH.phase = 'crashed';
+      GLOBAL_CRASH.phaseStartMs = now;
+      GLOBAL_CRASH.mult = GLOBAL_CRASH.crashPoint;
+      GLOBAL_CRASH.history.unshift(GLOBAL_CRASH.crashPoint);
+      if (GLOBAL_CRASH.history.length > 14) GLOBAL_CRASH.history.pop();
+      await settleGlobalCrashLosses();
+    } else {
+      GLOBAL_CRASH.mult = curM;
+    }
+  } else if (GLOBAL_CRASH.phase === 'crashed') {
+    if (now - GLOBAL_CRASH.phaseStartMs >= 2200) {
+      GLOBAL_CRASH.roundId++;
+      GLOBAL_CRASH.phase = 'countdown';
+      GLOBAL_CRASH.phaseStartMs = now;
+      GLOBAL_CRASH.mult = 1.0;
+      GLOBAL_CRASH.bets.clear();
+    }
+  }
+}
+
+async function settleGlobalCrashLosses() {
+  if (!sql) return;
+  for (const b of GLOBAL_CRASH.bets.values()) {
+    if (!b.cashedOut && !b.lossLogged) {
+      b.lossLogged = true;
+      try {
+        await sql`
+          INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+          VALUES (${b.userId}, ${b.username}, 'Бездна (Краш)', ${b.amount}, 0, 0, 0, ${nowFormatted()})
+        `;
+      } catch (e) {}
+    }
+  }
+}
+
+setInterval(() => { tickGlobalCrash().catch(() => {}); }, 100);
+
+app.get('/api/crash/state', (req, res) => {
+  const now = Date.now();
+  const betsArr = Array.from(GLOBAL_CRASH.bets.values()).map(b => ({
+    userId: b.userId,
+    username: b.username,
+    amount: b.amount,
+    cashedOut: b.cashedOut,
+    cashMult: b.cashMult,
+    win: b.win
+  }));
+  res.json({
+    ok: true,
+    roundId: GLOBAL_CRASH.roundId,
+    phase: GLOBAL_CRASH.phase,
+    mult: GLOBAL_CRASH.mult,
+    countdownLeftMs: GLOBAL_CRASH.phase === 'countdown' ? Math.max(0, CRASH_COUNTDOWN_MS - (now - GLOBAL_CRASH.phaseStartMs)) : 0,
+    history: GLOBAL_CRASH.history,
+    bets: betsArr
+  });
+});
+
+app.post('/api/crash/bet', requireUser, async (req, res) => {
+  try {
+    if (GLOBAL_CRASH.phase !== 'countdown') {
+      return res.status(400).json({ ok: false, error: 'Ставки принимаются только во время отсчёта!' });
+    }
+    if (GLOBAL_CRASH.bets.has(req.user.id)) {
+      return res.status(400).json({ ok: false, error: 'Вы уже сделали ставку в этом раунде' });
+    }
+    const amt = Number((req.body && req.body.amount) || 0);
+    if (amt < 10 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 10 ₽ до 100 000 ₽' });
+
+    const spent = await spendUserBalance(req.user.id, amt);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+
+    await adjustCashbox(amt);
+    GLOBAL_CRASH.bets.set(req.user.id, {
+      userId: req.user.id,
+      username: req.user.username,
+      amount: amt,
+      cashedOut: false,
+      cashMult: 0,
+      win: 0,
+      lossLogged: false
+    });
+
+    const xpGain = Math.max(10, Math.round(amt / 2));
+    await updateMissionProgress(req.user.id, 'crash');
+    const updatedRows = await sql`
+      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка ставки в общем Краше' });
+  }
+});
+
+app.post('/api/crash/global-cashout', requireUser, async (req, res) => {
+  try {
+    if (GLOBAL_CRASH.phase !== 'flying') return res.status(400).json({ ok: false, error: 'Дракон не в полёте' });
+    const b = GLOBAL_CRASH.bets.get(req.user.id);
+    if (!b || b.cashedOut) return res.status(400).json({ ok: false, error: 'Нет активной ставки для забора' });
+
+    const coeff = GLOBAL_CRASH.mult;
+    if (coeff < 1.0) return res.status(400).json({ ok: false, error: 'Слишком рано' });
+    b.cashedOut = true;
+    b.cashMult = coeff;
+    b.win = +(b.amount * coeff).toFixed(2);
+
+    const updatedRows = await sql`
+      UPDATE users SET real_balance = real_balance + ${b.win}, total_won = total_won + ${b.win}
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Бездна (Краш)', ${b.amount}, ${coeff}, ${b.win}, 1, ${nowFormatted()})
+    `;
+    await adjustCashbox(-b.win);
+    await recordWinToFeed(req.user.username, 'Бездна (Краш)', b.win, '3');
+    res.json({ ok: true, win: b.win, coeff, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка вывода из общего Краша' });
+  }
+});
+
+
+// ===== GRIMOIRE ECLIPSE REACT SLOT BRIDGE (CASHBOX + 5000 RUB MAX WIN CAP) =====
+const GRIMOIRE_MAX_WIN_RUB = 5000;
+
+app.post('/api/grimoire/bet', requireUser, async (req, res) => {
+  try {
+    const amt = Number((req.body && req.body.amount) || 0);
+    if (amt < 1 || amt > 100000) {
+      return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    }
+    const spent = await spendUserBalance(req.user.id, amt);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+
+    await adjustCashbox(amt);
+    const xpGain = Math.max(5, Math.round(amt / 2));
+    const upd = await sql`
+      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    res.json({ ok: true, user: formatUserPayload(upd[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка ставки в Гримуаре Затмения' });
+  }
+});
+
+app.post('/api/grimoire/settle', requireUser, async (req, res) => {
+  try {
+    const betAmt = Math.max(0, Number((req.body && req.body.betAmount) || 0));
+    let winAmt = Math.max(0, Number((req.body && req.body.winAmount) || 0));
+    winAmt = Math.min(GRIMOIRE_MAX_WIN_RUB, +winAmt.toFixed(2));
+
+    const cashbox = await getCashboxBalance();
+    const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+    if (winAmt > maxPayable) {
+      winAmt = maxPayable;
+    }
+
+    const coeff = betAmt > 0 ? +(winAmt / betAmt).toFixed(2) : 0;
+    let updatedRows;
+    if (winAmt > 0) {
+      await adjustCashbox(-winAmt);
+      updatedRows = await sql`
+        UPDATE users
+        SET real_balance = real_balance + ${winAmt},
+            total_won = total_won + ${winAmt}
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      await recordWinToFeed(req.user.username, 'Гримуар Затмения', winAmt, 'slot_grimoire');
+    } else {
+      updatedRows = await sql`SELECT * FROM users WHERE id = ${req.user.id} LIMIT 1`;
+    }
+
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Гримуар Затмения', ${betAmt}, ${coeff}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${nowFormatted()})
+    `;
+
+    res.json({ ok: true, winAmount: winAmt, coeff, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка расчёта выигрыша в Гримуаре Затмения' });
   }
 });
 
