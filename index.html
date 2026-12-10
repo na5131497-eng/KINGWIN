@@ -1802,6 +1802,20 @@
           <div class="game-card-top">БАШНЯ ТЕНЕЙ</div>
         </div>
       </div>
+      <div class="sec-head" style="margin-top:16px;">
+        <div class="sec-title">Слоты</div>
+        <div class="sec-badge">1 игра</div>
+      </div>
+      <div class="swipe-row">
+        <a href="slot.html" class="game-card">
+          <img src="slot_grimoire.jpg" alt="Гримуар Затмения" onerror="this.src='5.jpg'" />
+          <div class="game-overlay">
+            <div class="game-name">ГРИМУАР ЗАТМЕНИЯ</div>
+            <div class="game-sub">5×3 Слот • Фриспины • до 80x</div>
+          </div>
+        </a>
+      </div>
+
     </section>
 
     <section class="dual-section">
@@ -3751,7 +3765,7 @@
           <div class="advent-grid">
             <div class="advent-day past"><strong>День 8</strong><span>+5% от 100 ₽</span></div>
             <div class="advent-day past"><strong>День 9</strong><span>+1 Осколок</span></div>
-            <div class="advent-day today" onclick="${dailyUsed ? '' : "openDepositModal('daily10')"}"><strong>День 10</strong><span>+10% от 150 ₽</span></div>
+            <div class="advent-day today" onclick="${dailyUsed ? '' : "openDepositModal('daily10')"}"><strong><span id="adventDayLabel">День 1 из 7</span></strong><span>+10% от 150 ₽</span></div>
             <div class="advent-day"><strong>День 11</strong><span>+15 ₽ (от 200 ₽)</span></div>
             <div class="advent-day"><strong>День 12</strong><span>+7% от 200 ₽</span></div>
             <div class="advent-day"><strong>День 13</strong><span>+1 Осколок</span></div>
@@ -5646,7 +5660,53 @@
   updateRealProfileMeta();
   loadDynamicTournaments();
 
-</script>
+
+    // === V8: Wager, Real Advent Streak, Sound Setting ===
+    function updateV8UI(u) {
+      if (!u) return;
+      const wReq = Number(u.wagerRequired || 0);
+      const wProg = Number(u.wagerProgress || 0);
+      const wt = document.getElementById('wagerText');
+      const wb = document.getElementById('wagerBar');
+      if (wt && wb) {
+        wt.textContent = wReq > 0 ? `${wProg.toFixed(0)} / ${wReq.toFixed(0)} ₽` : 'Нет активного вейджера';
+        wb.style.width = wReq > 0 ? Math.min(100, (wProg / wReq) * 100).toFixed(1) + '%' : '0%';
+      }
+      const advDay = document.getElementById('adventDayLabel');
+      if (advDay) {
+        advDay.textContent = `День ${(Number(u.adventStreak || 0) % 7) + 1} из 7`;
+      }
+    }
+
+    async function claimRealAdvent() {
+      const tok = localStorage.getItem('onex_session_token') || '';
+      if (!tok) { alert('Войдите в аккаунт, чтобы забрать подарок Адвента!'); return; }
+      try {
+        const res = await fetch('/api/advent/claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-session-token': tok }
+        });
+        const d = await res.json();
+        if (!d.ok) { alert(d.error || 'Уже получено сегодня'); return; }
+        alert(`🎁 Адвент День ${d.day}: получено ${d.reward.label}!`);
+        if (d.user && typeof applyServerUser === 'function') applyServerUser(d.user);
+        updateV8UI(d.user);
+      } catch (e) {
+        alert('Ошибка соединения с сервером');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const sw = document.getElementById('soundSwitch');
+      if (sw) {
+        sw.checked = localStorage.getItem('onex_sound_on') !== '0';
+        sw.addEventListener('change', () => {
+          localStorage.setItem('onex_sound_on', sw.checked ? '1' : '0');
+        });
+      }
+    });
+
+  </script>
 
 </body>
 </html>
