@@ -148,13 +148,15 @@ async function initDb() {
     )
   `;
 
-  const existingWins = await sql`SELECT COUNT(*)::int AS cnt FROM big_wins`;
-  if (!existingWins[0] || existingWins[0].cnt === 0) {
-    const nowStr = nowFormatted();
-    await sql`INSERT INTO big_wins (masked_user, game_name, amount, img_base, created_at) VALUES ('915****', 'Бездна (Краш)', 410.0, '3', ${nowStr})`;
-    await sql`INSERT INTO big_wins (masked_user, game_name, amount, img_base, created_at) VALUES ('482****', 'Гримуар', 285.5, '5', ${nowStr})`;
-    await sql`INSERT INTO big_wins (masked_user, game_name, amount, img_base, created_at) VALUES ('703****', 'Башня Теней', 195.0, '6', ${nowStr})`;
-  }
+  await sql`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )
+  `;
+  await sql`INSERT INTO app_settings (key, value) VALUES ('cashbox_balance', '2000') ON CONFLICT (key) DO NOTHING`;
+
+  // Real player wins only — no fake seed wins
 
   const existingPromos = await sql`SELECT COUNT(*)::int AS cnt FROM promocodes`;
   if (!existingPromos[0] || existingPromos[0].cnt === 0) {
@@ -251,6 +253,45 @@ async function recordWinToFeed(username, gameName, winAmount, imgBase) {
       VALUES (${maskUsername(username)}, ${gameName}, ${+amt.toFixed(2)}, ${imgBase || '3'}, ${nowFormatted()})
     `;
   }
+}
+
+
+const CASHBOX_MIN_LIMIT = -300;
+const onlineSessions = new Map();
+
+function pruneOnline() {
+  const cutoff = Date.now() - 25000;
+  for (const [k, ts] of onlineSessions.entries()) {
+    if (ts < cutoff) onlineSessions.delete(k);
+  }
+  return Math.max(1, onlineSessions.size);
+}
+
+app.post('/api/online/ping', (req, res) => {
+  const sid = String((req.body && req.body.sessionId) || req.ip || 'anon');
+  onlineSessions.set(sid, Date.now());
+  res.json({ ok: true, online: pruneOnline() });
+});
+
+app.get('/api/online', (req, res) => {
+  res.json({ ok: true, online: pruneOnline() });
+});
+
+async function getCashboxBalance() {
+  if (!sql) return 2000;
+  const rows = await sql`SELECT value FROM app_settings WHERE key = 'cashbox_balance' LIMIT 1`;
+  return rows[0] ? Number(rows[0].value || 0) : 2000;
+}
+
+async function adjustCashbox(delta) {
+  if (!sql) return 2000;
+  const cur = await getCashboxBalance();
+  const next = +(cur + Number(delta || 0)).toFixed(2);
+  await sql`
+    INSERT INTO app_settings (key, value) VALUES ('cashbox_balance', ${String(next)})
+    ON CONFLICT (key) DO UPDATE SET value = ${String(next)}
+  `;
+  return next;
 }
 
 // ===== AUTH & PROFILE =====
@@ -410,7 +451,30 @@ app.get('/api/tournaments', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, tournaments: [] });
     const rows = await sql`SELECT * FROM tournaments ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, id DESC LIMIT 30`;
-    res.json({ ok: true, tournaments: rows });
+    const enriched = [];
+    for (const t of rows) {
+      const lb = await sql`
+        SELECT username, SUM(win_amount)::numeric(12,2) AS total_score
+        FROM bets_log
+        WHERE is_win = 1 AND game_name = ${t.game_name}
+        GROUP BY username
+        ORDER BY total_score DESC
+        LIMIT 10
+      `;
+      const cntRows = await sql`
+        SELECT COUNT(DISTINCT username)::int AS cnt
+        FROM bets_log
+        WHERE game_name = ${t.game_name}
+      `;
+      enriched.push(Object.assign({}, t, {
+        real_players: cntRows[0] ? Number(cntRows[0].cnt || 0) : 0,
+        leaders: lb.map(r => ({
+          name: maskUsername(r.username),
+          score: Number(r.total_score || 0).toFixed(1) + ' ₽'
+        }))
+      }));
+    }
+    res.json({ ok: true, tournaments: enriched });
   } catch (err) {
     res.json({ ok: true, tournaments: [] });
   }
@@ -609,12 +673,35 @@ app.post('/api/crash/start', async (req, res) => {
     const spent = await spendUserBalance(userId, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
+    const prevGames = Number(spent.user.games_played || 0);
+    const cashbox = await adjustCashbox(amt);
+    const maxPayout = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+    const maxAllowedMult = amt > 0 ? Math.floor((maxPayout / amt) * 100) / 100 : 0;
+
+    let crashPoint = 0.00;
+    if (maxAllowedMult < 1.05) {
+      crashPoint = 0.00;
+    } else {
+      const u = Math.random();
+      const isNewbie = prevGames < 5;
+      if (!isNewbie && u < 0.08) {
+        crashPoint = 0.00;
+      } else if (isNewbie && u < 0.35) {
+        // Newcomer sometimes gets a nice early hit, sometimes loses
+        crashPoint = Math.min(maxAllowedMult, +(1.8 + Math.random() * 2.8).toFixed(2));
+      } else {
+        const scaled = Math.min(0.999, Math.max(0.001, u));
+        const raw = 0.93 / (1 - scaled);
+        crashPoint = Math.min(99.99, maxAllowedMult, Math.max(1.01, Math.floor(raw * 100) / 100));
+      }
+    }
+
     const xpGain = Math.max(10, Math.round(amt / 2));
     const updatedRows = await sql`
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
       WHERE id = ${Number(userId)} RETURNING *
     `;
-    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, crashPoint, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка ставки в Краше' });
   }
@@ -641,6 +728,7 @@ app.post('/api/crash/cashout', async (req, res) => {
       INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
       VALUES (${u.id}, ${u.username}, 'Бездна (Краш)', ${bet}, ${coeff}, ${win}, 1, ${nowFormatted()})
     `;
+    await adjustCashbox(-win);
     await recordWinToFeed(u.username, 'Бездна (Краш)', win, '3');
     res.json({ ok: true, win, coeff, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
@@ -677,6 +765,7 @@ app.post('/api/miner/start', async (req, res) => {
     const spent = await spendUserBalance(userId, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
+    await adjustCashbox(amt);
     const xpGain = Math.max(10, Math.round(amt / 2));
     const updatedRows = await sql`
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
@@ -708,6 +797,7 @@ app.post('/api/miner/cashout', async (req, res) => {
       INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
       VALUES (${u.id}, ${u.username}, 'Гримуар', ${bet}, ${coeff}, ${win}, 1, ${nowFormatted()})
     `;
+    await adjustCashbox(-win);
     await recordWinToFeed(u.username, 'Гримуар', win, '5');
     res.json({ ok: true, win, coeff, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
@@ -744,6 +834,7 @@ app.post('/api/tower/start', async (req, res) => {
     const spent = await spendUserBalance(userId, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
+    await adjustCashbox(amt);
     const xpGain = Math.max(10, Math.round(amt / 2));
     const updatedRows = await sql`
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
@@ -775,6 +866,7 @@ app.post('/api/tower/cashout', async (req, res) => {
       INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
       VALUES (${u.id}, ${u.username}, 'Башня Теней', ${bet}, ${coeff}, ${win}, 1, ${nowFormatted()})
     `;
+    await adjustCashbox(-win);
     await recordWinToFeed(u.username, 'Башня Теней', win, '6');
     res.json({ ok: true, win, coeff, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
@@ -798,6 +890,19 @@ app.post('/api/tower/loss', async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.json({ ok: true });
+  }
+});
+
+
+app.post('/api/game/check-step', async (req, res) => {
+  try {
+    const { betAmount, nextMult } = req.body || {};
+    const potentialWin = Number(betAmount || 0) * Number(nextMult || 1);
+    const cashbox = await getCashboxBalance();
+    const forceTrap = (cashbox - potentialWin) < CASHBOX_MIN_LIMIT;
+    res.json({ ok: true, forceTrap });
+  } catch (err) {
+    res.json({ ok: true, forceTrap: false });
   }
 });
 
@@ -880,7 +985,8 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
     const support = await sql`SELECT * FROM support_messages ORDER BY id DESC LIMIT 120`;
     const promos = await sql`SELECT * FROM promocodes ORDER BY id DESC LIMIT 50`;
     const tournaments = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
-    res.json({ ok: true, users: uRows.map(formatUserPayload), transactions: tx, bets, bigWins, support, promos, tournaments });
+    const cashboxBalance = await getCashboxBalance();
+    res.json({ ok: true, cashboxBalance, onlineCount: pruneOnline(), users: uRows.map(formatUserPayload), transactions: tx, bets, bigWins, support, promos, tournaments });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка загрузки админки' });
   }
@@ -1027,6 +1133,17 @@ app.post('/api/admin/tournaments/finish', requireAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка завершения турнира' });
+  }
+});
+
+
+app.post('/api/admin/cashbox', requireAdmin, async (req, res) => {
+  try {
+    const { delta } = req.body || {};
+    const next = await adjustCashbox(Number(delta || 0));
+    res.json({ ok: true, cashboxBalance: next });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка изменения кассы' });
   }
 });
 
