@@ -669,9 +669,7 @@
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) audioCtx = new AC();
     }
-    if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(() => {});
-    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     return audioCtx;
   }
 
@@ -727,7 +725,7 @@
     }
   }
 
-  // ===== DRAGON SPRITE WITH TRANSPARENT BACKGROUND =====
+  // ===== DRAGON SPRITE (WITH FAST SAFE BACKGROUND CLEANUP) =====
   const dragonImg = new Image();
   let dragonLoaded = false;
   let dragonSprite = null;
@@ -736,7 +734,7 @@
 
   function buildTransparentDragon(img) {
     try {
-      const S = 320;
+      const S = 220;
       const off = document.createElement('canvas');
       off.width = S; off.height = S;
       const octx = off.getContext('2d');
@@ -749,7 +747,7 @@
 
       function isBg(idx) {
         const p = idx * 4;
-        return Math.max(d[p], d[p + 1], d[p + 2]) < 38;
+        return Math.max(d[p], d[p + 1], d[p + 2]) < 36;
       }
       function push(x, y) {
         if (x < 0 || x >= S || y < 0 || y >= S) return;
@@ -771,14 +769,17 @@
     } catch (e) { return null; }
   }
 
-  dragonImg.onload = () => { dragonSprite = buildTransparentDragon(dragonImg); dragonLoaded = true; };
+  dragonImg.onload = () => {
+    dragonSprite = buildTransparentDragon(dragonImg);
+    dragonLoaded = true;
+  };
   dragonImg.onerror = () => {
     dragonExtIdx++;
     if (dragonExtIdx < dragonExts.length) dragonImg.src = 'dragon.' + dragonExts[dragonExtIdx];
   };
   dragonImg.src = 'dragon.jpg';
 
-  // ===== SHARED ROUND ENGINE STARTING FROM ROUND 000001 =====
+  // ===== O(1) SHARED ROUND ENGINE (ZERO LAG, INSTANT SYNC) =====
   function mulberry32(a) {
     return function() {
       let t = a += 0x6D2B79F5;
@@ -790,34 +791,31 @@
 
   const WAIT_MS = 5000;
   const CRASH_PAUSE_MS = 2500;
-  // Global world anchor so every reload, tab, and player shares the exact same round
+  const AVG_ROUND_MS = 10500; // Fixed slot stride for instant O(1) lookup
   const GLOBAL_WORLD_EPOCH = 1765350000000;
-  const SESSION_START_MS = GLOBAL_WORLD_EPOCH;
 
   function computeRoundSpec(roundNum) {
     const rng = mulberry32(roundNum * 2654435761 + 1048291);
     const r1 = rng();
     const crashPoint = r1 < 0.04
       ? 1.00
-      : Math.min(50, Math.max(1.02, Math.floor((0.96 / (1 - r1)) * 100) / 100));
+      : Math.min(25, Math.max(1.02, Math.floor((0.96 / (1 - r1)) * 100) / 100));
 
     const flyMs = crashPoint <= 1.00
-      ? 140
-      : Math.max(220, Math.round((Math.log(crashPoint) / 0.085) * 1000));
-
-    const totalMs = WAIT_MS + flyMs + CRASH_PAUSE_MS;
+      ? 160
+      : Math.min(AVG_ROUND_MS - WAIT_MS - CRASH_PAUSE_MS, Math.max(250, Math.round((Math.log(crashPoint) / 0.085) * 1000)));
 
     const names = ['299*...', '191*...', '234*...', '319*...', '656*...', '674*...'];
     const amts = [50, 100, 200, 350, 500, 1000, 1750];
     const bots = names.map(nm => {
       const amt = amts[Math.floor(rng() * amts.length)];
-      const tgt = +(1.2 + rng() * 3.5).toFixed(2);
+      const tgt = +(1.2 + rng() * 3.2).toFixed(2);
       const canCash = tgt <= crashPoint;
       const cashTimeMs = canCash ? Math.round((Math.log(tgt) / 0.085) * 1000) : Infinity;
       return { name: nm, amount: amt, target: tgt, canCash, cashTimeMs, win: +(amt * tgt).toFixed(1) };
     });
 
-    return { roundNum, crashPoint, flyMs, totalMs, bots };
+    return { roundNum, crashPoint, flyMs, bots };
   }
 
   const GAME = {
@@ -832,12 +830,10 @@
     soundOn: true,
     explosionSparks: [],
     lastExplodedRound: -1,
-    stars: Array.from({ length: 36 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.8 + 0.5, a: Math.random() }))
+    stars: Array.from({ length: 28 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.6 + 0.5, a: Math.random() }))
   };
 
-  function formatRoundNumber(n) {
-    return String(n).padStart(6, '0');
-  }
+  function formatRoundNumber(n) { return String(n).padStart(6, '0'); }
 
   function toggleSound() {
     GAME.soundOn = !GAME.soundOn;
@@ -860,26 +856,32 @@
   function spawnExplosion(x, y) {
     playSfx('explosion');
     GAME.explosionSparks = [];
-    for (let i = 0; i < 42; i++) {
-      const ang = (Math.PI * 2 * i) / 42 + (Math.random() - 0.5) * 0.25;
-      const spd = 1.6 + Math.random() * 5.2;
+    for (let i = 0; i < 36; i++) {
+      const ang = (Math.PI * 2 * i) / 36 + (Math.random() - 0.5) * 0.25;
+      const spd = 1.6 + Math.random() * 5.0;
       GAME.explosionSparks.push({
         x, y,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
         life: 1.0,
-        size: 2.5 + Math.random() * 4.2,
+        size: 2.5 + Math.random() * 4.0,
         isGold: i % 2 === 0
       });
     }
   }
 
+  function rebuildHistoryBeforeRound(currentRoundNum) {
+    const arr = [];
+    for (let i = 1; i <= 14; i++) {
+      const r = currentRoundNum - i;
+      if (r >= 1) arr.push(computeRoundSpec(r).crashPoint);
+    }
+    return arr;
+  }
+
   function renderHistory() {
     const row = document.getElementById('historyRow');
-    if (!GAME.history.length) {
-      row.innerHTML = '';
-      return;
-    }
+    if (!GAME.history.length) { row.innerHTML = ''; return; }
     row.innerHTML = GAME.history.map(v => {
       const cls = v >= 10 ? 'mega' : v >= 3 ? 'high' : v >= 1.8 ? 'mid' : 'low';
       return `<span class="hist-chip ${cls}">${v.toFixed(2)}x</span>`;
@@ -945,26 +947,39 @@
     }
   }
 
+  let lastBtnKey = '';
   function updateActionBtn() {
     const btn = document.getElementById('actionBtn');
     const mineHere = GAME.myBet && GAME.myBet.roundNum === GAME.roundNum;
+    let cls = 'action-btn';
+    let htmlText = 'ПОСТАВИТЬ';
+
     if (GAME.phase === 'waiting') {
-      btn.className = mineHere ? 'action-btn cancel' : 'action-btn';
-      btn.textContent = mineHere ? 'ОТМЕНИТЬ' : 'ПОСТАВИТЬ';
+      cls = mineHere ? 'action-btn cancel' : 'action-btn';
+      htmlText = mineHere ? 'ОТМЕНИТЬ' : 'ПОСТАВИТЬ';
     } else if (GAME.phase === 'flying') {
       if (mineHere && !GAME.myBet.cashedOut) {
-        btn.className = 'action-btn cashout';
-        btn.innerHTML = `ЗАБРАТЬ<br><span style="font-size:12px;">${(GAME.myBet.amount * GAME.mult).toFixed(2)} ₽</span>`;
+        const curWin = (GAME.myBet.amount * GAME.mult).toFixed(2);
+        cls = 'action-btn cashout';
+        htmlText = `ЗАБРАТЬ<br><span style="font-size:12px;">${curWin} ₽</span>`;
       } else {
-        btn.className = GAME.queuedBet ? 'action-btn cancel' : 'action-btn wait-btn';
-        btn.textContent = GAME.queuedBet ? 'ОТМЕНИТЬ' : 'В ОЧЕРЕДЬ';
+        cls = GAME.queuedBet ? 'action-btn cancel' : 'action-btn wait-btn';
+        htmlText = GAME.queuedBet ? 'ОТМЕНИТЬ' : 'В ОЧЕРЕДЬ';
       }
     } else {
-      btn.className = GAME.queuedBet ? 'action-btn cancel' : 'action-btn wait-btn';
-      btn.textContent = GAME.queuedBet ? 'ОТМЕНИТЬ' : 'ОЖИДАНИЕ';
+      cls = GAME.queuedBet ? 'action-btn cancel' : 'action-btn wait-btn';
+      htmlText = GAME.queuedBet ? 'ОТМЕНИТЬ' : 'ОЖИДАНИЕ';
+    }
+
+    const key = cls + '|' + htmlText;
+    if (key !== lastBtnKey) {
+      lastBtnKey = key;
+      btn.className = cls;
+      btn.innerHTML = htmlText;
     }
   }
 
+  let lastPlayersSig = '';
   function renderPlayersList(flyElapsedMs = 0) {
     if (!GAME.spec) return;
     const rows = [];
@@ -994,6 +1009,10 @@
         isMe: false
       });
     });
+
+    const sig = GAME.phase + '|' + Math.round(totalBank) + '|' + rows.map(r => (r.cashed ? '1' : '0')).join('');
+    if (sig === lastPlayersSig) return;
+    lastPlayersSig = sig;
 
     document.getElementById('statBetsCount').textContent = rows.length;
     document.getElementById('statTotalBank').textContent = Math.round(totalBank) + ' ₽';
@@ -1047,36 +1066,26 @@
   }
 
   let smoothTipX = 40, smoothTipY = 180;
-  function rebuildHistoryBeforeRound(currentRoundNum) {
-    const arr = [];
-    for (let i = 1; i <= 14; i++) {
-      const r = currentRoundNum - i;
-      if (r >= 1) arr.push(computeRoundSpec(r).crashPoint);
-    }
-    return arr;
-  }
   let lastRecordedCrashRound = 0;
 
   function syncSharedRound(nowWallMs) {
-    let cursor = SESSION_START_MS;
-    let rNum = 1;
-    let spec = computeRoundSpec(rNum);
-    while (cursor + spec.totalMs <= nowWallMs) {
-      cursor += spec.totalMs;
-      rNum++;
-      spec = computeRoundSpec(rNum);
-    }
-    const elapsedInRound = Math.max(0, nowWallMs - cursor);
+    const diffMs = Math.max(0, nowWallMs - GLOBAL_WORLD_EPOCH);
+    const rNum = Math.floor(diffMs / AVG_ROUND_MS) + 1;
+    const elapsedInRound = diffMs % AVG_ROUND_MS;
+    const spec = computeRoundSpec(rNum);
 
     if (rNum !== GAME.roundNum) {
       const prevRound = GAME.roundNum;
       GAME.roundNum = rNum;
       GAME.spec = spec;
       GAME.explosionSparks = [];
+      lastPlayersSig = '';
+
       if (prevRound === 0) {
         GAME.history = rebuildHistoryBeforeRound(rNum);
         renderHistory();
       }
+
       if (elapsedInRound >= WAIT_MS && elapsedInRound < WAIT_MS + spec.flyMs) {
         const curM = Math.max(1.0, Math.pow(Math.E, 0.085 * ((elapsedInRound - WAIT_MS) / 1000)));
         const prog = Math.min(1, (curM - 1) / 4.2);
@@ -1136,10 +1145,12 @@
 
     const canvas = document.getElementById('abyssCanvas');
     const rect = canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const targetW = Math.round(rect.width * dpr);
+    const targetH = Math.round(rect.height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
     const ctx = canvas.getContext('2d');
     ctx.save();
@@ -1207,11 +1218,11 @@
       renderPlayersList(info.flyElapsedMs);
       updateActionBtn();
 
-      const prog = Math.min(1, (GAME.mult - 1) / 4.2);
+      const prog = Math.min(1, (GAME.mult - 1) / 3.8);
       const targetX = 36 + (W - 96) * Math.pow(prog, 0.72);
       const targetY = (H - 42) - (H - 102) * Math.pow(prog, 0.84);
-      smoothTipX += (targetX - smoothTipX) * 0.14;
-      smoothTipY += (targetY - smoothTipY) * 0.14;
+      smoothTipX += (targetX - smoothTipX) * 0.16;
+      smoothTipY += (targetY - smoothTipY) * 0.16;
 
       const gentleWave = Math.sin(nowPerf * 0.006) * 4;
       drawDragonSprite(ctx, smoothTipX, smoothTipY + gentleWave, 114, -0.14 - prog * 0.16, true);
