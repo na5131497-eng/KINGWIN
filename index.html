@@ -2156,8 +2156,8 @@
         </div>
         <div class="prof-user-meta">
           <h2 id="profNicknameDisplay">Kain_77</h2>
-          <div class="prof-id-row" onclick="copySimpleText('1048291', 'ID скопирован')">
-            <span>ID: 1048291</span>
+          <div class="prof-id-row" onclick="copySimpleText(String(appState.serverId || ''), 'ID скопирован')">
+            <span id="profIdSpan">ID: —</span>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           </div>
         </div>
@@ -2240,11 +2240,11 @@
         <div class="rank-card-body">
           <img src="30.jpg" data-base="30" onerror="tryNextExt(this)" alt="Страж Теней" class="rank-emblem-lg">
           <div class="rank-prog-wrap">
-            <div class="rank-name-row">Страж Теней</div>
-            <div class="xp-bar-track"><div class="xp-bar-fill" style="width: 34%;"></div></div>
+            <div class="rank-name-row" id="profRankName">Послушник</div>
+            <div class="xp-bar-track"><div class="xp-bar-fill" id="profXpFill" style="width: 0%;"></div></div>
             <div class="xp-nums">
-              <span style="color:var(--gold-bright);">12 560 XP</span>
-              <span>35 000 XP</span>
+              <span style="color:var(--gold-bright);" id="profXpCur">0 XP</span>
+              <span id="profXpNext">10 000 XP</span>
             </div>
           </div>
         </div>
@@ -2268,7 +2268,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h4.5a1.5 1.5 0 0 1 0 3H9"/></svg>
           </div>
           <div class="stat-list-info">
-            <strong>4 820 ₽</strong>
+            <strong id="statTotalWonVal">0.00 ₽</strong>
             <span>Выиграно за всё время</span>
           </div>
         </div>
@@ -2281,6 +2281,20 @@
             <span>Участий в турнирах</span>
           </div>
         </div>
+      </div>
+
+
+      <!-- REFERRAL LINK CARD -->
+      <div class="prof-card">
+        <h4 style="font-family:'Cinzel',serif;font-size:15px;color:var(--gold-bright);margin-bottom:6px;">Приглашай друзей</h4>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:10px;line-height:1.4;">
+          Делись ссылкой — за каждый одобренный депозит друга ты получишь <b>+10% бонус</b> и <b>+1 осколок</b> в Кузницу Рун!
+        </p>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+          <input type="text" class="set-input" id="profRefLinkInput" readonly style="margin-bottom:0;font-size:12px;" value="">
+          <button class="btn-all" style="padding:10px 12px;white-space:nowrap;" onclick="copyRefLink()">Копировать</button>
+        </div>
+        <div style="font-size:12px;color:#d6cee8;">Приглашено друзей: <strong style="color:var(--gold-bright);" id="profRefCount">0</strong></div>
       </div>
 
       <!-- FAVORITE GAMES -->
@@ -2639,15 +2653,13 @@
     loggedIn: false,
     xp: 12560,
     runeCounts: { fire: 0, shadow: 0, blood: 0, abyss: 0 },
-    payments: [
-      { id: '78855102', methodId: 'T-Pay', amount: 511, date: '10.12.26 | 02:14', status: 'ok', statusText: 'Успешно' },
-      { id: '78854918', methodId: 'Ozon Банк', amount: 311, date: '09.12.26 | 21:40', status: 'ok', statusText: 'Успешно' },
-      { id: '78854405', methodId: 'Альфа-Банк', amount: 1000, date: '08.12.26 | 19:05', status: 'err', statusText: 'Отменено' }
-    ],
-    withdrawals: [
-      { id: '55190421', methodId: 'Криптовалюта', wallet: 'TX9k...E2aK', amount: 1200, date: '09.12.26 | 23:18', status: 'ok', statusText: 'Выплачено' },
-      { id: '55189870', methodId: 'T-Pay', wallet: '+7 *** 48 19', amount: 650, date: '07.12.26 | 16:42', status: 'ok', statusText: 'Выплачено' }
-    ]
+    sessionToken: '',
+    referralsCount: 0,
+    gamesPlayed: 0,
+    totalWon: 0,
+    missions: { crashBets: 0, crashDone: false, minerRounds: 0, minerDone: false, depDone: false },
+    payments: [],
+    withdrawals: []
   };
 
   let appState = Object.assign({}, DEFAULT_STATE);
@@ -5309,6 +5321,206 @@
   };
   loadDynamicTournaments();
   loadLiveBigWins();
+
+
+  // ===== V6: SESSION TOKEN, REAL PROFILE, MISSIONS PROGRESS & REFERRAL SYSTEM =====
+  (function captureRefFromUrl() {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      const r = p.get('ref');
+      if (r && /^\d+$/.test(r)) localStorage.setItem('onex_ref_id', r);
+    } catch (e) {}
+  })();
+
+  window.copyRefLink = function() {
+    const inp = document.getElementById('profRefLinkInput');
+    if (inp && inp.value) copySimpleText(inp.value, 'Реферальная ссылка скопирована');
+  };
+
+  // Upgrade apiCall to always include x-session-token
+  apiCall = async function(url, payload) {
+    try {
+      const headers = { 'x-session-token': appState.sessionToken || '' };
+      if (payload) headers['Content-Type'] = 'application/json';
+      const opts = payload
+        ? { method: 'POST', headers, body: JSON.stringify(payload) }
+        : { method: 'GET', headers };
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => null);
+      return data;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  // Upgrade submitAuth to send refId & save sessionToken
+  submitAuth = async function(mode) {
+    const login = (document.getElementById('authLoginInput').value || '').trim();
+    const pass = (document.getElementById('authPassInput').value || '').trim();
+    if (login.length < 2 || pass.length < 4) {
+      alert('Укажите логин (от 2 символов) и пароль (от 4 символов)');
+      return;
+    }
+    const refId = localStorage.getItem('onex_ref_id') || null;
+    const apiRes = await apiCall('/api/auth', { mode, username: login, password: pass, refId });
+    if (apiRes && apiRes.ok && apiRes.user) {
+      appState.serverId = apiRes.user.id;
+      appState.sessionToken = apiRes.user.sessionToken || '';
+      appState.nickname = apiRes.user.nickname;
+      appState.realBalance = apiRes.user.realBalance;
+      appState.bonusBalance = apiRes.user.bonusBalance;
+      appState.xp = apiRes.user.xp;
+      appState.spins = apiRes.user.spins;
+      appState.runeCounts = apiRes.user.runeCounts;
+      appState.gamesPlayed = apiRes.user.gamesPlayed || 0;
+      appState.totalWon = apiRes.user.totalWon || 0;
+      appState.referralsCount = apiRes.user.referralsCount || 0;
+      appState.missions = apiRes.user.missions || appState.missions;
+      appState.loggedIn = true;
+      saveState();
+      closeModal();
+      refreshUserFromServer();
+      showTopRightToast(mode === 'register' ? 'Аккаунт создан' : 'Добро пожаловать', 'Вы вошли как ' + appState.nickname);
+      return;
+    }
+    alert((apiRes && apiRes.error) || 'Ошибка авторизации');
+  };
+
+  // Real profile sync from /api/me (real payments, withdrawals, bets, XP, ranks, referrals)
+  refreshUserFromServer = async function() {
+    if (!appState.loggedIn || !appState.sessionToken) return;
+    const d = await apiCall('/api/me');
+    if (d && d.ok && d.user) {
+      appState.serverId = d.user.id;
+      appState.nickname = d.user.nickname;
+      appState.realBalance = d.user.realBalance;
+      appState.bonusBalance = d.user.bonusBalance;
+      appState.xp = d.user.xp;
+      appState.spins = d.user.spins;
+      appState.runeCounts = d.user.runeCounts;
+      appState.gamesPlayed = d.user.gamesPlayed || 0;
+      appState.totalWon = d.user.totalWon || 0;
+      appState.referralsCount = d.user.referralsCount || 0;
+      appState.missions = d.user.missions || appState.missions;
+      appState.usedBonuses = d.user.usedBonuses || [];
+      appState.usedPromos = d.user.usedPromos || [];
+      appState.lastCashbackDate = d.user.lastCashbackDate || '';
+
+      if (Array.isArray(d.payments)) {
+        appState.payments = d.payments.map(p => ({
+          id: String(p.id),
+          methodId: p.method || 'T-Pay',
+          amount: Number(p.amount || 0),
+          date: p.created_at || '',
+          status: p.status === 'approved' ? 'ok' : (p.status === 'rejected' ? 'err' : 'wait'),
+          statusText: p.status === 'approved' ? 'Одобрено' : (p.status === 'rejected' ? 'Отклонено' : 'На проверке')
+        }));
+      }
+      if (Array.isArray(d.withdrawals)) {
+        appState.withdrawals = d.withdrawals.map(w => ({
+          id: String(w.id),
+          methodId: w.method || 'T-Pay',
+          wallet: w.details || '—',
+          amount: Number(w.amount || 0),
+          date: w.created_at || '',
+          status: w.status === 'approved' ? 'ok' : (w.status === 'rejected' ? 'err' : 'wait'),
+          statusText: w.status === 'approved' ? 'Выплачено' : (w.status === 'rejected' ? 'Отклонено' : 'В обработке')
+        }));
+      }
+      if (Array.isArray(d.bets)) {
+        GAMES_HIST.length = 0;
+        d.bets.forEach(b => {
+          GAMES_HIST.push({
+            id: String(b.id),
+            game: b.game_name || 'Игра',
+            bet: Number(b.bet_amount || 0).toFixed(1) + ' ₽',
+            coeff: Number(b.coeff || 0).toFixed(2) + 'x',
+            win: Number(b.win_amount || 0).toFixed(1) + ' ₽',
+            isWin: Number(b.is_win) === 1,
+            date: b.created_at || ''
+          });
+        });
+      }
+      saveState();
+      updateRealProfileMeta();
+    }
+  };
+
+  function updateRealProfileMeta() {
+    const idEl = document.getElementById('profIdSpan');
+    if (idEl) idEl.textContent = 'ID: ' + (appState.serverId || '—');
+
+    const gEl = document.getElementById('statGamesCount');
+    if (gEl) gEl.textContent = String(appState.gamesPlayed || 0);
+
+    const wEl = document.getElementById('statTotalWonVal');
+    if (wEl) wEl.textContent = Number(appState.totalWon || 0).toFixed(2) + ' ₽';
+
+    const refCnt = document.getElementById('profRefCount');
+    if (refCnt) refCnt.textContent = String(appState.referralsCount || 0);
+
+    const refInp = document.getElementById('profRefLinkInput');
+    if (refInp && appState.serverId) {
+      refInp.value = window.location.origin + '/?ref=' + appState.serverId;
+    }
+
+    // Dynamic Rank Calculation
+    const xp = Number(appState.xp || 0);
+    let rName = 'Послушник', nextXp = 10000, prevXp = 0;
+    if (xp >= 100000) { rName = 'Владыка ONEX'; prevXp = 100000; nextXp = 100000; }
+    else if (xp >= 35000) { rName = 'Рыцарь Бездны'; prevXp = 35000; nextXp = 100000; }
+    else if (xp >= 10000) { rName = 'Страж Теней'; prevXp = 10000; nextXp = 35000; }
+
+    const pct = nextXp === prevXp ? 100 : Math.min(100, Math.max(2, Math.round(((xp - prevXp) / (nextXp - prevXp)) * 100)));
+    const rnEl = document.getElementById('profRankName');
+    const xfEl = document.getElementById('profXpFill');
+    const xcEl = document.getElementById('profXpCur');
+    const xnEl = document.getElementById('profXpNext');
+    if (rnEl) rnEl.textContent = rName;
+    if (xfEl) xfEl.style.width = pct + '%';
+    if (xcEl) xcEl.textContent = xp + ' XP';
+    if (xnEl) xnEl.textContent = nextXp + ' XP';
+  }
+
+  // Real Missions Progress inside Modal
+  MODALS.missions.html = () => {
+    const m = appState.missions || { crashBets: 0, crashDone: false, minerRounds: 0, minerDone: false, depDone: false };
+    return `
+      <img src="13.jpg" data-base="13" onerror="tryNextExt(this)" class="race-banner-img" alt="Награды за миссии">
+      <p style="margin-bottom:12px;">Выполняй ежедневные задания (сброс в 00:00 МСК) — осколки начисляются автоматически в <b>Кузницу Рун</b>:</p>
+      <div class="mission-item">
+        <div><strong>Испытание Бездны (${Math.min(10, m.crashBets || 0)}/10)</strong><span>Сделай 10 ставок в игре «Бездна (Краш)»</span></div>
+        <span class="mission-reward">${m.crashDone ? 'Выполнено ✓' : '+1 Осколок'}</span>
+      </div>
+      <div class="mission-item">
+        <div><strong>Страницы Гримуара (${Math.min(5, m.minerRounds || 0)}/5)</strong><span>Сыграй 5 раундов в игре «Гримуар»</span></div>
+        <span class="mission-reward">${m.minerDone ? 'Выполнено ✓' : '+1 Осколок'}</span>
+      </div>
+      <div class="mission-item">
+        <div><strong>Дар сокровищницы (${m.depDone ? '1/1' : '0/1'})</strong><span>Пополни баланс от 100 ₽</span></div>
+        <span class="mission-reward">${m.depDone ? 'Выполнено ✓' : '+1 Осколок'}</span>
+      </div>
+      <button class="hero-btn gold-btn" onclick="openModal('altar')">Открыть Кузницу Рун</button>
+    `;
+  };
+
+  // Update support poll endpoint to /api/support/messages (token-authenticated)
+  pollAdminSupportReplies = async function() {
+    if (!appState.sessionToken) return;
+    const d = await apiCall('/api/support/messages');
+    if (!d || !d.ok || !Array.isArray(d.messages)) return;
+    d.messages.forEach(m => {
+      if (Number(m.id) > lastSupportMsgId) {
+        lastSupportMsgId = Number(m.id);
+        if (m.sender === 'admin') {
+          _origAppendChat('bot', `<b style="color:#ffd982;">Оператор ONEX:</b><br>${m.message}`);
+        }
+      }
+    });
+  };
+
+  updateRealProfileMeta();
+  refreshUserFromServer();
 
 </script>
 
