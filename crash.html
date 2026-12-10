@@ -790,7 +790,9 @@
 
   const WAIT_MS = 5000;
   const CRASH_PAUSE_MS = 2500;
-  const SESSION_START_MS = Date.now();
+  // Global world anchor so every reload, tab, and player shares the exact same round
+  const GLOBAL_WORLD_EPOCH = 1765350000000;
+  const SESSION_START_MS = GLOBAL_WORLD_EPOCH;
 
   function computeRoundSpec(roundNum) {
     const rng = mulberry32(roundNum * 2654435761 + 1048291);
@@ -1045,6 +1047,14 @@
   }
 
   let smoothTipX = 40, smoothTipY = 180;
+  function rebuildHistoryBeforeRound(currentRoundNum) {
+    const arr = [];
+    for (let i = 1; i <= 14; i++) {
+      const r = currentRoundNum - i;
+      if (r >= 1) arr.push(computeRoundSpec(r).crashPoint);
+    }
+    return arr;
+  }
   let lastRecordedCrashRound = 0;
 
   function syncSharedRound(nowWallMs) {
@@ -1063,8 +1073,23 @@
       GAME.roundNum = rNum;
       GAME.spec = spec;
       GAME.explosionSparks = [];
-      smoothTipX = 40;
-      smoothTipY = 180;
+      if (prevRound === 0) {
+        GAME.history = rebuildHistoryBeforeRound(rNum);
+        renderHistory();
+      }
+      if (elapsedInRound >= WAIT_MS && elapsedInRound < WAIT_MS + spec.flyMs) {
+        const curM = Math.max(1.0, Math.pow(Math.E, 0.085 * ((elapsedInRound - WAIT_MS) / 1000)));
+        const prog = Math.min(1, (curM - 1) / 4.2);
+        const cEl = document.getElementById('abyssCanvas');
+        const rct = cEl ? cEl.getBoundingClientRect() : { width: 380, height: 255 };
+        const w = Math.max(240, rct.width || 380);
+        const h = Math.max(180, rct.height || 255);
+        smoothTipX = 36 + (w - 96) * Math.pow(prog, 0.72);
+        smoothTipY = (h - 42) - (h - 102) * Math.pow(prog, 0.84);
+      } else {
+        smoothTipX = 40;
+        smoothTipY = 180;
+      }
 
       if (GAME.myBet && GAME.myBet.roundNum !== rNum && !GAME.myBet.cashedOut) {
         GAME.myBet = null;
