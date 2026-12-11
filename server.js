@@ -1582,7 +1582,7 @@ app.get('/api/crash/state', (req, res) => {
 app.post('/api/crash/bet', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
-    if (amt < 10 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 10 ₽ до 100 000 ₽' });
+    if (amt < 1 || amt > 500) return res.status(400).json({ ok: false, error: 'Ставка в Краше от 1 ₽ до 500 ₽' });
 
     const isCurrentBetPhase = (GLOBAL_CRASH.phase === 'waiting' || GLOBAL_CRASH.phase === 'countdown');
     if (isCurrentBetPhase) {
