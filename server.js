@@ -237,7 +237,7 @@ async function initDb() {
     return 150 + Math.floor(Math.random() * 151); // 150..300 RUB
   }
 
-  const existingTourns = await sql`SELECT COUNT(*)::int AS cnt FROM tournaments`;
+  const existingTourns = await sql`SELECT COUNT(*)::int AS cnt FROM tournaments WHERE status = 'active'`;
   if (!existingTourns[0] || existingTourns[0].cnt === 0) {
     const nowMs = Date.now();
     const p3d = randomTournamentPrizeRub();
@@ -245,8 +245,8 @@ async function initDb() {
     await sql`
       INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
       VALUES
-        ('Испытание 3 дней: Гримуар', 'Гримуар', ${p3d + ' ₽'}, 10, 'Турнир на 3 дня — набери максимум выигрышей и забери фонд (150–300 ₽)!', '7', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()}),
-        ('Недельный поход: Бездна', 'Бездна (Краш)', ${p7d + ' ₽'}, 10, 'Турнир на 7 дней — борись за топ весь цикл и забери фонд (150–300 ₽)!', '8', ${nowMs + 7 * 86400000}, 'active', ${nowFormatted()})
+        ('Турнир 3 дня: Бездна', 'Бездна (Краш)', ${p3d + ' ₽'}, 10, 'Турнир на 3 дня — набери максимум выигрышей и раздели фонд (150–300 ₽)!', '7', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()}),
+        ('Турнир 7 дней: Алтарь', 'Алтарь Рун', ${p7d + ' ₽'}, 10, 'Турнир на 7 дней — борись за топ весь цикл и раздели фонд (150–300 ₽)!', '8', ${nowMs + 7 * 86400000}, 'active', ${nowFormatted()})
     `;
   }
 }
@@ -257,10 +257,23 @@ function hashPassword(pwd) {
 function genToken() {
   return crypto.randomBytes(24).toString('hex');
 }
+const PREFIX_POOL = ['104', '218', '349', '472', '586', '693', '751', '829', '947'];
+function makeDistinctPublicId(userId) {
+  const n = Math.max(1, Number(userId || 1));
+  const pfx = PREFIX_POOL[(n - 1) % PREFIX_POOL.length];
+  const tail = String((n * 37 + 109) % 900 + 100).slice(0, 3);
+  return Number(pfx + tail);
+}
+function maskNumericCode(seedVal) {
+  const n = Math.max(1, Number(seedVal || 1));
+  const pfx = PREFIX_POOL[(n * 3) % PREFIX_POOL.length];
+  return pfx + '****';
+}
 function maskUsername(name) {
-  const s = String(name || 'Player');
-  if (s.length <= 3) return s + '****';
-  return s.slice(0, 3) + '****';
+  let sum = 0;
+  const str = String(name || '1');
+  for (let i = 0; i < str.length; i++) sum += str.charCodeAt(i) * (i + 7);
+  return maskNumericCode(sum);
 }
 function parseJsonArr(val) {
   try {
@@ -281,7 +294,7 @@ function formatUserPayload(u, includeToken = false) {
   if (!u) return null;
   const payload = {
     id: u.id,
-    publicId: 100000 + Number(u.id),
+    publicId: makeDistinctPublicId(u.id),
     nickname: u.username,
     realBalance: Number(u.real_balance || 0),
     bonusBalance: Number(u.bonus_balance || 0),
@@ -406,12 +419,13 @@ async function updateMissionProgress(userId, type) {
   return spinsReward;
 }
 
-async function recordWinToFeed(username, gameName, winAmount, imgBase) {
+async function recordWinToFeed(username, gameName, winAmount, imgBase, userId = 1) {
   const amt = Number(winAmount || 0);
   if (amt > 0 && sql) {
+    const code = userId ? maskNumericCode(makeDistinctPublicId(userId)) : maskUsername(username);
     await sql`
       INSERT INTO big_wins (masked_user, game_name, amount, img_base, created_at)
-      VALUES (${maskUsername(username)}, ${gameName}, ${+amt.toFixed(2)}, ${imgBase || '3'}, ${nowFormatted()})
+      VALUES (${code}, ${gameName}, ${+amt.toFixed(2)}, ${imgBase || '3'}, ${nowFormatted()})
     `;
   }
 }
@@ -484,44 +498,186 @@ function calcTowerMult(diffKey, step1Based) {
 }
 
 // ===== AUTH & PROFILE =====
+
+// ===== GMAIL REGISTRATION OTP & AUTH =====
+const pendingGmailCodes = new Map(); // normalizedGmail -> { code, passwordHash, refId, claimRegBonus, expiresAt, attempts }
+
+function normalizeGmailAddress(raw) {
+  let s = String(raw || '').trim().toLowerCase();
+  if (!s.includes('@')) return '';
+  let [local, domain] = s.split('@');
+  if (domain === 'googlemail.com') domain = 'gmail.com';
+  if (domain !== 'gmail.com') return '';
+  if (local.includes('+')) local = local.split('+')[0];
+  local = local.replace(/\./g, '');
+  if (!local || local.length < 2) return '';
+  return `${local}@gmail.com`;
+}
+
+function isStrictGmail(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  return /^[a-z0-9._%+-]+@(gmail\.com|googlemail\.com)$/.test(s) && Boolean(normalizeGmailAddress(s));
+}
+
+async function deliverGmailCode(gmailAddr, code) {
+  // Optional Resend API if RESEND_API_KEY is set in env
+  if (process.env.RESEND_API_KEY) {
+    try {
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: process.env.MAIL_FROM || 'ONEX <onboarding@resend.dev>',
+          to: [gmailAddr],
+          subject: 'Код подтверждения регистрации ONEX',
+          html: `<p>Ваш код подтверждения для регистрации в <b>ONEX</b>: <b>${code}</b></p><p>Код действует 10 минут.</p>`
+        })
+      });
+      if (r.ok) return { sent: true, channel: 'email' };
+    } catch (e) {}
+  }
+  // Optional Gmail SMTP via nodemailer if installed & GMAIL_USER / GMAIL_APP_PASS set
+  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASS) {
+    try {
+      const nodemailer = require('nodemailer');
+      const transporter = nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASS }
+      });
+      await transporter.sendMail({
+        from: process.env.GMAIL_USER,
+        to: gmailAddr,
+        subject: 'Код подтверждения регистрации ONEX',
+        text: `Ваш код подтверждения ONEX: ${code}. Код действует 10 минут.`
+      });
+      return { sent: true, channel: 'email' };
+    } catch (e) {}
+  }
+  return { sent: false, channel: 'dev_hint' };
+}
+
+app.post('/api/auth/send-code', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const { email, password, refId, claimRegBonus } = req.body || {};
+    const rawMail = String(email || '').trim().toLowerCase();
+    const cleanPass = String(password || '').trim();
+    if (!isStrictGmail(rawMail)) {
+      return res.status(400).json({ ok: false, error: 'Регистрация доступна только через почту Gmail (@gmail.com)' });
+    }
+    if (cleanPass.length < 4) {
+      return res.status(400).json({ ok: false, error: 'Пароль должен быть не короче 4 символов' });
+    }
+    const normMail = normalizeGmailAddress(rawMail);
+    const existing = await sql`SELECT id FROM users WHERE LOWER(username) = ${rawMail} OR LOWER(username) = ${normMail} LIMIT 1`;
+    if (existing.length > 0) {
+      return res.status(409).json({ ok: false, error: 'Аккаунт с этим Gmail уже зарегистрирован — войдите по паролю' });
+    }
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    pendingGmailCodes.set(normMail, {
+      rawMail,
+      code,
+      passwordHash: hashPassword(cleanPass),
+      refId: refId || null,
+      claimRegBonus: Boolean(claimRegBonus),
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      attempts: 0
+    });
+
+    const delivery = await deliverGmailCode(rawMail, code);
+    res.json({
+      ok: true,
+      sent: delivery.sent,
+      devCode: delivery.sent ? undefined : code,
+      message: delivery.sent
+        ? `Код отправлен на ${rawMail}`
+        : `Код сформирован (SMTP не настроен на сервере): ${code}`
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: 'Ошибка отправки кода на Gmail' });
+  }
+});
+
+app.post('/api/auth/verify-register', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const { email, code } = req.body || {};
+    const rawMail = String(email || '').trim().toLowerCase();
+    const cleanCode = String(code || '').trim();
+    const normMail = normalizeGmailAddress(rawMail);
+    const rec = pendingGmailCodes.get(normMail);
+    if (!rec || Date.now() > rec.expiresAt) {
+      return res.status(400).json({ ok: false, error: 'Код истёк или не был запрошен — отправьте код заново' });
+    }
+    if (rec.attempts >= 5) {
+      pendingGmailCodes.delete(normMail);
+      return res.status(429).json({ ok: false, error: 'Превышено число попыток — запросите новый код' });
+    }
+    if (rec.code !== cleanCode) {
+      rec.attempts++;
+      return res.status(400).json({ ok: false, error: 'Неверный код подтверждения' });
+    }
+
+    pendingGmailCodes.delete(normMail);
+    const existing = await sql`SELECT id FROM users WHERE LOWER(username) = ${rec.rawMail} LIMIT 1`;
+    if (existing.length > 0) {
+      return res.status(409).json({ ok: false, error: 'Этот Gmail уже зарегистрирован' });
+    }
+
+    const token = genToken();
+    const rawRef = rec.refId ? parseInt(rec.refId, 10) : null;
+    const cleanRef = rawRef ? (rawRef >= 100000 ? rawRef - 100000 : rawRef) : null;
+    const initSpins = rec.claimRegBonus ? 2 : 1;
+
+    const created = await sql`
+      INSERT INTO users (username, password_hash, session_token, spins, referred_by, created_at)
+      VALUES (${rec.rawMail}, ${rec.passwordHash}, ${token}, ${initSpins}, ${cleanRef || null}, ${nowFormatted()})
+      RETURNING *
+    `;
+    const user = created[0];
+    if (cleanRef && cleanRef !== user.id) {
+      await sql`UPDATE users SET referrals_count = referrals_count + 1 WHERE id = ${cleanRef}`;
+    }
+    res.json({ ok: true, user: formatUserPayload(user, true) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: 'Ошибка завершения регистрации' });
+  }
+});
+
+function isValidEmailAddress(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim());
+}
+
 app.post('/api/auth', async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
-    const { mode, username, password, refId } = req.body || {};
-    const cleanUser = String(username || '').trim();
+    const { mode, username, email, password, refId, claimRegBonus } = req.body || {};
+    const rawEmail = String(email || username || '').trim().toLowerCase();
     const cleanPass = String(password || '').trim();
-    if (cleanUser.length < 2 || cleanPass.length < 4) {
-      return res.status(400).json({ ok: false, error: 'Укажите логин (от 2 символов) и пароль (от 4 символов)' });
+    if (!isValidEmailAddress(rawEmail)) {
+      return res.status(400).json({ ok: false, error: 'Введите корректный Email (например, player@mail.ru)' });
+    }
+    if (cleanPass.length < 4) {
+      return res.status(400).json({ ok: false, error: 'Пароль должен быть от 4 символов' });
     }
     const pHash = hashPassword(cleanPass);
     const token = genToken();
-    const found = await sql`SELECT * FROM users WHERE LOWER(username) = LOWER(${cleanUser}) LIMIT 1`;
+    const found = await sql`SELECT * FROM users WHERE LOWER(username) = LOWER(${rawEmail}) LIMIT 1`;
     let user = found[0];
     const rawRef = refId ? parseInt(refId, 10) : null;
     const cleanRef = rawRef ? (rawRef >= 100000 ? rawRef - 100000 : rawRef) : null;
 
     if (mode === 'register') {
-      if (user) return res.status(409).json({ ok: false, error: 'Такой логин уже занят' });
-      const created = await sql`
-        INSERT INTO users (username, password_hash, session_token, referred_by, created_at)
-        VALUES (${cleanUser}, ${pHash}, ${token}, ${cleanRef || null}, ${nowFormatted()})
-        RETURNING *
-      `;
-      user = created[0];
-      if (cleanRef && cleanRef !== user.id) {
-        await sql`UPDATE users SET referrals_count = referrals_count + 1 WHERE id = ${cleanRef}`;
-      }
+      return res.status(400).json({ ok: false, error: 'Регистрация проходит через код подтверждения на Gmail' });
     } else {
       if (!user) {
-        const created = await sql`
-          INSERT INTO users (username, password_hash, session_token, referred_by, created_at)
-          VALUES (${cleanUser}, ${pHash}, ${token}, ${cleanRef || null}, ${nowFormatted()})
-          RETURNING *
-        `;
-        user = created[0];
-        if (cleanRef && cleanRef !== user.id) {
-          await sql`UPDATE users SET referrals_count = referrals_count + 1 WHERE id = ${cleanRef}`;
-        }
+        return res.status(404).json({ ok: false, error: 'Аккаунт с таким Email не найден — зарегистрируйтесь' });
       } else if (user.password_hash !== pHash) {
         return res.status(401).json({ ok: false, error: 'Неверный пароль' });
       } else {
@@ -658,7 +814,17 @@ app.get('/api/tournaments', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, tournaments: [] });
     await rotateExpiredTournaments();
-    const rows = await sql`SELECT * FROM tournaments ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END, id DESC LIMIT 30`;
+    const activeCheck = await sql`SELECT COUNT(*)::int AS cnt FROM tournaments WHERE status = 'active'`;
+    if (!activeCheck[0] || activeCheck[0].cnt === 0) {
+      const nowMs = Date.now();
+      await sql`
+        INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
+        VALUES
+          ('Турнир 3 дня: Бездна', 'Бездна (Краш)', ${rollPrize150to300()}, 10, 'Турнир на 3 дня — набери максимум выигрышей и раздели фонд (150–300 ₽)!', '7', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()}),
+          ('Турнир 7 дней: Алтарь', 'Алтарь Рун', ${rollPrize150to300()}, 10, 'Турнир на 7 дней — борись за топ весь цикл и раздели фонд (150–300 ₽)!', '8', ${nowMs + 7 * 86400000}, 'active', ${nowFormatted()})
+      `;
+    }
+    const rows = await sql`SELECT * FROM tournaments WHERE status = 'active' ORDER BY id ASC LIMIT 20`;
     const enriched = [];
     for (const t of rows) {
       const lb = await sql`
@@ -699,8 +865,12 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Кэшбэк за этот понедельник уже получен' });
     }
     const cbAmount = 35 + Math.min(500, Math.round(Number(req.user.xp || 0) / 1000));
+    const wagerAdd = +(cbAmount * 2).toFixed(2);
     const updatedRows = await sql`
-      UPDATE users SET bonus_balance = bonus_balance + ${cbAmount}, wager_required = wager_required + ${+(cbAmount * 5).toFixed(2)}, last_cashback_date = ${todayMsk}
+      UPDATE users
+      SET bonus_balance = bonus_balance + ${cbAmount},
+          wager_required = wager_required + ${wagerAdd},
+          last_cashback_date = ${todayMsk}
       WHERE id = ${req.user.id} RETURNING *
     `;
     res.json({ ok: true, amount: cbAmount, user: formatUserPayload(updatedRows[0]) });
@@ -710,6 +880,21 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
 });
 
 // ===== SUPPORT & PARTNERSHIP CHAT =====
+app.post('/api/bonuses/cancel', requireUser, async (req, res) => {
+  try {
+    const updatedRows = await sql`
+      UPDATE users
+      SET bonus_balance = 0,
+          wager_required = 0,
+          wager_progress = 0
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка отмены бонуса' });
+  }
+});
+
 app.get('/api/support/messages', requireUser, async (req, res) => {
   try {
     const rows = await sql`
