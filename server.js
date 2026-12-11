@@ -252,7 +252,27 @@ async function initDb() {
 }
 
 function hashPassword(pwd) {
-  return crypto.createHash('sha256').update(String(pwd)).digest('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(pwd), salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPassword(pwd, storedHash) {
+  const s = String(storedHash || '');
+  if (!s) return false;
+  if (s.startsWith('scrypt:')) {
+    const parts = s.split(':');
+    if (parts.length !== 3) return false;
+    const [, salt, keyHex] = parts;
+    const derivedBuf = crypto.scryptSync(String(pwd), salt, 64);
+    const keyBuf = Buffer.from(keyHex, 'hex');
+    if (derivedBuf.length !== keyBuf.length) return false;
+    return crypto.timingSafeEqual(derivedBuf, keyBuf);
+  }
+  const legacySha = crypto.createHash('sha256').update(String(pwd)).digest('hex');
+  const a = Buffer.from(legacySha, 'hex');
+  const b = Buffer.from(s, 'hex');
+  return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
 }
 function genToken() {
   return crypto.randomBytes(24).toString('hex');
@@ -520,43 +540,40 @@ function isStrictGmail(raw) {
 }
 
 async function deliverGmailCode(gmailAddr, code) {
-  // Optional Resend API if RESEND_API_KEY is set in env
   if (process.env.RESEND_API_KEY) {
-    try {
-      const r = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          from: process.env.MAIL_FROM || 'ONEX <onboarding@resend.dev>',
-          to: [gmailAddr],
-          subject: 'Код подтверждения регистрации ONEX',
-          html: `<p>Ваш код подтверждения для регистрации в <b>ONEX</b>: <b>${code}</b></p><p>Код действует 10 минут.</p>`
-        })
-      });
-      if (r.ok) return { sent: true, channel: 'email' };
-    } catch (e) {}
-  }
-  // Optional Gmail SMTP via nodemailer if installed & GMAIL_USER / GMAIL_APP_PASS set
-  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASS) {
-    try {
-      const nodemailer = require('nodemailer');
-      const transporter = nodemailer.createTransport({
-        service: 'gmail',
-        auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASS }
-      });
-      await transporter.sendMail({
-        from: process.env.GMAIL_USER,
-        to: gmailAddr,
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: process.env.MAIL_FROM || 'ONEX <onboarding@resend.dev>',
+        to: [gmailAddr],
         subject: 'Код подтверждения регистрации ONEX',
-        text: `Ваш код подтверждения ONEX: ${code}. Код действует 10 минут.`
-      });
-      return { sent: true, channel: 'email' };
-    } catch (e) {}
+        html: `<p>Ваш код подтверждения для регистрации в <b>ONEX</b>: <b>${code}</b></p><p>Код действует 10 минут.</p>`
+      })
+    });
+    if (!r.ok) {
+      throw new Error('Resend delivery failed');
+    }
+    return { sent: true };
   }
-  return { sent: false, channel: 'dev_hint' };
+  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASS) {
+    const nodemailer = require('nodemailer');
+    const transporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASS }
+    });
+    await transporter.sendMail({
+      from: process.env.GMAIL_USER,
+      to: gmailAddr,
+      subject: 'Код подтверждения регистрации ONEX',
+      text: `Ваш код подтверждения ONEX: ${code}. Код действует 10 минут.`
+    });
+    return { sent: true };
+  }
+  return { sent: false };
 }
 
 app.post('/api/auth/send-code', async (req, res) => {
@@ -572,12 +589,26 @@ app.post('/api/auth/send-code', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Пароль должен быть не короче 4 символов' });
     }
     const normMail = normalizeGmailAddress(rawMail);
+    const prevRec = pendingGmailCodes.get(normMail);
+    if (prevRec && prevRec.lastSentAt && (Date.now() - prevRec.lastSentAt) < 60 * 1000) {
+      const waitSec = Math.ceil((60 * 1000 - (Date.now() - prevRec.lastSentAt)) / 1000);
+      return res.status(429).json({ ok: false, error: `Повторная отправка кода доступна через ${waitSec} сек.` });
+    }
+
     const existing = await sql`SELECT id FROM users WHERE LOWER(username) = ${rawMail} OR LOWER(username) = ${normMail} LIMIT 1`;
     if (existing.length > 0) {
       return res.status(409).json({ ok: false, error: 'Аккаунт с этим Gmail уже зарегистрирован — войдите по паролю' });
     }
 
     const code = String(Math.floor(100000 + Math.random() * 900000));
+    const delivery = await deliverGmailCode(rawMail, code);
+    if (!delivery.sent) {
+      return res.status(503).json({
+        ok: false,
+        error: 'На сервере не настроен почтовый сервис (RESEND_API_KEY или GMAIL_USER + GMAIL_APP_PASS)'
+      });
+    }
+
     pendingGmailCodes.set(normMail, {
       rawMail,
       code,
@@ -585,21 +616,18 @@ app.post('/api/auth/send-code', async (req, res) => {
       refId: refId || null,
       claimRegBonus: Boolean(claimRegBonus),
       expiresAt: Date.now() + 10 * 60 * 1000,
+      lastSentAt: Date.now(),
       attempts: 0
     });
 
-    const delivery = await deliverGmailCode(rawMail, code);
     res.json({
       ok: true,
-      sent: delivery.sent,
-      devCode: delivery.sent ? undefined : code,
-      message: delivery.sent
-        ? `Код отправлен на ${rawMail}`
-        : `Код сформирован (SMTP не настроен на сервере): ${code}`
+      sent: true,
+      message: `6-значный код отправлен на ${rawMail}`
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ ok: false, error: 'Ошибка отправки кода на Gmail' });
+    res.status(500).json({ ok: false, error: 'Не удалось отправить код на Gmail' });
   }
 });
 
@@ -678,7 +706,7 @@ app.post('/api/auth', async (req, res) => {
     } else {
       if (!user) {
         return res.status(404).json({ ok: false, error: 'Аккаунт с таким Email не найден — зарегистрируйтесь' });
-      } else if (user.password_hash !== pHash) {
+      } else if (!verifyPassword(cleanPass, user.password_hash)) {
         return res.status(401).json({ ok: false, error: 'Неверный пароль' });
       } else {
         const upd = await sql`UPDATE users SET session_token = ${token} WHERE id = ${user.id} RETURNING *`;
