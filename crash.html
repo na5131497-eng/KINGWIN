@@ -193,7 +193,7 @@
       width: 112px;
       height: 92px;
       left: 22%;
-      top: 74%;
+      top: 82%;
       transform: translate(-50%, -50%);
       transition: left 0.14s linear, top 0.18s ease-in, transform 0.22s ease;
       filter: drop-shadow(0 0 14px rgba(125, 211, 252, 0.45));
@@ -576,11 +576,14 @@
       roundId: 1,
       phase: 'countdown',
       mult: 1.0,
+      flyElapsedMs: 0,
+      expRate: 0.032,
       countdownLeftMs: 12000,
       history: [],
       bets: []
     };
     let lastPhase = '';
+    let localFlyStartPerf = 0;
 
     const stars = Array.from({ length: 28 }, () => ({
       x: Math.random(),
@@ -694,6 +697,9 @@
         }
 
         state = d;
+        if (d.phase === 'flying') {
+          localFlyStartPerf = performance.now() - Number(d.flyElapsedMs || 0);
+        }
         renderHud();
 
         const myBet = (state.bets || []).find(b => b.userId === myUserId);
@@ -724,17 +730,28 @@
       setAutoLockState(state.phase === 'flying');
 
       if (state.phase === 'countdown') {
+        const noBetsYet = Boolean(state.waitingForFirstBet) || betsArr.length === 0;
         const leftMs = Number(state.countdownLeftMs || 0);
-        mEl.textContent = (leftMs / 1000).toFixed(1) + 's';
-        mEl.style.color = '#ffd982';
-        sEl.textContent = 'Дракон сидит • Приём ставок';
-        cdTrack.style.display = 'block';
-        cdFill.style.width = Math.max(0, Math.min(100, (leftMs / 12000) * 100)) + '%';
+        mEl.style.display = 'block';
+        sEl.style.display = 'inline-block';
+
+        if (noBetsYet) {
+          mEl.textContent = '1.00x';
+          mEl.style.color = '#bae6fd';
+          sEl.textContent = 'Дракон ожидает первой ступени';
+          cdTrack.style.display = 'none';
+        } else {
+          mEl.textContent = (leftMs / 1000).toFixed(1) + 's';
+          mEl.style.color = '#bae6fd';
+          sEl.textContent = 'Дракон готовится к вылету';
+          cdTrack.style.display = 'block';
+          cdFill.style.width = Math.max(0, Math.min(100, (leftMs / 12000) * 100)) + '%';
+        }
 
         if (dBox) {
           dBox.className = 'dragon-actor sitting';
           dBox.style.left = '22%';
-          dBox.style.top = '74%';
+          dBox.style.top = '82%';
           dBox.style.transform = 'translate(-50%, -50%) rotate(0deg)';
         }
 
@@ -748,10 +765,10 @@
           btn.textContent = 'ПОСТАВИТЬ';
         }
       } else if (state.phase === 'flying') {
-        /* Во время полёта на графике только x и дракон; цвет цифр единый светло-голубой */
+        mEl.style.display = 'block';
         mEl.textContent = Number(state.mult).toFixed(2) + 'x';
         mEl.style.color = '#bae6fd';
-        sEl.textContent = '';
+        sEl.style.display = 'none';
         cdTrack.style.display = 'none';
 
         if (dBox) {
@@ -776,9 +793,11 @@
           btn.textContent = 'РАУНД ИДЁТ...';
         }
       } else {
+        mEl.style.display = 'block';
         mEl.textContent = Number(state.mult).toFixed(2) + 'x';
         mEl.style.color = '#bae6fd';
-        sEl.textContent = 'КРАШ — ДРАКОН УПАЛ!';
+        sEl.style.display = 'inline-block';
+        sEl.textContent = 'Дракон упал';
         cdTrack.style.display = 'none';
 
         if (dBox) {
@@ -875,13 +894,40 @@
       const H = canvas.height;
       ctx.clearRect(0, 0, W, H);
 
-      stars.forEach(s => {
-        const alpha = 0.2 + 0.35 * Math.abs(Math.sin(now * 0.0014 + s.ph));
-        ctx.fillStyle = `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      if (state.phase === 'flying' && localFlyStartPerf > 0) {
+        const rate = Number(state.expRate || 0.032);
+        const flySec = Math.max(0, (now - localFlyStartPerf) / 1000);
+        const smoothMult = Math.min(99.99, Math.pow(Math.E, rate * flySec));
+        state.mult = smoothMult;
+
+        const mEl = document.getElementById('multBig');
+        if (mEl) mEl.textContent = smoothMult.toFixed(2) + 'x';
+
+        const dBox = document.getElementById('dragonBox');
+        if (dBox) {
+          const p = Math.min(1, Math.max(0, (smoothMult - 1) / 5));
+          dBox.style.left = (24 + p * 52) + '%';
+          dBox.style.top = (68 - p * 44) + '%';
+          dBox.style.transform = `translate(-50%, -50%) rotate(${-10 - p * 12}deg)`;
+        }
+
+        const betsArr = state.bets || [];
+        const myBet = betsArr.find(b => b.userId === myUserId);
+        const btn = document.getElementById('actBtn');
+        if (btn && myBet && !myBet.cashedOut) {
+          btn.textContent = `ЗАБРАТЬ ${(Number(myBet.amount) * smoothMult).toFixed(2)} ₽`;
+        }
+      }
+
+      if (state.phase !== 'flying') {
+        stars.forEach(s => {
+          const alpha = 0.2 + 0.35 * Math.abs(Math.sin(now * 0.0014 + s.ph));
+          ctx.fillStyle = `rgba(186, 230, 253, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
 
       window.requestAnimationFrame(drawStageCanvas);
     }
