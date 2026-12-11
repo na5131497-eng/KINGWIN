@@ -7,8 +7,47 @@ const app = express();
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(__dirname));
 
+// ===== IN-MEMORY RATE LIMITER (ANTI-SPAM & ANTI-BRUTEFORCE) =====
+const rateBuckets = new Map();
+function makeRateLimiter(windowMs, maxHits, keyPrefix) {
+  return (req, res, next) => {
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    const key = `${keyPrefix}:${ip}`;
+    const now = Date.now();
+    let rec = rateBuckets.get(key);
+    if (!rec || now > rec.resetAt) {
+      rec = { count: 1, resetAt: now + windowMs };
+      rateBuckets.set(key, rec);
+    } else {
+      rec.count++;
+    }
+    if (rec.count > maxHits) {
+      return res.status(429).json({ ok: false, error: 'Слишком много запросов. Подождите немного.' });
+    }
+    next();
+  };
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of rateBuckets.entries()) {
+    if (now > v.resetAt) rateBuckets.delete(k);
+  }
+}, 60000);
+
+const authLimiter = makeRateLimiter(60 * 1000, 15, 'auth');
+const actionLimiter = makeRateLimiter(5 * 1000, 12, 'act');
+const adminLimiter = makeRateLimiter(60 * 1000, 30, 'adm');
+
+app.use('/api/auth', authLimiter);
+app.use('/api/crash/bet', actionLimiter);
+app.use('/api/crash/global-cashout', actionLimiter);
+app.use('/api/withdraw-request', actionLimiter);
+app.use('/api/deposit-request', actionLimiter);
+app.use('/api/promo/redeem', actionLimiter);
+app.use('/api/admin', adminLimiter);
+
 const DATABASE_URL = process.env.DATABASE_URL;
-const ADMIN_SECRET = process.env.ADMIN_SECRET || 'onex_admin_2026';
+const ADMIN_SECRET = process.env.ADMIN_SECRET || '56upahos_';
 const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const TG_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
 
@@ -315,25 +354,31 @@ async function addWagerProgress(userId, betAmt) {
 }
 
 async function spendUserBalance(userId, amount) {
-  const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
-  const u = rows[0];
-  if (!u || Number(u.is_banned || 0) === 1) return { ok: false, error: 'Аккаунт недоступен' };
-  const total = Number(u.real_balance) + Number(u.bonus_balance);
-  if (amount <= 0 || amount > total) return { ok: false, error: 'Недостаточно средств' };
-  let newReal = Number(u.real_balance);
-  let newBonus = Number(u.bonus_balance);
-  if (newReal >= amount) {
-    newReal = +(newReal - amount).toFixed(2);
-  } else {
-    const rem = amount - newReal;
-    newReal = 0;
-    newBonus = Math.max(0, +(newBonus - rem).toFixed(2));
+  const amt = +Number(amount || 0).toFixed(2);
+  if (!Number.isFinite(amt) || amt <= 0) {
+    return { ok: false, error: 'Некорректная сумма' };
   }
+  // Атомарное списание на уровне PostgreSQL — полностью исключает гонку запросов (Race Condition)
   const updatedRows = await sql`
-    UPDATE users SET real_balance = ${newReal}, bonus_balance = ${newBonus}
-    WHERE id = ${Number(userId)} RETURNING *
+    UPDATE users
+    SET
+      real_balance = CASE
+        WHEN real_balance >= ${amt} THEN ROUND((real_balance - ${amt})::numeric, 2)
+        ELSE 0
+      END,
+      bonus_balance = CASE
+        WHEN real_balance >= ${amt} THEN bonus_balance
+        ELSE GREATEST(0, ROUND((bonus_balance - (${amt} - real_balance))::numeric, 2))
+      END
+    WHERE id = ${Number(userId)}
+      AND COALESCE(is_banned, 0) = 0
+      AND (real_balance + bonus_balance) >= ${amt}
+    RETURNING *
   `;
-  const wRes = await addWagerProgress(userId, amount);
+  if (!updatedRows || updatedRows.length === 0) {
+    return { ok: false, error: 'Недостаточно средств или аккаунт недоступен' };
+  }
+  const wRes = await addWagerProgress(userId, amt);
   return { ok: true, user: (wRes && wRes.user) ? wRes.user : updatedRows[0] };
 }
 
