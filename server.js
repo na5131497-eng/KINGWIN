@@ -414,7 +414,7 @@ const activeMinerRounds = new Map(); // userId -> { bet, trapsCount, traps: Set,
 const activeTowerRounds = new Map(); // userId -> { bet, diff, cols, trapsCount, maxX, floor, layout: Array<Set>, mult }
 
 const CRASH_COUNTDOWN_MS = 12000;
-const CRASH_EXP_RATE = 0.032;
+const CRASH_EXP_RATE = 0.044;
 
 const TOWER_FLOORS = 8;
 const TOWER_DIFFS = {
@@ -1410,7 +1410,8 @@ const GLOBAL_CRASH = {
   crashPoint: 2.0,
   mult: 1.0,
   history: [1.64, 2.45, 1.28, 4.90, 1.92, 11.40, 1.45],
-  bets: new Map()
+  bets: new Map(),
+  nextBets: new Map()
 };
 
 function computeGlobalCrashPoint(totalBank, cashbox) {
@@ -1471,10 +1472,18 @@ async function tickGlobalCrash() {
   } else if (GLOBAL_CRASH.phase === 'crashed') {
     if (now - GLOBAL_CRASH.phaseStartMs >= 2800) {
       GLOBAL_CRASH.roundId++;
-      GLOBAL_CRASH.phase = 'waiting';
+      GLOBAL_CRASH.bets.clear();
+      if (GLOBAL_CRASH.nextBets.size > 0) {
+        for (const [uid, nb] of GLOBAL_CRASH.nextBets.entries()) {
+          GLOBAL_CRASH.bets.set(uid, nb);
+        }
+        GLOBAL_CRASH.nextBets.clear();
+        GLOBAL_CRASH.phase = 'countdown';
+      } else {
+        GLOBAL_CRASH.phase = 'waiting';
+      }
       GLOBAL_CRASH.phaseStartMs = now;
       GLOBAL_CRASH.mult = 1.0;
-      GLOBAL_CRASH.bets.clear();
     }
   }
 }
@@ -1516,39 +1525,57 @@ app.get('/api/crash/state', (req, res) => {
     expRate: CRASH_EXP_RATE,
     countdownLeftMs: GLOBAL_CRASH.phase === 'countdown' ? Math.max(0, CRASH_COUNTDOWN_MS - (now - GLOBAL_CRASH.phaseStartMs)) : CRASH_COUNTDOWN_MS,
     history: GLOBAL_CRASH.history,
-    bets: betsArr
+    bets: betsArr,
+    nextBets: Array.from(GLOBAL_CRASH.nextBets.values()).map(b => ({
+      userId: b.userId,
+      username: b.username,
+      amount: b.amount
+    }))
   });
 });
 
 app.post('/api/crash/bet', requireUser, async (req, res) => {
   try {
-    if (GLOBAL_CRASH.phase !== 'waiting' && GLOBAL_CRASH.phase !== 'countdown') {
-      return res.status(400).json({ ok: false, error: 'Ставки принимаются только до взлёта дракона!' });
-    }
     const amt = Number((req.body && req.body.amount) || 0);
     if (amt < 10 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 10 ₽ до 100 000 ₽' });
+
+    const isCurrentBetPhase = (GLOBAL_CRASH.phase === 'waiting' || GLOBAL_CRASH.phase === 'countdown');
+    if (isCurrentBetPhase) {
+      if (GLOBAL_CRASH.bets.has(req.user.id)) {
+        return res.status(400).json({ ok: false, error: 'Ставка уже принята — ожидайте взлёта' });
+      }
+    } else {
+      const activeBet = GLOBAL_CRASH.bets.get(req.user.id);
+      if (activeBet && !activeBet.cashedOut && GLOBAL_CRASH.phase === 'flying') {
+        return res.status(400).json({ ok: false, error: 'Сначала заберите текущую ставку' });
+      }
+      if (GLOBAL_CRASH.nextBets.has(req.user.id)) {
+        return res.status(400).json({ ok: false, error: 'Ставка на следующий раунд уже принята' });
+      }
+    }
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
     await adjustCashbox(amt);
-    const existing = GLOBAL_CRASH.bets.get(req.user.id);
-    if (existing) {
-      existing.amount = +(existing.amount + amt).toFixed(2);
+    const betObj = {
+      userId: req.user.id,
+      username: req.user.username,
+      amount: amt,
+      cashedOut: false,
+      cashMult: 0,
+      win: 0,
+      lossLogged: false
+    };
+
+    if (isCurrentBetPhase) {
+      GLOBAL_CRASH.bets.set(req.user.id, betObj);
+      if (GLOBAL_CRASH.phase === 'waiting') {
+        GLOBAL_CRASH.phase = 'countdown';
+        GLOBAL_CRASH.phaseStartMs = Date.now();
+      }
     } else {
-      GLOBAL_CRASH.bets.set(req.user.id, {
-        userId: req.user.id,
-        username: req.user.username,
-        amount: amt,
-        cashedOut: false,
-        cashMult: 0,
-        win: 0,
-        lossLogged: false
-      });
-    }
-    if (GLOBAL_CRASH.phase === 'waiting') {
-      GLOBAL_CRASH.phase = 'countdown';
-      GLOBAL_CRASH.phaseStartMs = Date.now();
+      GLOBAL_CRASH.nextBets.set(req.user.id, betObj);
     }
 
     const xpGain = Math.max(10, Math.round(amt / 2));
