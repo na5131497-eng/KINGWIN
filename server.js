@@ -414,7 +414,7 @@ const activeMinerRounds = new Map(); // userId -> { bet, trapsCount, traps: Set,
 const activeTowerRounds = new Map(); // userId -> { bet, diff, cols, trapsCount, maxX, floor, layout: Array<Set>, mult }
 
 const CRASH_COUNTDOWN_MS = 12000;
-const CRASH_EXP_RATE = 0.068;
+const CRASH_EXP_RATE = 0.032;
 
 const TOWER_FLOORS = 8;
 const TOWER_DIFFS = {
@@ -779,7 +779,7 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
   }
 });
 
-// ===== CRASH GAME USES GLOBAL SHARED MULTIPLAYER ENGINE (/api/crash/state, /api/crash/bet, /api/crash/global-cashout) =====
+// ===== SHARED MULTIPLAYER CRASH ENGINE IS BELOW (/api/crash/state, /api/crash/bet, /api/crash/global-cashout) =====
 
 // ===== AUTHORITATIVE MINER (ГРИМУАР) API =====
 app.post('/api/miner/start', requireUser, async (req, res) => {
@@ -1402,10 +1402,10 @@ app.post('/api/slot/spin', requireUser, async (req, res) => {
   }
 });
 
-// ===== GLOBAL SHARED MULTIPLAYER CRASH ENGINE =====
+// ===== GLOBAL SHARED MULTIPLAYER CRASH ENGINE (STRICT WAIT FOR FIRST BET) =====
 const GLOBAL_CRASH = {
   roundId: 1,
-  phase: 'countdown',
+  phase: 'waiting', // 'waiting' | 'countdown' | 'flying' | 'crashed'
   phaseStartMs: Date.now(),
   crashPoint: 2.0,
   mult: 1.0,
@@ -1426,7 +1426,17 @@ function computeGlobalCrashPoint(totalBank, cashbox) {
 
 async function tickGlobalCrash() {
   const now = Date.now();
+  if (GLOBAL_CRASH.phase === 'waiting') {
+    // Строго ждём первую ставку — раунд не начинается
+    GLOBAL_CRASH.mult = 1.0;
+    return;
+  }
   if (GLOBAL_CRASH.phase === 'countdown') {
+    if (GLOBAL_CRASH.bets.size === 0) {
+      GLOBAL_CRASH.phase = 'waiting';
+      GLOBAL_CRASH.mult = 1.0;
+      return;
+    }
     if (now - GLOBAL_CRASH.phaseStartMs >= CRASH_COUNTDOWN_MS) {
       let totalBank = 0;
       for (const b of GLOBAL_CRASH.bets.values()) totalBank += b.amount;
@@ -1459,9 +1469,9 @@ async function tickGlobalCrash() {
       GLOBAL_CRASH.mult = curM;
     }
   } else if (GLOBAL_CRASH.phase === 'crashed') {
-    if (now - GLOBAL_CRASH.phaseStartMs >= 2200) {
+    if (now - GLOBAL_CRASH.phaseStartMs >= 2800) {
       GLOBAL_CRASH.roundId++;
-      GLOBAL_CRASH.phase = 'countdown';
+      GLOBAL_CRASH.phase = 'waiting';
       GLOBAL_CRASH.phaseStartMs = now;
       GLOBAL_CRASH.mult = 1.0;
       GLOBAL_CRASH.bets.clear();
@@ -1500,8 +1510,11 @@ app.get('/api/crash/state', (req, res) => {
     ok: true,
     roundId: GLOBAL_CRASH.roundId,
     phase: GLOBAL_CRASH.phase,
+    waitingForFirstBet: GLOBAL_CRASH.phase === 'waiting' || betsArr.length === 0,
     mult: GLOBAL_CRASH.mult,
-    countdownLeftMs: GLOBAL_CRASH.phase === 'countdown' ? Math.max(0, CRASH_COUNTDOWN_MS - (now - GLOBAL_CRASH.phaseStartMs)) : 0,
+    flyElapsedMs: GLOBAL_CRASH.phase === 'flying' ? Math.max(0, now - GLOBAL_CRASH.phaseStartMs) : 0,
+    expRate: CRASH_EXP_RATE,
+    countdownLeftMs: GLOBAL_CRASH.phase === 'countdown' ? Math.max(0, CRASH_COUNTDOWN_MS - (now - GLOBAL_CRASH.phaseStartMs)) : CRASH_COUNTDOWN_MS,
     history: GLOBAL_CRASH.history,
     bets: betsArr
   });
@@ -1509,8 +1522,8 @@ app.get('/api/crash/state', (req, res) => {
 
 app.post('/api/crash/bet', requireUser, async (req, res) => {
   try {
-    if (GLOBAL_CRASH.phase !== 'countdown') {
-      return res.status(400).json({ ok: false, error: 'Ставки принимаются только во время отсчёта!' });
+    if (GLOBAL_CRASH.phase !== 'waiting' && GLOBAL_CRASH.phase !== 'countdown') {
+      return res.status(400).json({ ok: false, error: 'Ставки принимаются только до взлёта дракона!' });
     }
     const amt = Number((req.body && req.body.amount) || 0);
     if (amt < 10 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 10 ₽ до 100 000 ₽' });
@@ -1533,6 +1546,10 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
         lossLogged: false
       });
     }
+    if (GLOBAL_CRASH.phase === 'waiting') {
+      GLOBAL_CRASH.phase = 'countdown';
+      GLOBAL_CRASH.phaseStartMs = Date.now();
+    }
 
     const xpGain = Math.max(10, Math.round(amt / 2));
     await updateMissionProgress(req.user.id, 'crash');
@@ -1540,12 +1557,7 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
       WHERE id = ${req.user.id} RETURNING *
     `;
-    res.json({
-      ok: true,
-      roundId: GLOBAL_CRASH.roundId,
-      user: formatUserPayload(updatedRows[0]),
-      bets: Array.from(GLOBAL_CRASH.bets.values())
-    });
+    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка ставки в общем Краше' });
   }
