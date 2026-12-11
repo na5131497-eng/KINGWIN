@@ -851,10 +851,11 @@
       waitingForFirstBet: true,
       mult: 1.0,
       flyElapsedMs: 0,
-      expRate: 0.032,
+      expRate: 0.044,
       countdownLeftMs: 12000,
       history: [],
-      bets: []
+      bets: [],
+      nextBets: []
     };
 
     // Монотонный трекер множителя — никогда не откатывается назад
@@ -1116,10 +1117,11 @@
           dragonPos = { leftPct: 50, topPct: 41 };
         }
 
-        if (myBet) {
+        const myNextBet = (state.nextBets || []).find(b => b.userId === myUserId);
+        if (myBet || myNextBet) {
           btn.className = 'act-btn wait';
           btn.disabled = true;
-          btn.textContent = `В РАУНДЕ (${Math.round(myBet.amount)} ₽)`;
+          btn.textContent = 'ОЖИДАНИЕ';
         } else {
           btn.className = 'act-btn';
           btn.disabled = false;
@@ -1134,18 +1136,19 @@
 
         if (dBox) { dBox.className = 'dragon-actor'; dBox.style.opacity = '1'; }
 
+        const myNextBet = (state.nextBets || []).find(b => b.userId === myUserId);
         if (myBet && !myBet.cashedOut) {
           btn.className = 'act-btn cash';
           btn.disabled = false;
           btn.textContent = `ЗАБРАТЬ ${(Number(myBet.amount) * shownMult).toFixed(2)} ₽`;
-        } else if (myBet && myBet.cashedOut) {
+        } else if (myNextBet) {
           btn.className = 'act-btn wait';
           btn.disabled = true;
-          btn.textContent = `ЗАБРАНО +${Number(myBet.win).toFixed(2)} ₽`;
+          btn.textContent = 'ОЖИДАНИЕ';
         } else {
-          btn.className = 'act-btn wait';
-          btn.disabled = true;
-          btn.textContent = 'РАУНД ИДЁТ...';
+          btn.className = 'act-btn';
+          btn.disabled = false;
+          btn.textContent = 'ПОСТАВИТЬ';
         }
       } else {
         // Краш
@@ -1158,9 +1161,16 @@
           dBox.className = 'dragon-actor crashed';
         }
 
-        btn.className = 'act-btn wait';
-        btn.disabled = true;
-        btn.textContent = 'НОВЫЙ РАУНД...';
+        const myNextBet = (state.nextBets || []).find(b => b.userId === myUserId);
+        if (myNextBet) {
+          btn.className = 'act-btn wait';
+          btn.disabled = true;
+          btn.textContent = 'ОЖИДАНИЕ';
+        } else {
+          btn.className = 'act-btn';
+          btn.disabled = false;
+          btn.textContent = 'ПОСТАВИТЬ';
+        }
       }
 
       // История коэффициентов
@@ -1173,7 +1183,9 @@
       document.getElementById('playersList').innerHTML = sortedBets.length
         ? sortedBets.map(b => {
             const isMe = myUserId && b.userId === myUserId;
-            const initial = String(b.username || '?').trim().charAt(0).toUpperCase() || '?';
+            const pubIdStr = String(100000 + Number(b.userId || 0));
+            const maskedId = pubIdStr.slice(0, 3) + '****';
+            const initial = pubIdStr.charAt(0) || '#';
             const multStr = b.cashedOut ? `${Number(b.cashMult || 0).toFixed(2)}x` : '—';
             const winStr = b.cashedOut
               ? `+${Number(b.win || 0).toFixed(0)} ₽`
@@ -1182,7 +1194,7 @@
               <div class="p-row ${isMe ? 'me' : ''} ${b.cashedOut ? 'won' : ''}">
                 <div class="p-user">
                   <span class="p-ava"><img src="19.jpg" alt="" onerror="this.remove();this.parentNode.textContent='${initial}';" /></span>
-                  <span class="p-name">${b.username}${isMe ? ' (Вы)' : ''}</span>
+                  <span class="p-name">${maskedId}${isMe ? ' (Вы)' : ''}</span>
                 </div>
                 <div class="p-bet">${Number(b.amount).toFixed(0)} ₽</div>
                 <div class="p-mult">${multStr}</div>
@@ -1214,8 +1226,17 @@
         return;
       }
       const myBet = (state.bets || []).find(b => b.userId === myUserId);
+      const myNextBet = (state.nextBets || []).find(b => b.userId === myUserId);
 
-      if ((state.phase === 'waiting' || state.phase === 'countdown') && !myBet) {
+      if (state.phase === 'flying' && myBet && !myBet.cashedOut) {
+        await cashoutNow();
+        return;
+      }
+
+      const canPlaceCurrent = (state.phase === 'waiting' || state.phase === 'countdown') && !myBet;
+      const canPlaceNext = (state.phase === 'flying' || state.phase === 'crashed') && !myNextBet && !(state.phase === 'flying' && myBet && !myBet.cashedOut);
+
+      if (canPlaceCurrent || canPlaceNext) {
         const amt = Number(document.getElementById('betInput').value || 0);
         if (amt < 10) {
           alert('Минимальная ставка в Краше — 10 ₽');
@@ -1234,8 +1255,6 @@
         playBetSound();
         if (d.user) syncUserBalance(d.user);
         await pollCrash();
-      } else if (state.phase === 'flying' && myBet && !myBet.cashedOut) {
-        await cashoutNow();
       }
     }
 
@@ -1268,7 +1287,7 @@
       }
 
       if (state.phase === 'flying' && flyStartPerf > 0) {
-        const rate = Number(state.expRate || 0.032);
+        const rate = Number(state.expRate || 0.044);
         const flySec = Math.max(0, (now - flyStartPerf) / 1000);
         const calcM = Math.min(99.99, Math.pow(Math.E, rate * flySec));
         if (calcM > shownMult) {
