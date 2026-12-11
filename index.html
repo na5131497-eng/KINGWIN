@@ -3259,11 +3259,13 @@
     }
   }
 
+  let regPendingEmail = '';
+
   function openAuthModal(mode) {
     const titleEl = document.getElementById('modalTitle');
     const bodyEl = document.getElementById('modalBody');
     const isReg = mode === 'register';
-    titleEl.textContent = isReg ? 'Регистрация' : 'Вход';
+    titleEl.textContent = isReg ? 'Регистрация через Gmail' : 'Вход';
 
     const regBannerHtml = isReg ? `
       <div class="auth-banner-card" id="regBonusBannerCard" onclick="toggleRegBonusBanner()">
@@ -3280,19 +3282,114 @@
     ` : '';
 
     const switchHtml = isReg
-      ? `<div class="auth-switch-link">Уже есть аккаунт? <button type="button" onclick="openAuthModal('login')">Войти</button></div>`
-      : `<div class="auth-switch-link">Нет аккаунта? <button type="button" onclick="openAuthModal('register')">Зарегистрироваться</button></div>`;
+      ? `<div class="auth-switch-link">Уже есть аккаунт? <button type="button" onclick="openAuthModal('login')">Войти по паролю</button></div>`
+      : `<div class="auth-switch-link">Нет аккаунта? <button type="button" onclick="openAuthModal('register')">Зарегистрироваться через Gmail</button></div>`;
 
-    bodyEl.innerHTML = `
-      ${regBannerHtml}
-      <label class="set-field-label">Email</label>
-      <input type="email" class="set-input" id="authLoginInput" placeholder="Введите ваш Email" autocomplete="email">
-      <label class="set-field-label">Пароль</label>
-      <input type="password" class="set-input" id="authPassInput" placeholder="Пароль (от 4 символов)" autocomplete="current-password">
-      <button class="hero-btn gold-btn" onclick="submitAuth('${mode}')">${isReg ? 'Зарегистрироваться' : 'Войти'}</button>
-      ${switchHtml}
-    `;
+    if (isReg) {
+      bodyEl.innerHTML = `
+        ${regBannerHtml}
+        <label class="set-field-label">Gmail (только @gmail.com)</label>
+        <input type="email" class="set-input" id="authLoginInput" placeholder="name@gmail.com" autocomplete="email">
+        <label class="set-field-label">Придумайте пароль</label>
+        <input type="password" class="set-input" id="authPassInput" placeholder="Пароль (от 4 символов)" autocomplete="new-password">
+        <div id="regCodeStepBox" style="display:none;margin-bottom:10px;">
+          <label class="set-field-label">Код из Gmail (6 цифр)</label>
+          <input type="text" inputmode="numeric" maxlength="6" class="set-input" id="authCodeInput" placeholder="Введите 6-значный код">
+          <div id="regCodeHint" style="font-size:11.5px;color:var(--gold-bright);margin-bottom:8px;"></div>
+          <button type="button" class="hero-btn green-btn" onclick="confirmGmailRegistration()">Подтвердить код и создать аккаунт</button>
+        </div>
+        <button type="button" class="hero-btn gold-btn" id="sendGmailCodeBtn" onclick="requestGmailCode()">Отправить код на Gmail</button>
+        ${switchHtml}
+      `;
+    } else {
+      bodyEl.innerHTML = `
+        <label class="set-field-label">Gmail</label>
+        <input type="email" class="set-input" id="authLoginInput" placeholder="name@gmail.com" autocomplete="email">
+        <label class="set-field-label">Пароль</label>
+        <input type="password" class="set-input" id="authPassInput" placeholder="Ваш пароль" autocomplete="current-password">
+        <button type="button" class="hero-btn gold-btn" onclick="submitAuth('login')">Войти</button>
+        ${switchHtml}
+      `;
+    }
     document.getElementById('modalBackdrop').classList.add('open');
+  }
+
+  function isGmailOnly(val) {
+    return /^[a-z0-9._%+-]+@(gmail\.com|googlemail\.com)$/i.test(String(val || '').trim());
+  }
+
+  async function requestGmailCode() {
+    const mailVal = (document.getElementById('authLoginInput').value || '').trim().toLowerCase();
+    const pass = (document.getElementById('authPassInput').value || '').trim();
+    if (!isGmailOnly(mailVal)) {
+      alert('Укажите почту Gmail (@gmail.com)');
+      return;
+    }
+    if (pass.length < 4) {
+      alert('Пароль должен быть от 4 символов');
+      return;
+    }
+    const refId = localStorage.getItem('onex_ref_id') || null;
+    const r = await apiCall('/api/auth/send-code', {
+      email: mailVal,
+      password: pass,
+      refId,
+      claimRegBonus: Boolean(regBonusEnabled)
+    });
+    if (!r || !r.ok) {
+      alert((r && r.error) || 'Не удалось отправить код на Gmail');
+      return;
+    }
+    regPendingEmail = mailVal;
+    const stepBox = document.getElementById('regCodeStepBox');
+    const hintEl = document.getElementById('regCodeHint');
+    if (stepBox) stepBox.style.display = 'block';
+    if (hintEl) hintEl.textContent = r.message || ('Код отправлен на ' + mailVal);
+    showTopRightToast('Код отправлен', 'Проверьте входящие на ' + mailVal);
+  }
+
+  async function confirmGmailRegistration() {
+    const mailVal = regPendingEmail || (document.getElementById('authLoginInput').value || '').trim().toLowerCase();
+    const codeVal = (document.getElementById('authCodeInput').value || '').trim();
+    if (!isGmailOnly(mailVal)) {
+      alert('Укажите почту Gmail');
+      return;
+    }
+    if (!/^\d{6}$/.test(codeVal)) {
+      alert('Введите 6-значный код из письма');
+      return;
+    }
+    const apiRes = await apiCall('/api/auth/verify-register', { email: mailVal, code: codeVal });
+    if (!apiRes || !apiRes.ok || !apiRes.user) {
+      alert((apiRes && apiRes.error) || 'Ошибка подтверждения кода');
+      return;
+    }
+    appState.serverId = apiRes.user.id;
+    appState.publicId = apiRes.user.publicId;
+    appState.sessionToken = apiRes.user.sessionToken || '';
+    appState.nickname = apiRes.user.nickname;
+    appState.realBalance = apiRes.user.realBalance;
+    appState.bonusBalance = apiRes.user.bonusBalance;
+    appState.wagerRequired = apiRes.user.wagerRequired || 0;
+    appState.wagerProgress = apiRes.user.wagerProgress || 0;
+    appState.xp = apiRes.user.xp;
+    appState.spins = apiRes.user.spins;
+    appState.runeCounts = apiRes.user.runeCounts;
+    appState.gamesPlayed = apiRes.user.gamesPlayed || 0;
+    appState.totalWon = apiRes.user.totalWon || 0;
+    appState.referralsCount = apiRes.user.referralsCount || 0;
+    appState.refEarned = apiRes.user.refEarned || 0;
+    appState.partnerPct = apiRes.user.partnerPct || 0;
+    appState.missions = apiRes.user.missions || appState.missions;
+    appState.loggedIn = true;
+    saveState();
+    closeModal();
+    if (regBonusEnabled) {
+      showTopRightToast('Регистрация завершена', 'Бонус +100% от 100 ₽ готов к активации');
+      openDepositModal('welcome100');
+    } else {
+      showTopRightToast('Готово', 'Аккаунт создан: ' + appState.nickname);
+    }
   }
 
   function logoutUser() {
@@ -3456,29 +3553,22 @@
     } catch (e) { return null; }
   }
 
-  function isValidEmail(val) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(val || '').trim());
-  }
-
   async function submitAuth(mode) {
     const emailVal = (document.getElementById('authLoginInput').value || '').trim().toLowerCase();
     const pass = (document.getElementById('authPassInput').value || '').trim();
-    if (!isValidEmail(emailVal)) {
-      alert('Введите корректный Email (например, name@example.com)');
+    if (!isGmailOnly(emailVal)) {
+      alert('Вход доступен только по почте Gmail (@gmail.com)');
       return;
     }
     if (pass.length < 4) {
       alert('Укажите пароль (от 4 символов)');
       return;
     }
-    const refId = localStorage.getItem('onex_ref_id') || null;
     const apiRes = await apiCall('/api/auth', {
-      mode,
+      mode: 'login',
       email: emailVal,
       username: emailVal,
-      password: pass,
-      refId,
-      claimRegBonus: mode === 'register' ? Boolean(regBonusEnabled) : false
+      password: pass
     });
     if (apiRes && apiRes.ok && apiRes.user) {
       appState.serverId = apiRes.user.id;
