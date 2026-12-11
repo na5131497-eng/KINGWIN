@@ -254,12 +254,12 @@
 
     .dragon-actor {
       position: absolute;
-      width: 112px;
-      height: 92px;
+      width: 108px;
+      height: 88px;
       left: 50%;
       top: 44%;
       transform: translate(-50%, -50%);
-      transition: left 0.16s linear, top 0.16s linear, transform 0.22s ease;
+      transition: left 0.14s linear, top 0.14s linear, transform 0.2s ease, opacity 0.25s ease;
       filter: drop-shadow(0 0 14px rgba(139, 92, 246, 0.55));
     }
 
@@ -297,7 +297,7 @@
 
     .mult-val {
       font-family: 'Montserrat', sans-serif;
-      font-size: 56px;
+      font-size: 40px;
       font-weight: 900;
       color: #ffffff;
       letter-spacing: -1px;
@@ -669,7 +669,7 @@
       }
 
       .mult-val {
-        font-size: 72px;
+        font-size: 52px;
       }
 
       .dragon-actor {
@@ -844,6 +844,12 @@
     let flyStartPerf = 0;
     let shownMult = 1.0;
 
+    // Позиция дракона и состояние падения + взрыва
+    let dragonPos = { leftPct: 50, topPct: 41 };
+    let crashAnim = { active: false, roundId: -1, startPerf: 0, startLeft: 50, startTop: 50, exploded: false };
+    let explosionParticles = [];
+    let shockwaves = [];
+
     function syncUserBalance(user) {
       if (!user) return;
       if (user.id) myUserId = user.id;
@@ -940,11 +946,61 @@
     // Цвета истории по диапазонам
     function histClass(m) {
       const v = Number(m || 0);
-      if (v < 1.50) return 'h-red';      // 0.00x - 1.49x
-      if (v < 2.00) return 'h-yellow';   // 1.50x - 1.99x
-      if (v < 4.00) return 'h-blue';     // 2.00x - 3.99x
-      if (v < 10.00) return 'h-purple';  // 4.00x - 9.99x
-      return 'h-gold';                   // 10.00x - 99.99x
+      if (v < 1.50) return 'h-red';      // 0.00x - 1.49x Красный
+      if (v < 4.00) return 'h-blue';     // 1.50x - 3.99x Синий
+      if (v < 10.00) return 'h-purple';  // 4.00x - 9.99x Фиолетовый
+      return 'h-gold';                   // 10.00x - 99.99x Золотой
+    }
+
+    // Звук ТОЛЬКО на кнопки «Поставить» и «Забрать»
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playBetSound() {
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(420, ctx.currentTime);
+        o.frequency.exponentialRampToValueAtTime(580, ctx.currentTime + 0.08);
+        g.gain.setValueAtTime(0.08, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start();
+        o.stop(ctx.currentTime + 0.1);
+      } catch (e) {}
+    }
+
+    function playCashoutSound() {
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        [587.33, 880].forEach((freq, i) => {
+          const o = ctx.createOscillator();
+          const g = ctx.createGain();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(freq, now + i * 0.07);
+          g.gain.setValueAtTime(0.09, now + i * 0.07);
+          g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.18);
+          o.connect(g);
+          g.connect(ctx.destination);
+          o.start(now + i * 0.07);
+          o.stop(now + i * 0.07 + 0.18);
+        });
+      } catch (e) {}
     }
 
     async function loadMe() {
@@ -965,23 +1021,35 @@
 
         state = d;
 
-        if (d.phase === 'countdown') {
+        if (d.phase === 'waiting' || d.phase === 'countdown') {
           flyRoundId = -1;
           flyStartPerf = 0;
           shownMult = 1.0;
           autoCashoutSentRound = -1;
+          crashAnim.active = false;
+          crashAnim.exploded = false;
         } else if (d.phase === 'flying') {
+          crashAnim.active = false;
           if (flyRoundId !== d.roundId) {
             flyRoundId = d.roundId;
             flyStartPerf = performance.now() - Number(d.flyElapsedMs || 0);
             shownMult = Math.max(1.0, Number(d.mult || 1.0));
           } else {
-            // Только вверх — никогда не откатываемся назад
             const srvM = Number(d.mult || 1.0);
             if (srvM > shownMult) shownMult = srvM;
           }
         } else if (d.phase === 'crashed') {
           shownMult = Number(d.mult || shownMult);
+          if (crashAnim.roundId !== d.roundId) {
+            crashAnim = {
+              active: true,
+              roundId: d.roundId,
+              startPerf: performance.now(),
+              startLeft: dragonPos.leftPct,
+              startTop: dragonPos.topPct,
+              exploded: false
+            };
+          }
         }
 
         renderStaticUI();
@@ -1009,8 +1077,8 @@
       const dBox = document.getElementById('dragonBox');
       const btn = document.getElementById('actBtn');
 
-      if (state.phase === 'countdown') {
-        const noBets = Boolean(state.waitingForFirstBet) || betsArr.length === 0;
+      if (state.phase === 'waiting' || state.phase === 'countdown') {
+        const noBets = state.phase === 'waiting' || Boolean(state.waitingForFirstBet) || betsArr.length === 0;
         prepWrap.style.display = 'flex';
         multCenter.style.display = 'none';
         crashCaption.style.display = 'none';
@@ -1027,9 +1095,11 @@
 
         if (dBox) {
           dBox.className = 'dragon-actor sitting';
+          dBox.style.opacity = '1';
           dBox.style.left = '50%';
           dBox.style.top = '41%';
           dBox.style.transform = 'translate(-50%, -50%) rotate(0deg)';
+          dragonPos = { leftPct: 50, topPct: 41 };
         }
 
         if (myBet) {
@@ -1048,7 +1118,7 @@
         crashCaption.style.display = 'none';
         multVal.textContent = shownMult.toFixed(2) + 'x';
 
-        if (dBox) dBox.className = 'dragon-actor';
+        if (dBox) { dBox.className = 'dragon-actor'; dBox.style.opacity = '1'; }
 
         if (myBet && !myBet.cashedOut) {
           btn.className = 'act-btn cash';
@@ -1072,8 +1142,6 @@
 
         if (dBox) {
           dBox.className = 'dragon-actor crashed';
-          dBox.style.left = '62%';
-          dBox.style.top = '88%';
         }
 
         btn.className = 'act-btn wait';
@@ -1119,6 +1187,7 @@
       });
       const d = await res.json();
       if (!d || !d.ok) return;
+      playCashoutSound();
       if (d.user) syncUserBalance(d.user);
       await pollCrash();
     }
@@ -1131,7 +1200,7 @@
       }
       const myBet = (state.bets || []).find(b => b.userId === myUserId);
 
-      if (state.phase === 'countdown' && !myBet) {
+      if ((state.phase === 'waiting' || state.phase === 'countdown') && !myBet) {
         const amt = Number(document.getElementById('betInput').value || 0);
         if (amt < 10) {
           alert('Минимальная ставка в Краше — 10 ₽');
@@ -1147,6 +1216,7 @@
           alert((d && d.error) || 'Ошибка ставки');
           return;
         }
+        playBetSound();
         if (d.user) syncUserBalance(d.user);
         await pollCrash();
       } else if (state.phase === 'flying' && myBet && !myBet.cashedOut) {
@@ -1162,15 +1232,35 @@
       ph: Math.random() * Math.PI * 2
     }));
 
+    function spawnExplosion(x, y) {
+      shockwaves.push({ x, y, r: 8, maxR: 115, alpha: 0.95, color: '#ffd982' });
+      shockwaves.push({ x, y, r: 4, maxR: 82, alpha: 0.85, color: '#ef4444' });
+      const palette = ['#ffd982', '#f97316', '#ef4444', '#c084fc', '#ffffff'];
+      for (let i = 0; i < 46; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 1.4 + Math.random() * 5.2;
+        explosionParticles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 0.8,
+          r: 2 + Math.random() * 3.8,
+          life: 1,
+          decay: 0.018 + Math.random() * 0.02,
+          color: palette[Math.floor(Math.random() * palette.length)]
+        });
+      }
+    }
+
     function frameLoop(now) {
       const canvas = document.getElementById('bgCanvas');
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        const W = canvas.width;
-        const H = canvas.height;
+      const ctx = canvas ? canvas.getContext('2d') : null;
+      const W = canvas ? canvas.width : 600;
+      const H = canvas ? canvas.height : 360;
+
+      if (ctx) {
         ctx.clearRect(0, 0, W, H);
 
-        if (state.phase !== 'flying') {
+        if (state.phase === 'waiting' || state.phase === 'countdown') {
           stars.forEach(s => {
             const alpha = 0.18 + 0.32 * Math.abs(Math.sin(now * 0.0014 + s.ph));
             ctx.fillStyle = `rgba(212, 168, 83, ${alpha.toFixed(3)})`;
@@ -1192,12 +1282,55 @@
         const multVal = document.getElementById('multVal');
         if (multVal) multVal.textContent = shownMult.toFixed(2) + 'x';
 
+        const p = Math.min(1, Math.max(0, (shownMult - 1) / 5));
+        const leftPct = 18 + p * 60;
+        const topPct = 76 - p * 52;
+        dragonPos = { leftPct, topPct };
+
         const dBox = document.getElementById('dragonBox');
         if (dBox) {
-          const p = Math.min(1, Math.max(0, (shownMult - 1) / 5));
-          dBox.style.left = (22 + p * 56) + '%';
-          dBox.style.top = (72 - p * 46) + '%';
-          dBox.style.transform = `translate(-50%, -50%) rotate(${-10 - p * 12}deg)`;
+          dBox.style.opacity = '1';
+          dBox.style.left = leftPct + '%';
+          dBox.style.top = topPct + '%';
+          dBox.style.transform = `translate(-50%, -50%) rotate(${-10 - p * 14}deg)`;
+        }
+
+        // Красивая светящаяся полоса графика, летящая за драконом
+        if (ctx) {
+          const startX = W * 0.04;
+          const startY = H * 0.88;
+          const tipX = W * (leftPct / 100);
+          const tipY = H * (topPct / 100);
+          const cpX = startX + (tipX - startX) * 0.62;
+          const cpY = startY;
+
+          const fillGrad = ctx.createLinearGradient(0, tipY, 0, startY);
+          fillGrad.addColorStop(0, 'rgba(139, 92, 246, 0.34)');
+          fillGrad.addColorStop(0.65, 'rgba(212, 168, 83, 0.10)');
+          fillGrad.addColorStop(1, 'rgba(7, 5, 13, 0)');
+          ctx.fillStyle = fillGrad;
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.quadraticCurveTo(cpX, cpY, tipX, tipY);
+          ctx.lineTo(tipX, startY);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.save();
+          const lineGrad = ctx.createLinearGradient(startX, startY, tipX, tipY);
+          lineGrad.addColorStop(0, '#7c3aed');
+          lineGrad.addColorStop(0.6, '#c084fc');
+          lineGrad.addColorStop(1, '#ffd982');
+          ctx.strokeStyle = lineGrad;
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.shadowColor = 'rgba(255, 217, 130, 0.75)';
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.quadraticCurveTo(cpX, cpY, tipX, tipY);
+          ctx.stroke();
+          ctx.restore();
         }
 
         const betsArr = state.bets || [];
@@ -1215,6 +1348,68 @@
             cashoutNow();
           }
         }
+      } else if (state.phase === 'crashed' && crashAnim.active) {
+        // Плавное падение дракона вниз (0..620 мс), затем взрыв
+        const elapsed = now - crashAnim.startPerf;
+        const fallDur = 620;
+        const t = Math.min(1, Math.max(0, elapsed / fallDur));
+        const easeIn = t * t;
+
+        const curLeft = crashAnim.startLeft + t * 8;
+        const curTop = crashAnim.startTop + (86 - crashAnim.startTop) * easeIn;
+        const dBox = document.getElementById('dragonBox');
+
+        if (t < 1) {
+          if (dBox) {
+            dBox.style.opacity = '1';
+            dBox.style.left = curLeft + '%';
+            dBox.style.top = curTop + '%';
+            dBox.style.transform = `translate(-50%, -50%) rotate(${(t * 115).toFixed(1)}deg) scale(${(1 - t * 0.12).toFixed(2)})`;
+          }
+        } else {
+          if (!crashAnim.exploded) {
+            crashAnim.exploded = true;
+            spawnExplosion(W * (curLeft / 100), H * (curTop / 100));
+          }
+          if (dBox) {
+            dBox.style.opacity = '0';
+          }
+        }
+      }
+
+      // Отрисовка взрыва (ударные волны + искры)
+      if (ctx) {
+        shockwaves = shockwaves.filter(sw => sw.alpha > 0.03);
+        shockwaves.forEach(sw => {
+          sw.r += (sw.maxR - sw.r) * 0.14;
+          sw.alpha *= 0.91;
+          ctx.save();
+          ctx.strokeStyle = sw.color;
+          ctx.globalAlpha = sw.alpha;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        explosionParticles = explosionParticles.filter(pt => pt.life > 0.03);
+        explosionParticles.forEach(pt => {
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.vy += 0.12;
+          pt.vx *= 0.97;
+          pt.life -= pt.decay;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, pt.life);
+          ctx.fillStyle = pt.color;
+          ctx.shadowColor = pt.color;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r * pt.life, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
       }
 
       window.requestAnimationFrame(frameLoop);
