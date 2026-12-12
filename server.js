@@ -503,13 +503,21 @@ const TOWER_DIFFS = {
   hard: { cols: 3, traps: 2, maxX: 100 }
 };
 
+const MINER_3_MULTS = [
+  1.08, 1.23, 1.40, 1.63, 1.90, 2.24, 2.67, 3.21, 3.90, 4.80, 6.00,
+  7.63, 9.92, 13.24, 18.20, 26.01, 39.01, 61.40, 109.20, 217.30, 546.25, 2120.00
+];
+
 function calcMinerMult(openedCount, trapsCount) {
   if (openedCount <= 0) return 1.0;
+  if (Number(trapsCount) === 3 && openedCount <= MINER_3_MULTS.length) {
+    return MINER_3_MULTS[openedCount - 1];
+  }
   let prob = 1.0;
   for (let i = 0; i < openedCount; i++) {
     prob *= (25 - trapsCount - i) / (25 - i);
   }
-  return Math.max(1.01, +(0.97 / prob).toFixed(2));
+  return Math.max(1.01, +(0.95 / prob).toFixed(2));
 }
 
 function calcTowerMult(diffKey, step1Based) {
