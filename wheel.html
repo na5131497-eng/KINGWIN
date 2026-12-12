@@ -1499,68 +1499,16 @@
     let soundMuted = localStorage.getItem('onex_rift_muted') === '1';
     let audioCtx = null;
     let noiseBuf = null;
-    let bgMusicTimer = null;
-    let bgStepIdx = 0;
-
     function updateSoundUI() {
       const btn = document.getElementById('soundBtn');
       if (btn) btn.textContent = soundMuted ? '🔇' : '🔊';
-      if (soundMuted) stopBgMusic();
-      else if (audioCtx && audioCtx.state === 'running') startBgMusic();
     }
+    updateSoundUI();
 
     function toggleSound() {
       soundMuted = !soundMuted;
       localStorage.setItem('onex_rift_muted', soundMuted ? '1' : '0');
       updateSoundUI();
-      if (!soundMuted) {
-        ensureAudio();
-        startBgMusic();
-      }
-    }
-
-    // Лёгкий тёмный мистический арпеджио-эмбиент под стиль «Разлома Бездны» (не давит и не мешает)
-    function startBgMusic() {
-      if (soundMuted || bgMusicTimer) return;
-      const ctx = ensureAudio();
-      if (!ctx) return;
-      // Минорный тёмный аркановый паттерн в D minor / Bb / Gm (Гц)
-      const notes = [146.83, 220.00, 174.61, 261.63, 130.81, 196.00, 174.61, 220.00];
-      bgMusicTimer = setInterval(() => {
-        if (soundMuted || !audioCtx || audioCtx.state !== 'running') return;
-        try {
-          const t = audioCtx.currentTime;
-          const freq = notes[bgStepIdx % notes.length];
-          bgStepIdx++;
-
-          const o = audioCtx.createOscillator();
-          const f = audioCtx.createBiquadFilter();
-          const g = audioCtx.createGain();
-
-          o.type = 'triangle';
-          o.frequency.setValueAtTime(freq, t);
-
-          f.type = 'lowpass';
-          f.frequency.setValueAtTime(520, t);
-
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.linearRampToValueAtTime(0.018, t + 0.06);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + 0.44);
-
-          o.connect(f);
-          f.connect(g);
-          g.connect(audioCtx.destination);
-          o.start(t);
-          o.stop(t + 0.46);
-        } catch (e) {}
-      }, 480);
-    }
-
-    function stopBgMusic() {
-      if (bgMusicTimer) {
-        clearInterval(bgMusicTimer);
-        bgMusicTimer = null;
-      }
     }
 
     function ensureAudio() {
@@ -1570,9 +1518,7 @@
         if (AC) audioCtx = new AC();
       }
       if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume().then(() => startBgMusic()).catch(() => {});
-      } else if (audioCtx && audioCtx.state === 'running' && !bgMusicTimer) {
-        startBgMusic();
+        audioCtx.resume().catch(() => {});
       }
       return audioCtx;
     }
@@ -1588,7 +1534,12 @@
     }
 
     // 1) Реалистичный удар палки о латунный бортик
+    let lastPegSoundPerf = 0;
+
     function playPegTick(speedRatio = 0.5) {
+      const nowMs = performance.now();
+      if (nowMs - lastPegSoundPerf < 42) return;
+      lastPegSoundPerf = nowMs;
       const ctx = ensureAudio();
       if (!ctx) return;
       try {
@@ -2655,7 +2606,11 @@
       wCtx.stroke();
       wCtx.restore();
 
-      requestAnimationFrame(drawWheel);
+      wCanvas.addEventListener('pointerdown', () => {
+      playChipClick(-250);
+    }, { passive: true });
+
+    requestAnimationFrame(drawWheel);
     }
 
     async function sendRiftChat(ev) {
