@@ -121,6 +121,7 @@ async function initDb() {
       advent_last_date TEXT NOT NULL DEFAULT '',
       missions_state TEXT NOT NULL DEFAULT '{}',
       is_banned INTEGER NOT NULL DEFAULT 0,
+      reg_ip TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     )
   `;
@@ -139,6 +140,7 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS advent_streak INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS advent_last_date TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS missions_state TEXT NOT NULL DEFAULT '{}'`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reg_ip TEXT NOT NULL DEFAULT ''`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS big_wins (
@@ -227,7 +229,7 @@ async function initDb() {
       value TEXT NOT NULL
     )
   `;
-  await sql`INSERT INTO app_settings (key, value) VALUES ('cashbox_balance', '2000') ON CONFLICT (key) DO NOTHING`;
+  await sql`INSERT INTO app_settings (key, value) VALUES ('cashbox_balance', '0') ON CONFLICT (key) DO NOTHING`;
 
   const existingPromos = await sql`SELECT COUNT(*)::int AS cnt FROM promocodes`;
   if (!existingPromos[0] || existingPromos[0].cnt === 0) {
@@ -455,12 +457,13 @@ async function recordWinToFeed(username, gameName, winAmount, imgBase, userId = 
 const CASHBOX_MIN_LIMIT = -300;
 const onlineSessions = new Map();
 
+const FAKE_ONLINE_BASE = 5 + Math.floor(Math.random() * 4); // 5..8
 function pruneOnline() {
   const cutoff = Date.now() - 25000;
   for (const [k, ts] of onlineSessions.entries()) {
     if (ts < cutoff) onlineSessions.delete(k);
   }
-  return Math.max(1, onlineSessions.size);
+  return FAKE_ONLINE_BASE + onlineSessions.size;
 }
 
 app.post('/api/online/ping', (req, res) => {
@@ -667,14 +670,20 @@ app.post('/api/auth/verify-register', async (req, res) => {
       return res.status(409).json({ ok: false, error: 'Этот Gmail уже зарегистрирован' });
     }
 
+    const clientIp = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    const ipRows = await sql`SELECT COUNT(*)::int AS cnt FROM users WHERE reg_ip = ${clientIp}`;
+    if (ipRows[0] && Number(ipRows[0].cnt || 0) >= 2) {
+      return res.status(429).json({ ok: false, error: 'На один IP-адрес разрешено не более 2 аккаунтов' });
+    }
+
     const token = genToken();
     const rawRef = rec.refId ? parseInt(rec.refId, 10) : null;
     const cleanRef = rawRef ? (rawRef >= 100000 ? rawRef - 100000 : rawRef) : null;
     const initSpins = rec.claimRegBonus ? 2 : 1;
 
     const created = await sql`
-      INSERT INTO users (username, password_hash, session_token, spins, referred_by, created_at)
-      VALUES (${rec.rawMail}, ${rec.passwordHash}, ${token}, ${initSpins}, ${cleanRef || null}, ${nowFormatted()})
+      INSERT INTO users (username, password_hash, session_token, spins, referred_by, reg_ip, created_at)
+      VALUES (${rec.rawMail}, ${rec.passwordHash}, ${token}, ${initSpins}, ${cleanRef || null}, ${clientIp}, ${nowFormatted()})
       RETURNING *
     `;
     const user = created[0];
@@ -691,6 +700,60 @@ app.post('/api/auth/verify-register', async (req, res) => {
 function isValidEmailAddress(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim());
 }
+
+app.post('/api/auth/register-direct', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const { email, nickname, password, repeatPassword, refId, claimRegBonus } = req.body || {};
+    const rawMail = String(email || '').trim().toLowerCase();
+    const cleanNick = String(nickname || '').trim();
+    const pass = String(password || '').trim();
+    const repPass = String(repeatPassword || '').trim();
+
+    if (!isValidEmailAddress(rawMail)) {
+      return res.status(400).json({ ok: false, error: 'Введите корректную почту' });
+    }
+    if (cleanNick.length < 2) {
+      return res.status(400).json({ ok: false, error: 'Никнейм должен быть от 2 символов' });
+    }
+    if (pass.length < 4) {
+      return res.status(400).json({ ok: false, error: 'Пароль должен быть от 4 символов' });
+    }
+    if (pass !== repPass) {
+      return res.status(400).json({ ok: false, error: 'Пароли не совпадают' });
+    }
+
+    const clientIp = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    const ipRows = await sql`SELECT COUNT(*)::int AS cnt FROM users WHERE reg_ip = ${clientIp}`;
+    if (ipRows[0] && Number(ipRows[0].cnt || 0) >= 2) {
+      return res.status(429).json({ ok: false, error: 'На один IP-адрес разрешено не более 2 аккаунтов' });
+    }
+
+    const existing = await sql`SELECT id FROM users WHERE LOWER(username) = ${rawMail} LIMIT 1`;
+    if (existing.length > 0) {
+      return res.status(409).json({ ok: false, error: 'Аккаунт с такой почтой уже существует — войдите по паролю' });
+    }
+
+    const token = genToken();
+    const rawRef = refId ? parseInt(refId, 10) : null;
+    const cleanRef = rawRef ? (rawRef >= 100000 ? rawRef - 100000 : rawRef) : null;
+    const initSpins = claimRegBonus ? 2 : 1;
+
+    const created = await sql`
+      INSERT INTO users (username, password_hash, session_token, spins, referred_by, reg_ip, created_at)
+      VALUES (${rawMail}, ${hashPassword(pass)}, ${token}, ${initSpins}, ${cleanRef || null}, ${clientIp}, ${nowFormatted()})
+      RETURNING *
+    `;
+    const user = created[0];
+    if (cleanRef && cleanRef !== user.id) {
+      await sql`UPDATE users SET referrals_count = referrals_count + 1 WHERE id = ${cleanRef}`;
+    }
+    res.json({ ok: true, user: formatUserPayload(user, true) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ ok: false, error: 'Ошибка регистрации' });
+  }
+});
 
 app.post('/api/auth', async (req, res) => {
   try {
@@ -2756,723 +2819,46 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
   }
 });
 
-// 5) Оракул Тьмы — GLOBAL SHARED MULTIPLAYER ROUND FOR ALL PLAYERS
-const SHARED_WHEEL_SECTORS = [0, 1.5, 0, 2.0, 0, 3.0, 0, 1.5, 0, 2.0, 0, 5.0];
-const WHEEL_COUNTDOWN_MS = 10000;
-const WHEEL_SPIN_MS = 2800;
-const WHEEL_RESULT_MS = 2200;
-
-const GLOBAL_WHEEL = {
-  roundId: 1,
-  phase: 'countdown', // 'countdown' | 'spinning' | 'result'
-  phaseStartMs: Date.now(),
-  sector: 1,
-  mult: 1.5,
-  settled: false,
-  bets: new Map()
-};
-
-async function settleSharedWheelRound() {
-  if (GLOBAL_WHEEL.settled) return;
-  GLOBAL_WHEEL.settled = true;
-  const mult = GLOBAL_WHEEL.mult;
-  for (const b of GLOBAL_WHEEL.bets.values()) {
-    const rawWin = +(b.amount * mult).toFixed(2);
-    const winAmt = Math.min(MINI_MAX_WIN_RUB, rawWin);
-    b.win = winAmt;
-    if (sql) {
-      try {
-        if (winAmt > 0) {
-          await adjustCashbox(-winAmt);
-          await sql`
-            UPDATE users
-            SET real_balance = real_balance + ${winAmt},
-                total_won = total_won + ${winAmt}
-            WHERE id = ${b.userId}
-          `;
-          await recordWinToFeed(b.username, 'Оракул Тьмы', winAmt, 'game_wheel');
-        }
-        await sql`
-          INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-          VALUES (${b.userId}, ${b.username}, 'Оракул Тьмы', ${b.amount}, ${winAmt > 0 ? mult : 0}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${nowFormatted()})
-        `;
-      } catch (e) {}
-    }
-  }
-}
-
-async function tickGlobalWheel() {
-  const now = Date.now();
-  if (GLOBAL_WHEEL.phase === 'countdown') {
-    if (now - GLOBAL_WHEEL.phaseStartMs >= WHEEL_COUNTDOWN_MS) {
-      const cashbox = await getCashboxBalance();
-      const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
-      let totalBank = 0;
-      for (const b of GLOBAL_WHEEL.bets.values()) totalBank += b.amount;
-
-      let chosen = Math.floor(Math.random() * SHARED_WHEEL_SECTORS.length);
-      let chosenMult = SHARED_WHEEL_SECTORS[chosen];
-      if (totalBank > 0 && Math.min(MINI_MAX_WIN_RUB, totalBank * chosenMult) > maxPayable) {
-        chosen = SHARED_WHEEL_SECTORS.indexOf(0);
-        chosenMult = 0;
-      }
-      GLOBAL_WHEEL.sector = chosen;
-      GLOBAL_WHEEL.mult = chosenMult;
-      GLOBAL_WHEEL.phase = 'spinning';
-      GLOBAL_WHEEL.phaseStartMs = now;
-      GLOBAL_WHEEL.settled = false;
-    }
-  } else if (GLOBAL_WHEEL.phase === 'spinning') {
-    if (now - GLOBAL_WHEEL.phaseStartMs >= WHEEL_SPIN_MS) {
-      await settleSharedWheelRound();
-      GLOBAL_WHEEL.phase = 'result';
-      GLOBAL_WHEEL.phaseStartMs = now;
-    }
-  } else if (GLOBAL_WHEEL.phase === 'result') {
-    if (now - GLOBAL_WHEEL.phaseStartMs >= WHEEL_RESULT_MS) {
-      GLOBAL_WHEEL.roundId++;
-      GLOBAL_WHEEL.phase = 'countdown';
-      GLOBAL_WHEEL.phaseStartMs = now;
-      GLOBAL_WHEEL.settled = false;
-      GLOBAL_WHEEL.bets.clear();
-    }
-  }
-}
-
-setInterval(() => { tickGlobalWheel().catch(() => {}); }, 100);
-
-app.get('/api/wheel/state', (req, res) => {
-  const now = Date.now();
-  res.json({
-    ok: true,
-    roundId: GLOBAL_WHEEL.roundId,
-    phase: GLOBAL_WHEEL.phase,
-    sector: GLOBAL_WHEEL.sector,
-    mult: GLOBAL_WHEEL.mult,
-    countdownLeftMs: GLOBAL_WHEEL.phase === 'countdown' ? Math.max(0, WHEEL_COUNTDOWN_MS - (now - GLOBAL_WHEEL.phaseStartMs)) : 0,
-    bets: Array.from(GLOBAL_WHEEL.bets.values())
-  });
-});
-
-app.post('/api/wheel/bet', requireUser, async (req, res) => {
-  try {
-    if (GLOBAL_WHEEL.phase !== 'countdown') {
-      return res.status(400).json({ ok: false, error: 'Ставки принимаются только во время отсчёта' });
-    }
-    const amt = Number((req.body && req.body.amount) || 0);
-    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
-
-    const spent = await spendUserBalance(req.user.id, amt);
-    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
-    await adjustCashbox(amt);
-
-    const existing = GLOBAL_WHEEL.bets.get(req.user.id);
-    if (existing) {
-      existing.amount = +(existing.amount + amt).toFixed(2);
-    } else {
-      GLOBAL_WHEEL.bets.set(req.user.id, {
-        userId: req.user.id,
-        username: req.user.username,
-        amount: amt,
-        win: 0
-      });
-    }
-
-    const xpGain = Math.max(5, Math.round(amt / 2));
-    const upd = await sql`
-      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
-      WHERE id = ${req.user.id} RETURNING *
-    `;
-    res.json({ ok: true, user: formatUserPayload(upd[0]) });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка ставки в Оракуле Тьмы' });
-  }
-});
-
-
-// ===== 6) РАЗЛОМ БЕЗДНЫ (LIVE SHARED MULTIPLAYER WHEEL: 4 BLUE, 2 ORANGE, 1 RED, PER-SEGMENT BOOSTS, 5-20s SPIN) =====
-const RIFT_WHEEL_SEGMENTS = [
-  'red',
-  'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
-  'blue',
-  'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
-  'orange',
-  'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
-  'blue',
-  'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
-  'blue',
-  'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
-  'orange',
-  'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
-  'blue',
-  'shard1', 'shard2', 'shard1', 'shard2', 'shard1'
-]; // 42 segments: 7 bonus sectors spaced evenly (~7 sectors apart) + 35 shard1/shard2
-
-const RIFT_ALLOWED_SECTORS = ['shard1', 'shard2', 'blue', 'orange', 'red'];
-const RIFT_MAX_BET = { shard1: 500, shard2: 500, blue: 100, orange: 100, red: 100 };
-const RIFT_BET_MS = 10000;
-const RIFT_LIGHTNING_MS = 3400;
-const RIFT_BONUS_PICK_MS = 15000;
-const RIFT_BONUS_REVEAL_MS = 3500;
-const RIFT_BONUS_MS = RIFT_BONUS_PICK_MS + RIFT_BONUS_REVEAL_MS;
-const RIFT_RESULT_MS = 3400;
-
-const RIFT_CHAT_MAX_MSGS = 60;
-const RIFT_24H_MS = 24 * 3600 * 1000;
-
-const GLOBAL_RIFT = {
-  roundId: 1,
-  phase: 'betting', // 'betting' | 'lightning' | 'spinning' | 'bonus' | 'result'
-  phaseStartMs: Date.now(),
-  segmentBoosts: {}, // exact wheel index -> total mult (e.g. { "4": 4, "19": 10 }) ONLY for shard1/shard2
-  bonusBoosts: {},   // bonus sector -> mult (e.g. { "red": 3 }) applies to ALL segments of that bonus
-  spinDurationMs: 9000,
-  spinExtraTurns: 6,
-  suspenseMode: 'clean', // 'clean' | 'creep_forward' | 'bounce_back'
-  winIndex: 1,
-  winSector: 'shard1',
-  bonusBaseMult: 2,
-  bonusBoostMult: 1,
-  bonusRelic: '',
-  bonusCases: [], // 10 cases: [{ id, mult }]
-  bonusPicks: new Map(), // userId -> caseIndex (0..9)
-  finalMult: 2,
-  settled: false,
-  history: [
-    { sector: 'shard1', boost: 0 },
-    { sector: 'blue', boost: 0 },
-    { sector: 'shard2', boost: 4 },
-    { sector: 'orange', boost: 2 },
-    { sector: 'shard1', boost: 0 },
-    { sector: 'red', boost: 0 }
-  ],
-  multEvents24h: [
-    { sector: 'red', mult: 65, ts: Date.now() - 3600 * 1000 },
-    { sector: 'orange', mult: 28, ts: Date.now() - 7200 * 1000 },
-    { sector: 'blue', mult: 14, ts: Date.now() - 10800 * 1000 }
-  ],
-  chatMessages: [
-    {
-      id: 1,
-      sender: 'mod',
-      author: 'Хранитель Бездны',
-      text: 'Чат Разлома открыт! Каждые 2 минуты я публикую последние выпавшие осколки и рекордный x за 24 часа.',
-      time: nowFormatted().slice(-5)
-    }
-  ],
-  nextChatId: 2,
-  lastModReportMs: Date.now(),
-  bets: new Map()
-};
-
-function pushRiftChat(sender, author, text) {
-  const clean = String(text || '').trim().slice(0, 260);
-  if (!clean) return;
-  GLOBAL_RIFT.chatMessages.push({
-    id: GLOBAL_RIFT.nextChatId++,
-    sender,
-    author,
-    text: clean,
-    time: nowFormatted().slice(-5)
-  });
-  if (GLOBAL_RIFT.chatMessages.length > RIFT_CHAT_MAX_MSGS) {
-    GLOBAL_RIFT.chatMessages.shift();
-  }
-}
-
-function getRift24hStats() {
-  const cutoff = Date.now() - RIFT_24H_MS;
-  GLOBAL_RIFT.multEvents24h = (GLOBAL_RIFT.multEvents24h || []).filter(e => Number(e.ts || 0) >= cutoff);
-  let maxMult = 2;
-  let maxSector = 'shard1';
-  for (const e of GLOBAL_RIFT.multEvents24h) {
-    const m = Number(e.mult || 0);
-    if (m > maxMult) {
-      maxMult = m;
-      maxSector = e.sector || 'shard1';
-    }
-  }
-  const latestBySector = { shard1: null, shard2: null, blue: null, orange: null, red: null };
-  for (const h of (GLOBAL_RIFT.history || [])) {
-    if (h && h.sector && latestBySector[h.sector] === null) {
-      latestBySector[h.sector] = h;
-    }
-  }
-  return { maxMult, maxSector, latestBySector };
-}
-
-async function tickRiftModeratorDigest() {
-  const now = Date.now();
-  if (now - GLOBAL_RIFT.lastModReportMs < 120000) return; // every 2 minutes
-  GLOBAL_RIFT.lastModReportMs = now;
-
-  const { maxMult, maxSector, latestBySector } = getRift24hStats();
-  const secLabel = {
-    shard1: 'Осколок I',
-    shard2: 'Осколок II',
-    blue: 'Синий Осколок',
-    orange: 'Оранжевый Осколок',
-    red: 'Красный Осколок'
-  };
-
-  const parts = ['blue', 'orange', 'red', 'shard1', 'shard2'].map(s => {
-    const item = latestBySector[s];
-    if (!item) return `${secLabel[s]}: —`;
-    const bTxt = Number(item.boost || 0) > 0 ? ` (молния x${item.boost})` : '';
-    return `${secLabel[s]}${bTxt}`;
-  });
-
-  const digest = `Сводка за 2 мин — Последние осколки: ${parts.join(' • ')}. Макс. x за 24ч: x${maxMult} (${secLabel[maxSector] || 'Разлом'})`;
-  pushRiftChat('mod', 'Хранитель Бездны', digest);
-}
-
-function rollRiftBonus(sector) {
-  const r = Math.random();
-  let mult = 5;
-  if (sector === 'blue') {
-    if (r < 0.55) mult = 3 + Math.floor(Math.random() * 23);       // 3..25 (рука человека)
-    else if (r < 0.85) mult = 26 + Math.floor(Math.random() * 17); // 26..42 (человек с тросом)
-    else if (r < 0.96) mult = 43 + Math.floor(Math.random() * 10); // 43..52 (кран)
-    else mult = 53 + Math.floor(Math.random() * 48);              // 53..100 (вертолёт)
-  } else if (sector === 'orange') {
-    if (r < 0.35) mult = 5 + Math.floor(Math.random() * 21);       // 5..25
-    else if (r < 0.68) mult = 26 + Math.floor(Math.random() * 17); // 26..42
-    else if (r < 0.88) mult = 43 + Math.floor(Math.random() * 10); // 43..52
-    else mult = 53 + Math.floor(Math.random() * 148);             // 53..200
-  } else {
-    // red: can reach up to 2000x (Divine Hand)
-    if (r < 0.25) mult = 10 + Math.floor(Math.random() * 16);      // 10..25
-    else if (r < 0.52) mult = 26 + Math.floor(Math.random() * 17); // 26..42
-    else if (r < 0.74) mult = 43 + Math.floor(Math.random() * 10); // 43..52
-    else if (r < 0.94) mult = 53 + Math.floor(Math.random() * 148); // 53..200
-    else mult = 201 + Math.floor(Math.random() * 1800);           // 201..2000 (Божья рука!)
-  }
-
-  let relic = 'Рука Человека';
-  if (mult >= 201) relic = 'Божья Рука • МАКСВИН';
-  else if (mult >= 53) relic = 'Вертолёт Бездны';
-  else if (mult >= 43) relic = 'Подъёмный Кран';
-  else if (mult >= 26) relic = 'Тяга на Тросе';
-
-  return { mult, relic };
-}
-
-async function settleGlobalRiftRound() {
-  if (GLOBAL_RIFT.settled) return;
-  GLOBAL_RIFT.settled = true;
-  const winSec = GLOBAL_RIFT.winSector;
-  const finalM = GLOBAL_RIFT.finalMult;
-
-  const isBonusWin = (winSec === 'blue' || winSec === 'orange' || winSec === 'red');
-  let histBoost = 0;
-  if (isBonusWin) {
-    histBoost = Number(GLOBAL_RIFT.bonusBoostMult || 1) > 1 ? Number(GLOBAL_RIFT.bonusBoostMult) : 0;
-  } else {
-    const segM = Number((GLOBAL_RIFT.segmentBoosts && GLOBAL_RIFT.segmentBoosts[GLOBAL_RIFT.winIndex]) || 0);
-    histBoost = segM > 0 ? segM : 0;
-  }
-  GLOBAL_RIFT.history.unshift({ sector: winSec, boost: histBoost });
-  if (GLOBAL_RIFT.history.length > 20) GLOBAL_RIFT.history.pop();
-  GLOBAL_RIFT.multEvents24h.push({ sector: winSec, mult: Number(finalM || 2), ts: Date.now() });
-
-  for (const b of GLOBAL_RIFT.bets.values()) {
-    const stakeOnWin = Number((b.sectors && b.sectors[winSec]) || 0);
-    const rawWin = stakeOnWin > 0 ? +(stakeOnWin * finalM).toFixed(2) : 0;
-    const winAmt = Math.min(MINI_MAX_WIN_RUB, rawWin);
-    b.win = winAmt;
-    if (sql) {
-      try {
-        if (winAmt > 0) {
-          await adjustCashbox(-winAmt);
-          await sql`
-            UPDATE users
-            SET real_balance = real_balance + ${winAmt},
-                total_won = total_won + ${winAmt}
-            WHERE id = ${b.userId}
-          `;
-          await recordWinToFeed(b.username, 'Разлом Бездны', winAmt, 'game_wheel', b.userId);
-        }
-        await sql`
-          INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
-          VALUES (${b.userId}, ${b.username}, 'Разлом Бездны', ${b.totalBet}, ${winAmt > 0 ? finalM : 0}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${JSON.stringify({ sector: winSec, relic: GLOBAL_RIFT.bonusRelic })}, ${nowFormatted()})
-        `;
-      } catch (e) {}
-    }
-  }
-}
-
-async function tickGlobalRift() {
-  const now = Date.now();
-  if (GLOBAL_RIFT.phase === 'betting') {
-    if (now - GLOBAL_RIFT.phaseStartMs >= RIFT_BET_MS) {
-      const segBoosts = {};
-      const bonBoosts = {};
-
-      // ~20% of rounds have NO multipliers at all; otherwise up to 10 multipliers (normal + bonus)
-      if (Math.random() >= 0.20) {
-        const normalIndices = [];
-        RIFT_WHEEL_SEGMENTS.forEach((s, i) => {
-          if (s === 'shard1' || s === 'shard2') normalIndices.push(i);
-        });
-        // Up to 7 normal segments + up to all 3 bonus types = max 10 total boosts; 10x is given AT MOST ONCE per round!
-        let tenXUsedInRound = false;
-        const normCnt = 2 + Math.floor(Math.random() * 6); // 2..7
-        const normPool = [3, 4, 4, 5, 7, 10];
-        for (let i = 0; i < normCnt && normalIndices.length; i++) {
-          const pickPos = Math.floor(Math.random() * normalIndices.length);
-          const idx = normalIndices.splice(pickPos, 1)[0];
-          let mVal = normPool[Math.floor(Math.random() * normPool.length)];
-          if (mVal === 10) {
-            if (tenXUsedInRound) mVal = [3, 4, 5, 7][Math.floor(Math.random() * 4)];
-            else tenXUsedInRound = true;
-          }
-          segBoosts[idx] = mVal;
-        }
-        // 0, 1, 2, or ALL 3 bonus shards can be under multipliers at the same time!
-        const bonTypes = ['blue', 'orange', 'red'];
-        const bonRoll = Math.random();
-        const bonCnt = bonRoll < 0.20 ? 0 : (bonRoll < 0.52 ? 1 : (bonRoll < 0.80 ? 2 : 3));
-        const bPool = [2, 2, 3, 5, 10];
-        for (let i = 0; i < bonCnt && bonTypes.length; i++) {
-          const bIdx = Math.floor(Math.random() * bonTypes.length);
-          const bSec = bonTypes.splice(bIdx, 1)[0];
-          let bVal = bPool[Math.floor(Math.random() * bPool.length)];
-          if (bVal === 10) {
-            if (tenXUsedInRound) bVal = [2, 3, 5][Math.floor(Math.random() * 3)];
-            else tenXUsedInRound = true;
-          }
-          bonBoosts[bSec] = bVal;
-        }
-      }
-
-      GLOBAL_RIFT.segmentBoosts = segBoosts;
-      GLOBAL_RIFT.bonusBoosts = bonBoosts;
-      GLOBAL_RIFT.phase = 'lightning';
-      GLOBAL_RIFT.phaseStartMs = now;
-    }
-  } else if (GLOBAL_RIFT.phase === 'lightning') {
-    const hasAnyBoost = Object.keys(GLOBAL_RIFT.segmentBoosts).length > 0 || Object.keys(GLOBAL_RIFT.bonusBoosts).length > 0;
-    const waitMs = hasAnyBoost ? RIFT_LIGHTNING_MS : 900;
-    if (now - GLOBAL_RIFT.phaseStartMs >= waitMs) {
-      const cashbox = await getCashboxBalance();
-      const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
-
-      let chosenIdx = Math.floor(Math.random() * RIFT_WHEEL_SEGMENTS.length);
-      let chosenSec = RIFT_WHEEL_SEGMENTS[chosenIdx];
-      let isBonus = (chosenSec === 'blue' || chosenSec === 'orange' || chosenSec === 'red');
-
-      let baseMult = 2;
-      let boostMult = 1;
-      let relicName = '';
-      let finalM = 2;
-
-      const cases10 = [];
-      if (isBonus) {
-        const minC = chosenSec === 'blue' ? 3 : (chosenSec === 'orange' ? 4 : 10);
-        const maxC = chosenSec === 'blue' ? 100 : (chosenSec === 'orange' ? 200 : 2000);
-        for (let ci = 0; ci < 10; ci++) {
-          const rVal = Math.random();
-          let mVal = minC;
-          if (rVal < 0.45) mVal = minC + Math.floor(Math.random() * Math.max(2, Math.min(22, maxC - minC)));
-          else if (rVal < 0.78) mVal = Math.min(maxC, Math.max(minC + 1, Math.round(minC + (maxC - minC) * (0.18 + Math.random() * 0.25))));
-          else if (rVal < 0.95) mVal = Math.min(maxC, Math.max(minC + 2, Math.round(minC + (maxC - minC) * (0.45 + Math.random() * 0.35))));
-          else mVal = Math.min(maxC, Math.max(minC + 3, Math.round(minC + (maxC - minC) * (0.8 + Math.random() * 0.2))));
-          cases10.push({ id: ci + 1, mult: mVal });
-        }
-        const bRes = rollRiftBonus(chosenSec);
-        cases10[0].mult = bRes.mult;
-        baseMult = bRes.mult;
-        relicName = `Кейс #1 • ${bRes.relic}`;
-        boostMult = Number(GLOBAL_RIFT.bonusBoosts[chosenSec] || 1);
-        finalM = +(baseMult * boostMult).toFixed(2);
-      } else {
-        const segM = Number(GLOBAL_RIFT.segmentBoosts[chosenIdx] || 0);
-        baseMult = segM > 0 ? segM : 2;
-        boostMult = 1;
-        finalM = baseMult;
-      }
-
-      // Cashbox safety protection
-      let potentialPayout = 0;
-      for (const b of GLOBAL_RIFT.bets.values()) {
-        const sAmt = Number((b.sectors && b.sectors[chosenSec]) || 0);
-        potentialPayout += Math.min(MINI_MAX_WIN_RUB, sAmt * finalM);
-      }
-      if (potentialPayout > maxPayable && GLOBAL_RIFT.bets.size > 0) {
-        const safeIndices = [];
-        RIFT_WHEEL_SEGMENTS.forEach((s, i) => {
-          if ((s === 'shard1' || s === 'shard2') && !GLOBAL_RIFT.segmentBoosts[i]) safeIndices.push(i);
-        });
-        if (safeIndices.length > 0) {
-          chosenIdx = safeIndices[Math.floor(Math.random() * safeIndices.length)];
-          chosenSec = RIFT_WHEEL_SEGMENTS[chosenIdx];
-          isBonus = false;
-          baseMult = 2;
-          boostMult = 1;
-          relicName = '';
-          finalM = 2;
-        }
-      }
-
-      // Variable spin duration: 5s to 20s + suspense stop mode
-      const spinDur = 5000 + Math.floor(Math.random() * 15001);
-      const extraTurns = Math.max(4, Math.min(11, Math.round(spinDur / 1800) + 1));
-      const sr = Math.random();
-      const sMode = sr < 0.25 ? 'clean' : (sr < 0.48 ? 'sharp_stop' : (sr < 0.74 ? 'creep_forward' : 'bounce_back'));
-
-      GLOBAL_RIFT.winIndex = chosenIdx;
-      GLOBAL_RIFT.winSector = chosenSec;
-      GLOBAL_RIFT.bonusCases = cases10;
-      GLOBAL_RIFT.bonusPicks = new Map();
-      GLOBAL_RIFT.bonusBaseMult = baseMult;
-      GLOBAL_RIFT.bonusBoostMult = boostMult;
-      GLOBAL_RIFT.bonusRelic = relicName;
-      GLOBAL_RIFT.finalMult = finalM;
-      GLOBAL_RIFT.spinDurationMs = spinDur;
-      GLOBAL_RIFT.spinExtraTurns = extraTurns;
-      GLOBAL_RIFT.suspenseMode = sMode;
-      GLOBAL_RIFT.phase = 'spinning';
-      GLOBAL_RIFT.phaseStartMs = now;
-      GLOBAL_RIFT.settled = false;
-    }
-  } else if (GLOBAL_RIFT.phase === 'spinning') {
-    if (now - GLOBAL_RIFT.phaseStartMs >= GLOBAL_RIFT.spinDurationMs + 350) {
-      const isBonus = (GLOBAL_RIFT.winSector === 'blue' || GLOBAL_RIFT.winSector === 'orange' || GLOBAL_RIFT.winSector === 'red');
-      if (isBonus) {
-        GLOBAL_RIFT.phase = 'bonus';
-        GLOBAL_RIFT.phaseStartMs = now;
-      } else {
-        await settleGlobalRiftRound();
-        GLOBAL_RIFT.phase = 'result';
-        GLOBAL_RIFT.phaseStartMs = now;
-      }
-    }
-  } else if (GLOBAL_RIFT.phase === 'bonus') {
-    if (now - GLOBAL_RIFT.phaseStartMs >= RIFT_BONUS_MS) {
-      const winSec = GLOBAL_RIFT.winSector;
-      const bBoost = Number(GLOBAL_RIFT.bonusBoostMult || 1);
-      for (const b of GLOBAL_RIFT.bets.values()) {
-        const stakeOnWin = Number((b.sectors && b.sectors[winSec]) || 0);
-        if (stakeOnWin > 0) {
-          const pickedIdx = GLOBAL_RIFT.bonusPicks.has(b.userId) ? GLOBAL_RIFT.bonusPicks.get(b.userId) : 0;
-          const chosenCase = (GLOBAL_RIFT.bonusCases && GLOBAL_RIFT.bonusCases[pickedIdx]) || { id: pickedIdx + 1, mult: GLOBAL_RIFT.bonusBaseMult };
-          const playerFinalMult = +(Number(chosenCase.mult || 2) * bBoost).toFixed(2);
-          const rawWin = +(stakeOnWin * playerFinalMult).toFixed(2);
-          b.win = Math.min(MINI_MAX_WIN_RUB, rawWin);
-          b.pickedCaseId = chosenCase.id;
-          b.pickedMult = playerFinalMult;
-        }
-      }
-      if (GLOBAL_RIFT.bets.size > 0) {
-        const firstWinner = Array.from(GLOBAL_RIFT.bets.values()).find(x => Number((x.sectors && x.sectors[winSec]) || 0) > 0);
-        if (firstWinner && firstWinner.pickedMult) {
-          GLOBAL_RIFT.finalMult = firstWinner.pickedMult;
-          GLOBAL_RIFT.bonusRelic = `Кейс #${firstWinner.pickedCaseId}`;
-        }
-      }
-      await settleGlobalRiftRound();
-      GLOBAL_RIFT.phase = 'result';
-      GLOBAL_RIFT.phaseStartMs = now;
-    }
-  } else if (GLOBAL_RIFT.phase === 'result') {
-    if (now - GLOBAL_RIFT.phaseStartMs >= RIFT_RESULT_MS) {
-      GLOBAL_RIFT.roundId++;
-      GLOBAL_RIFT.phase = 'betting';
-      GLOBAL_RIFT.phaseStartMs = now;
-      GLOBAL_RIFT.segmentBoosts = {};
-      GLOBAL_RIFT.bonusBoosts = {};
-      GLOBAL_RIFT.bonusRelic = '';
-      GLOBAL_RIFT.settled = false;
-      GLOBAL_RIFT.bets.clear();
-    }
-  }
-}
-
-setInterval(() => {
-  tickGlobalRift().catch(() => {});
-  tickRiftModeratorDigest().catch(() => {});
-}, 100);
-
+// ===== 6) РАЗЛОМ БЕЗДНЫ — ЗАКРЫТ НА ОБСЛУЖИВАНИЕ =====
 app.get('/api/rift/state', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const now = Date.now();
-  const elapsed = Math.max(0, now - GLOBAL_RIFT.phaseStartMs);
-  const revealOutcome = (GLOBAL_RIFT.phase === 'result');
-  const isBonusPhase = (GLOBAL_RIFT.phase === 'bonus');
-  const betsArr = Array.from(GLOBAL_RIFT.bets.values()).map(b => ({
-    userId: b.userId,
-    publicId: b.publicId,
-    sectors: b.sectors,
-    totalBet: b.totalBet,
-    win: revealOutcome ? b.win : 0
-  }));
-  res.json({
-    ok: true,
-    roundId: GLOBAL_RIFT.roundId,
-    phase: GLOBAL_RIFT.phase,
-    phaseElapsedMs: elapsed,
-    betLeftMs: GLOBAL_RIFT.phase === 'betting' ? Math.max(0, RIFT_BET_MS - elapsed) : 0,
-    segmentBoosts: GLOBAL_RIFT.segmentBoosts,
-    bonusBoosts: GLOBAL_RIFT.bonusBoosts,
-    spinDurationMs: GLOBAL_RIFT.spinDurationMs,
-    spinExtraTurns: GLOBAL_RIFT.spinExtraTurns,
-    suspenseMode: revealOutcome ? GLOBAL_RIFT.suspenseMode : 'clean',
-    winIndex: revealOutcome ? GLOBAL_RIFT.winIndex : -1,
-    winSector: (revealOutcome || isBonusPhase) ? GLOBAL_RIFT.winSector : '',
-    bonusBaseMult: revealOutcome ? GLOBAL_RIFT.bonusBaseMult : 0,
-    bonusBoostMult: (revealOutcome || isBonusPhase) ? GLOBAL_RIFT.bonusBoostMult : 1,
-    bonusRelic: revealOutcome ? GLOBAL_RIFT.bonusRelic : '',
-    bonusPickMs: RIFT_BONUS_PICK_MS,
-    bonusRevealMs: RIFT_BONUS_REVEAL_MS,
-    bonusCaseCount: isBonusPhase ? 10 : 0,
-    bonusCasesRevealed: (revealOutcome || (isBonusPhase && elapsed >= RIFT_BONUS_PICK_MS))
-      ? (GLOBAL_RIFT.bonusCases || [])
-      : [],
-    finalMult: revealOutcome ? GLOBAL_RIFT.finalMult : 0,
-    history: GLOBAL_RIFT.history,
-    bets: betsArr,
-    chatMessages: GLOBAL_RIFT.chatMessages,
-    stats24h: getRift24hStats()
+  res.status(503).json({
+    ok: false,
+    maintenance: true,
+    error: 'Пока что закрыт на обслуживание'
   });
 });
 
-app.post('/api/rift/chat', requireUser, async (req, res) => {
-  try {
-    const rawMsg = String((req.body && req.body.message) || '').trim();
-    if (!rawMsg) return res.status(400).json({ ok: false, error: 'Введите сообщение' });
-    const pubAuthor = 'Игрок #' + makeDistinctPublicId(req.user.id);
-    pushRiftChat('user', pubAuthor, rawMsg);
-    res.json({ ok: true, messages: GLOBAL_RIFT.chatMessages });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка отправки сообщения' });
-  }
+app.post('/api/rift/chat', (req, res) => {
+  res.status(503).json({
+    ok: false,
+    maintenance: true,
+    error: 'Пока что закрыт на обслуживание'
+  });
 });
 
-app.post('/api/rift/bet', requireUser, async (req, res) => {
-  try {
-    if (GLOBAL_RIFT.phase !== 'betting') {
-      return res.status(400).json({ ok: false, error: 'Ставки принимаются только во время отсчёта' });
-    }
-    const sector = String((req.body && req.body.sector) || '');
-    const amt = Number((req.body && req.body.amount) || 0);
-    if (!RIFT_ALLOWED_SECTORS.includes(sector)) {
-      return res.status(400).json({ ok: false, error: 'Некорректный сектор' });
-    }
-    const maxLim = RIFT_MAX_BET[sector] || 100;
-    if (amt < 1 || amt > maxLim) {
-      return res.status(400).json({ ok: false, error: `Ставка на этот сектор от 1 ₽ до ${maxLim} ₽` });
-    }
-
-    const existing = GLOBAL_RIFT.bets.get(req.user.id);
-    const prevOnSector = existing ? Number(existing.sectors[sector] || 0) : 0;
-    if (prevOnSector + amt > maxLim) {
-      return res.status(400).json({ ok: false, error: `Максимум ${maxLim} ₽ на этот сектор` });
-    }
-
-    const spent = await spendUserBalance(req.user.id, amt);
-    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
-    await adjustCashbox(amt);
-
-    if (existing) {
-      existing.sectors[sector] = +(prevOnSector + amt).toFixed(2);
-      existing.totalBet = +(existing.totalBet + amt).toFixed(2);
-    } else {
-      const sectors = { shard1: 0, shard2: 0, blue: 0, orange: 0, red: 0 };
-      sectors[sector] = amt;
-      GLOBAL_RIFT.bets.set(req.user.id, {
-        userId: req.user.id,
-        publicId: makeDistinctPublicId(req.user.id),
-        username: req.user.username,
-        sectors,
-        totalBet: amt,
-        win: 0
-      });
-    }
-
-    const xpGain = Math.max(5, Math.round(amt / 2));
-    const upd = await sql`
-      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
-      WHERE id = ${req.user.id} RETURNING *
-    `;
-    res.json({ ok: true, user: formatUserPayload(upd[0]) });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка ставки в Разломе Бездны' });
-  }
+app.post('/api/rift/bet', (req, res) => {
+  res.status(503).json({
+    ok: false,
+    maintenance: true,
+    error: 'Пока что закрыт на обслуживание'
+  });
 });
 
-app.post('/api/rift/bet-all-bonuses', requireUser, async (req, res) => {
-  try {
-    if (GLOBAL_RIFT.phase !== 'betting') {
-      return res.status(400).json({ ok: false, error: 'Ставки принимаются только во время отсчёта' });
-    }
-    const amt = Number((req.body && req.body.amount) || 0);
-    if (amt < 1 || amt > 100) {
-      return res.status(400).json({ ok: false, error: 'Ставка на бонус от 1 ₽ до 100 ₽' });
-    }
-    const bonusSecs = ['blue', 'orange', 'red'];
-    const existing = GLOBAL_RIFT.bets.get(req.user.id);
-    let totalToSpend = 0;
-    const toAdd = {};
-    for (const s of bonusSecs) {
-      const prev = existing ? Number(existing.sectors[s] || 0) : 0;
-      const room = Math.max(0, 100 - prev);
-      const add = Math.min(amt, room);
-      toAdd[s] = add;
-      totalToSpend += add;
-    }
-    if (totalToSpend <= 0) {
-      return res.status(400).json({ ok: false, error: 'Лимит 100 ₽ на все бонусы уже достигнут' });
-    }
-
-    const spent = await spendUserBalance(req.user.id, totalToSpend);
-    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
-    await adjustCashbox(totalToSpend);
-
-    if (existing) {
-      for (const s of bonusSecs) existing.sectors[s] = +(Number(existing.sectors[s] || 0) + toAdd[s]).toFixed(2);
-      existing.totalBet = +(existing.totalBet + totalToSpend).toFixed(2);
-    } else {
-      const sectors = { shard1: 0, shard2: 0, blue: toAdd.blue, orange: toAdd.orange, red: toAdd.red };
-      GLOBAL_RIFT.bets.set(req.user.id, {
-        userId: req.user.id,
-        publicId: makeDistinctPublicId(req.user.id),
-        username: req.user.username,
-        sectors,
-        totalBet: totalToSpend,
-        win: 0
-      });
-    }
-
-    const xpGain = Math.max(5, Math.round(totalToSpend / 2));
-    const upd = await sql`
-      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
-      WHERE id = ${req.user.id} RETURNING *
-    `;
-    res.json({ ok: true, added: totalToSpend, user: formatUserPayload(upd[0]) });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка ставки на все бонусы' });
-  }
+app.post('/api/rift/bet-all-bonuses', (req, res) => {
+  res.status(503).json({
+    ok: false,
+    maintenance: true,
+    error: 'Пока что закрыт на обслуживание'
+  });
 });
 
-
-app.post('/api/rift/bonus-pick', requireUser, async (req, res) => {
-  try {
-    if (GLOBAL_RIFT.phase !== 'bonus') {
-      return res.status(400).json({ ok: false, error: 'Сейчас нет активного выбора кейса' });
-    }
-    const elapsed = Math.max(0, Date.now() - GLOBAL_RIFT.phaseStartMs);
-    if (elapsed >= RIFT_BONUS_PICK_MS) {
-      return res.status(400).json({ ok: false, error: 'Время выбора кейса (15 сек) вышло' });
-    }
-    const caseIndex = parseInt((req.body && req.body.caseIndex), 10);
-    if (isNaN(caseIndex) || caseIndex < 0 || caseIndex > 9) {
-      return res.status(400).json({ ok: false, error: 'Выберите кейс от 1 до 10' });
-    }
-    GLOBAL_RIFT.bonusPicks.set(req.user.id, caseIndex);
-    res.json({ ok: true, caseIndex });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка выбора кейса' });
-  }
+app.post('/api/rift/bonus-pick', (req, res) => {
+  res.status(503).json({
+    ok: false,
+    maintenance: true,
+    error: 'Пока что закрыт на обслуживание'
+  });
 });
 
 app.get('/', (req, res) => {
