@@ -1,198 +1,1000 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#09080e">
-<title>Весы Бездны — ONEX</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800&display=swap');
-  :root {
-    --bg-abyss: #09080e; --bg-card: #13111c; --bg-elevated: #1c182a;
-    --border-rune: rgba(212, 168, 83, 0.3); --border-subtle: rgba(155, 114, 242, 0.18);
-    --gold: #e5b85c; --gold-bright: #ffd982; --crimson: #be123c; --arcane: #8b5cf6;
-    --emerald: #22c55e; --text-main: #f3effa; --text-muted: #968eab;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html, body { width: 100%; min-height: 100%; background: #050408; color: var(--text-main); font-family: 'Inter', sans-serif; display: flex; justify-content: center; }
-  .shell { width: 100%; max-width: 440px; min-height: 100dvh; background: radial-gradient(circle at 50% 0%, #1a122e 0%, #09080e 60%); padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-rune); }
-  .back-btn { background: var(--bg-elevated); border: 1px solid var(--border-rune); color: var(--gold-bright); font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
-  .game-title { font-family: 'Cinzel', serif; font-size: 15px; font-weight: 900; color: var(--gold-bright); text-align: center; }
-  .bal-pill { background: var(--bg-elevated); border: 1px solid var(--border-rune); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; font-weight: 800; color: #fff; white-space: nowrap; }
-  .panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 13px; }
-  .dice-readout { font-family: 'Cinzel', serif; font-size: 42px; font-weight: 900; text-align: center; color: var(--gold-bright); padding: 8px 0 4px; }
-  .dice-readout.win { color: #4ade80; }
-  .dice-readout.loss { color: #fb7185; }
-  .scale-track { position: relative; height: 22px; border-radius: 99px; background: #1d182e; border: 1px solid var(--border-rune); overflow: visible; margin: 18px 0 8px; }
-  .scale-zone { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: rgba(34, 197, 94, 0.35); border: 1px solid rgba(74, 222, 128, 0.7); transition: all 0.2s ease; }
-  .scale-roll-pin { position: absolute; top: -8px; width: 16px; height: 38px; margin-left: -8px; border-radius: 6px; background: #ffd982; border: 2px solid #09080e; box-shadow: 0 0 14px rgba(255, 217, 130, 0.95); transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s; left: 50%; }
-  .scale-roll-pin.win { background: #4ade80; }
-  .scale-roll-pin.loss { background: #fb7185; }
-  .scale-labels { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-muted); margin-bottom: 10px; }
-  .dice-slider { width: 100%; accent-color: #e5b85c; height: 8px; cursor: pointer; margin: 4px 0 12px; }
-  .seg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-  .seg-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-muted); padding: 10px 8px; border-radius: 11px; font-size: 12.5px; font-weight: 800; cursor: pointer; transition: all 0.16s ease; }
-  .seg-btn.active { border-color: var(--gold); color: #140d02; background: linear-gradient(135deg, #ffd982, #d97706); }
-  .dice-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .d-box { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px; text-align: center; }
-  .d-box span { display: block; font-size: 10px; color: var(--text-muted); }
-  .d-box strong { font-size: 14px; color: var(--gold-bright); }
-  .status-bar { text-align: center; font-size: 13px; font-weight: 700; min-height: 22px; color: var(--gold-bright); padding: 4px 0; }
-  .status-bar.win { color: #4ade80; }
-  .status-bar.loss { color: #fb7185; }
-  .bet-row { display: flex; gap: 7px; margin-bottom: 8px; }
-  .bet-input-wrap { flex: 1; background: #0b0912; border: 1px solid var(--border-rune); border-radius: 11px; padding: 8px 11px; display: flex; align-items: center; }
-  .bet-input-wrap input { width: 100%; background: none; border: none; color: #fff; font-size: 16px; font-weight: 800; outline: none; }
-  .mod-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--gold-bright); font-size: 12px; font-weight: 800; padding: 0 11px; border-radius: 10px; cursor: pointer; }
-  .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
-  .q-btn { background: #1f1a30; border: 1px solid var(--border-subtle); border-radius: 9px; padding: 7px 4px; color: #e2daf0; font-size: 11.5px; font-weight: 700; cursor: pointer; }
-  .action-btn { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(255, 224, 150, 0.45); background: linear-gradient(135deg, #b45309 0%, #d97706 55%, #92400e 100%); color: #fff7e6; font-weight: 800; font-size: 14.5px; cursor: pointer; box-shadow: 0 4px 16px rgba(217, 119, 6, 0.4); }
-  .action-btn:disabled { opacity: 0.55; cursor: default; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08060e" />
+  <title>ONEX — Падение Искры (Plinko)</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Montserrat:wght@600;700;800;900&family=Inter:wght@500;600;700;800&display=swap');
+
+    :root {
+      --bg-deep: #07050c;
+      --bg-panel: #13101e;
+      --bg-card: #191529;
+      --bg-input: #0c0914;
+      --bg-btn: #211b36;
+      --border-rune: rgba(212, 168, 83, 0.32);
+      --border-subtle: rgba(155, 114, 242, 0.18);
+      --gold: #e5b85c;
+      --gold-bright: #ffd982;
+      --arcane: #8b5cf6;
+      --emerald: #22c55e;
+      --crimson: #ef4444;
+      --text-main: #f3effa;
+      --text-muted: #9289ab;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 0%, #1c1036 0%, #07050c 68%);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: clip;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      padding: calc(10px + var(--safe-top)) 12px calc(28px + var(--safe-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ===== TOPBAR ===== */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(19, 16, 30, 0.94);
+      border: 1px solid var(--border-rune);
+      border-radius: 14px;
+      padding: 10px 12px;
+      backdrop-filter: blur(10px);
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 8px; }
+    .back-btn, .icon-btn {
+      text-decoration: none;
+      color: var(--gold-bright);
+      font-weight: 800;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(212, 168, 83, 0.12);
+      border: 1px solid var(--border-rune);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .back-btn:hover, .icon-btn:hover { background: rgba(212, 168, 83, 0.22); }
+    .game-title {
+      font-family: 'Cinzel', serif;
+      font-size: 14px;
+      font-weight: 900;
+      color: var(--gold-bright);
+      letter-spacing: 0.6px;
+    }
+    .bal-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-rune);
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-weight: 800;
+      font-size: 13.5px;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== MAIN LAYOUT ===== */
+    .main-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+    .left-col, .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    /* ===== PLINKO CANVAS ARENA ===== */
+    .arena-card {
+      background: radial-gradient(circle at 50% 35%, #1d1438 0%, #0b0816 78%);
+      border: 1px solid var(--border-rune);
+      border-radius: 18px;
+      padding: 12px 8px 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 0 36px rgba(139, 92, 246, 0.14);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #plinkoCanvas {
+      width: 100%;
+      max-width: 440px;
+      height: auto;
+      display: block;
+    }
+
+    /* ===== CONTROLS CARD ===== */
+    .controls-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 13px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* Manual / Auto Toggle */
+    .mode-switch-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 9px 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .ms-lbl {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      transition: color 0.15s;
+    }
+    .ms-lbl.active { color: var(--gold-bright); }
+    .ms-pill {
+      width: 40px;
+      height: 20px;
+      border-radius: 99px;
+      background: #2b2442;
+      border: 1px solid rgba(212, 168, 83, 0.4);
+      position: relative;
+    }
+    .ms-pill::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--gold-bright);
+      transition: transform 0.18s ease;
+    }
+    .mode-switch-bar.auto .ms-pill::after { transform: translateX(20px); }
+
+    /* Bet input row */
+    .bet-box-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 6px 10px;
+      min-height: 48px;
+    }
+    .bet-rub {
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 900;
+      font-size: 16px;
+      color: var(--gold-bright);
+    }
+    .bet-box-row input {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      border: none;
+      color: #fff;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 17px;
+      font-weight: 800;
+      outline: none;
+      font-variant-numeric: tabular-nums;
+    }
+    .half-mini {
+      background: var(--bg-btn);
+      border: 1px solid var(--border-subtle);
+      color: #d6cef0;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .q-btn {
+      background: var(--bg-btn);
+      border: 1px solid rgba(155, 114, 242, 0.16);
+      color: #d6cef0;
+      border-radius: 9px;
+      padding: 8px 2px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .q-btn:hover { background: #2b2345; border-color: var(--border-rune); color: var(--gold-bright); }
+
+    /* Risk Slider Box (like screenshots) */
+    .risk-block {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 4px;
+    }
+    .risk-title {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12.5px;
+      font-weight: 900;
+      letter-spacing: 0.7px;
+      color: #fff;
+    }
+    .risk-dots-bar {
+      width: 100%;
+      max-width: 300px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .risk-seg {
+      height: 10px;
+      border-radius: 99px;
+      background: #26203d;
+      border: 1px solid rgba(155, 114, 242, 0.22);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .risk-seg.low.active { background: #38bdf8; border-color: #bae6fd; box-shadow: 0 0 12px rgba(56, 189, 248, 0.6); }
+    .risk-seg.med.active { background: #f59e0b; border-color: #fde68a; box-shadow: 0 0 12px rgba(245, 158, 11, 0.6); }
+    .risk-seg.high.active { background: #ef4444; border-color: #fecaca; box-shadow: 0 0 12px rgba(239, 68, 68, 0.65); }
+
+    .risk-btns-row {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .r-pick-btn {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 8px 4px;
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .r-pick-btn.active {
+      color: #fff;
+      border-color: var(--gold);
+      background: rgba(229, 184, 92, 0.16);
+    }
+
+    /* Rows Select (8-16) */
+    .rows-select-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .rows-select-box label {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .rows-select-box select {
+      width: 100%;
+      background: none;
+      border: none;
+      color: #fff;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      outline: none;
+      cursor: pointer;
+    }
+    .rows-select-box select option {
+      background: #13101e;
+      color: #fff;
+    }
+
+    .act-btn {
+      width: 100%;
+      min-height: 52px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 217, 130, 0.5);
+      background: linear-gradient(135deg, #c26a0c 0%, #e59a24 55%, #a14c08 100%);
+      color: #ffffff;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 14.5px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(217, 119, 6, 0.35);
+    }
+    .act-btn.stop {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      border-color: #fca5a5;
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.42);
+    }
+
+    /* ===== LIVE HISTORY ===== */
+    .hist-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .live-hdr {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      color: #fff;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 8px #ef4444;
+    }
+    .hist-list { display: flex; flex-direction: column; gap: 7px; }
+    .hist-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: rgba(12, 9, 20, 0.72);
+      border: 1px solid rgba(155, 114, 242, 0.14);
+      border-radius: 12px;
+      padding: 9px 11px;
+    }
+    .h-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .h-ava { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-rune); flex-shrink: 0; }
+    .h-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .h-name { font-size: 12.5px; font-weight: 700; color: #d6cee8; }
+    .h-right { text-align: right; font-variant-numeric: tabular-nums; }
+    .h-money { font-size: 12.5px; font-weight: 800; color: #fff; }
+    .h-money span { color: var(--gold-bright); }
+    .h-mult { font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 900; margin-top: 2px; }
+    .h-mult.win { color: #4ade80; }
+    .h-mult.loss { color: #f87171; }
+
+    /* ===== RULES MODAL & TOASTS ===== */
+    .rules-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      background: rgba(5, 4, 10, 0.8);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .rules-backdrop.open { display: flex; }
+    .rules-box {
+      width: 100%;
+      max-width: 390px;
+      background: linear-gradient(180deg, #171326 0%, #0f0c18 100%);
+      border: 1.5px solid var(--border-rune);
+      border-radius: 18px;
+      padding: 18px 16px;
+    }
+    .rules-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .rules-head h3 { font-family: 'Cinzel', serif; font-size: 16px; color: var(--gold-bright); }
+    .rules-body { font-size: 12.5px; line-height: 1.55; color: #dcd3ec; display: flex; flex-direction: column; gap: 8px; }
+    .rules-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+
+    .toast-stack {
+      position: fixed;
+      top: calc(14px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: calc(100% - 24px);
+      max-width: 380px;
+      pointer-events: none;
+    }
+    .onex-toast {
+      padding: 11px 14px;
+      border-radius: 13px;
+      background: rgba(19, 16, 30, 0.96);
+      border: 1px solid var(--border-rune);
+      color: #f3effa;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      transform: translateY(-10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .onex-toast.show { opacity: 1; transform: translateY(0); }
+    .onex-toast.ok { border-color: rgba(34, 197, 94, 0.65); }
+    .onex-toast.err { border-color: rgba(239, 68, 68, 0.65); }
+
+    /* ===== PC ADAPTATION (>= 860px) ===== */
+    @media (min-width: 860px) {
+      .app { max-width: 1140px; padding: 18px 24px 36px; gap: 16px; }
+      .main-grid { display: grid; grid-template-columns: 1.35fr 0.9fr; gap: 18px; align-items: start; }
+      #plinkoCanvas { max-width: 560px; }
+      .hist-list { max-height: 640px; overflow-y: auto; padding-right: 4px; }
+    }
+  </style>
 </head>
 <body>
-<div class="shell">
-  <div class="topbar">
-    <a class="back-btn" href="index.html">‹ Главная</a>
-    <div class="game-title">Весы Бездны</div>
-    <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
+  <div class="toast-stack" id="toastStack"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="top-left">
+        <a href="index.html" class="back-btn">‹ Назад</a>
+        <div class="game-title">ПАДЕНИЕ ИСКРЫ</div>
+      </div>
+      <div class="top-right">
+        <button class="icon-btn" title="Правила игры" onclick="openRules()">?</button>
+        <button id="soundBtn" class="icon-btn" title="Звук" onclick="toggleSound()">🔊</button>
+        <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <div class="left-col">
+        <section class="arena-card">
+          <canvas id="plinkoCanvas" width="520" height="420"></canvas>
+        </section>
+
+        <section class="controls-card">
+          <div class="mode-switch-bar" id="modeSwitch" onclick="toggleAutoMode()">
+            <span class="ms-lbl active" id="lblManual">РУЧНОЙ</span>
+            <div class="ms-pill"></div>
+            <span class="ms-lbl" id="lblAuto">АВТО</span>
+          </div>
+
+          <div class="bet-box-row">
+            <span class="bet-rub">₽</span>
+            <input type="number" id="betInput" min="1" max="100" step="1" value="10" oninput="clampBetLive()" />
+            <button class="half-mini" onclick="mulBet(0.5)">1/2</button>
+          </div>
+
+          <div class="quick-grid">
+            <button class="q-btn" onclick="setBet(1)">Мин</button>
+            <button class="q-btn" onclick="addBet(5)">+5 ₽</button>
+            <button class="q-btn" onclick="addBet(10)">+10 ₽</button>
+            <button class="q-btn" onclick="addBet(25)">+25 ₽</button>
+            <button class="q-btn" onclick="addBet(50)">+50 ₽</button>
+
+            <button class="q-btn" onclick="setBet(100)">Макс</button>
+            <button class="q-btn" onclick="mulBet(2)">x2</button>
+            <button class="q-btn" onclick="mulBet(0.5)">1/2</button>
+            <button class="q-btn" onclick="setAllIn()">На все</button>
+            <button class="q-btn" onclick="setBet(10)">Сброс</button>
+          </div>
+
+          <div class="risk-block">
+            <div class="risk-title" id="riskTitle">СРЕДНИЙ РИСК</div>
+            <div class="risk-dots-bar">
+              <div class="risk-seg low" id="rSeg-low" onclick="setRisk('low')"></div>
+              <div class="risk-seg med active" id="rSeg-med" onclick="setRisk('med')"></div>
+              <div class="risk-seg high" id="rSeg-high" onclick="setRisk('high')"></div>
+            </div>
+            <div class="risk-btns-row">
+              <button class="r-pick-btn" id="rBtn-low" onclick="setRisk('low')">Низкий</button>
+              <button class="r-pick-btn active" id="rBtn-med" onclick="setRisk('med')">Средний</button>
+              <button class="r-pick-btn" id="rBtn-high" onclick="setRisk('high')">Высокий</button>
+            </div>
+          </div>
+
+          <div class="rows-select-box">
+            <label for="rowsSelect">Кол-во рядов</label>
+            <select id="rowsSelect" onchange="onRowsChange()">
+              <option value="8" selected>8</option>
+              <option value="9">9</option>
+              <option value="10">10</option>
+              <option value="11">11</option>
+              <option value="12">12</option>
+              <option value="13">13</option>
+              <option value="14">14</option>
+              <option value="15">15</option>
+              <option value="16">16</option>
+            </select>
+          </div>
+
+          <button id="actBtn" class="act-btn" onclick="onPlayClick()">▶ ИГРАТЬ</button>
+        </section>
+      </div>
+
+      <div class="right-col">
+        <section class="hist-card">
+          <div class="live-hdr"><span class="live-dot"></span> LIVE</div>
+          <div class="hist-list" id="plinkoHistoryList">
+            <div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">Загрузка истории...</div>
+          </div>
+        </section>
+      </div>
+    </div>
   </div>
 
-  <div class="panel">
-    <div class="dice-readout" id="rollVal">50.00</div>
-    <div class="status-bar" id="statusBar">Выберите условие и бросьте число на шкале 0–100</div>
-
-    <div class="scale-track">
-      <div class="scale-zone" id="scaleZone"></div>
-      <div class="scale-roll-pin" id="rollPin"></div>
-    </div>
-    <div class="scale-labels"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
-
-    <input type="range" min="2" max="95" value="48" class="dice-slider" id="targetSlider" oninput="recalcDice()">
-    <div class="seg-row">
-      <button class="seg-btn active" id="modeUnder" onclick="setMode('under')">⬇ Меньше <span id="lblUnder">48</span></button>
-      <button class="seg-btn" id="modeOver" onclick="setMode('over')">⬆ Больше <span id="lblOver">48</span></button>
-    </div>
-    <div class="dice-stats">
-      <div class="d-box"><span>Шанс</span><strong id="chanceVal">48%</strong></div>
-      <div class="d-box"><span>Множитель</span><strong id="multVal">1.94x</strong></div>
-      <div class="d-box"><span>Выплата</span><strong id="payoutVal">19.40 ₽</strong></div>
+  <div class="rules-backdrop" id="rulesModal" onclick="closeRules()">
+    <div class="rules-box" onclick="event.stopPropagation()">
+      <div class="rules-head">
+        <h3>Правила «Падение Искры»</h3>
+        <button class="icon-btn" style="padding:4px 10px;" onclick="closeRules()">×</button>
+      </div>
+      <div class="rules-body">
+        <p>Запускай искры с вершины пирамиды — отскакивая от рун, они падают в одну из нижних чаш с множителем.</p>
+        <ul>
+          <li><b>Ставка:</b> от 1 ₽ до 100 ₽.</li>
+          <li><b>Ряды:</b> от 8 до 16 уровней.</li>
+          <li><b>Риск:</b> Низкий, Средний или Высокий (до <b>x1000</b> на 16 рядах).</li>
+          <li>В режиме <b>АВТО</b> искры запускаются автоматически, пока вы не нажмёте «Стоп».</li>
+        </ul>
+      </div>
     </div>
   </div>
-  <div class="panel">
-    <div class="bet-row">
-      <div class="bet-input-wrap"><input type="number" id="betInput" min="1" max="100000" value="10" oninput="recalcDice()"><span style="color:var(--gold);font-weight:800;">₽</span></div>
-      <button class="mod-btn" onclick="modBet(0.5);recalcDice()">/2</button>
-      <button class="mod-btn" onclick="modBet(2);recalcDice()">x2</button>
-    </div>
-    <div class="quick-row">
-      <button class="q-btn" onclick="setBet(10);recalcDice()">10 ₽</button>
-      <button class="q-btn" onclick="setBet(50);recalcDice()">50 ₽</button>
-      <button class="q-btn" onclick="setBet(100);recalcDice()">100 ₽</button>
-      <button class="q-btn" onclick="setBet(500);recalcDice()">500 ₽</button>
-    </div>
-    <button class="action-btn" id="rollBtn" onclick="playDice()">Взвесить судьбу</button>
-  </div>
-</div>
-<script>
-  function getToken() {
-    try {
-      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-      return localStorage.getItem('onex_session_token') || st.sessionToken || '';
-    } catch (e) { return ''; }
-  }
-  function syncBalanceUI(user) {
-    if (!user) return;
-    const total = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
-    document.getElementById('balVal').textContent = total.toFixed(2);
-    try {
-      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-      st.realBalance = Number(user.realBalance || 0);
-      st.bonusBalance = Number(user.bonusBalance || 0);
-      st.xp = Number(user.xp || st.xp || 0);
-      localStorage.setItem('onex_state_v3', JSON.stringify(st));
-    } catch (e) {}
-  }
-  async function apiPost(url, body) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-session-token': getToken() },
-      body: JSON.stringify(body || {})
-    });
-    return await res.json();
-  }
-  async function loadMe() {
-    const tok = getToken();
-    if (!tok) return;
-    try {
-      const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
-      const d = await res.json();
-      if (d && d.ok && d.user) syncBalanceUI(d.user);
-    } catch (e) {}
-  }
-  function setBet(v) { document.getElementById('betInput').value = v; }
-  function modBet(f) {
-    const el = document.getElementById('betInput');
-    let v = Math.max(1, Math.min(100000, Math.round((Number(el.value) || 10) * f)));
-    el.value = v;
-  }
-  loadMe();
 
-  let mode = 'under', busy = false;
-  function setMode(m) {
-    mode = m;
-    document.getElementById('modeUnder').classList.toggle('active', m === 'under');
-    document.getElementById('modeOver').classList.toggle('active', m === 'over');
-    recalcDice();
-  }
-  function recalcDice() {
-    const t = Number(document.getElementById('targetSlider').value || 48);
-    const bet = Number(document.getElementById('betInput').value || 10);
-    document.getElementById('lblUnder').textContent = t;
-    document.getElementById('lblOver').textContent = t;
-    const zone = document.getElementById('scaleZone');
-    if (mode === 'under') {
-      zone.style.left = '0%';
-      zone.style.width = t + '%';
-    } else {
-      zone.style.left = t + '%';
-      zone.style.width = (100 - t) + '%';
-    }
-    const chance = mode === 'under' ? t : (100 - t);
-    const mult = Math.max(1.01, +(93 / Math.max(2, chance)).toFixed(2));
-    document.getElementById('chanceVal').textContent = chance + '%';
-    document.getElementById('multVal').textContent = mult.toFixed(2) + 'x';
-    document.getElementById('payoutVal').textContent = (bet * mult).toFixed(2) + ' ₽';
-  }
-  async function playDice() {
-    if (busy) return;
-    const amt = Number(document.getElementById('betInput').value || 0);
-    const target = Number(document.getElementById('targetSlider').value || 48);
-    if (amt < 1) return;
-    busy = true; document.getElementById('rollBtn').disabled = true;
-    try {
-      const d = await apiPost('/api/dice/play', { amount: amt, target, mode });
-      const rv = document.getElementById('rollVal');
-      const pin = document.getElementById('rollPin');
-      const st = document.getElementById('statusBar');
-      if (!d || !d.ok) { st.className = 'status-bar loss'; st.textContent = (d && d.error) || 'Ошибка'; return; }
-      const rollNum = Number(d.roll);
-      rv.textContent = rollNum.toFixed(2);
-      pin.style.left = Math.max(0, Math.min(100, rollNum)) + '%';
-      const won = d.win > 0;
-      rv.className = 'dice-readout ' + (won ? 'win' : 'loss');
-      pin.className = 'scale-roll-pin ' + (won ? 'win' : 'loss');
-      syncBalanceUI(d.user);
-      if (won) {
-        st.className = 'status-bar win';
-        st.textContent = `Упало ${rollNum.toFixed(2)} • Победа +${Number(d.win).toFixed(2)} ₽ (${d.mult}x)`;
-      } else {
-        st.className = 'status-bar loss';
-        st.textContent = `Упало ${rollNum.toFixed(2)} • Вне зоны`;
+  <script>
+    const PLINKO_TABLES = {
+      low: {
+        8:  [5.3, 2.2, 1.1, 0.9, 0.5, 0.9, 1.1, 2.2, 5.3],
+        9:  [5.6, 2.0, 1.6, 1.0, 0.7, 0.7, 1.0, 1.6, 2.0, 5.6],
+        10: [8.9, 3.0, 1.4, 1.1, 1.0, 0.5, 1.0, 1.1, 1.4, 3.0, 8.9],
+        11: [8.4, 3.0, 1.9, 1.3, 1.0, 0.7, 0.7, 1.0, 1.3, 1.9, 3.0, 8.4],
+        12: [10, 3.0, 1.6, 1.4, 1.1, 1.0, 0.5, 1.0, 1.1, 1.4, 1.6, 3.0, 10],
+        13: [8.1, 4.0, 3.0, 1.9, 1.2, 0.9, 0.7, 0.7, 0.9, 1.2, 1.9, 3.0, 4.0, 8.1],
+        14: [7.1, 4.0, 1.9, 1.4, 1.3, 1.1, 1.0, 0.5, 1.0, 1.1, 1.3, 1.4, 1.9, 4.0, 7.1],
+        15: [15, 8.0, 3.0, 2.0, 1.5, 1.1, 1.0, 0.7, 0.7, 1.0, 1.1, 1.5, 2.0, 3.0, 8.0, 15],
+        16: [16, 9.0, 2.0, 1.4, 1.4, 1.2, 1.1, 1.0, 0.5, 1.0, 1.1, 1.2, 1.4, 1.4, 2.0, 9.0, 16]
+      },
+      med: {
+        8:  [13, 3.1, 1.3, 0.6, 0.4, 0.6, 1.3, 3.1, 13],
+        9:  [18, 4.0, 1.7, 0.9, 0.5, 0.5, 0.9, 1.7, 4.0, 18],
+        10: [22, 5.0, 2.0, 1.4, 0.6, 0.4, 0.6, 1.4, 2.0, 5.0, 22],
+        11: [24, 6.0, 3.0, 1.8, 0.7, 0.5, 0.5, 0.7, 1.8, 3.0, 6.0, 24],
+        12: [33, 11, 4.0, 2.0, 1.1, 0.6, 0.3, 0.6, 1.1, 2.0, 4.0, 11, 33],
+        13: [43, 13, 6.0, 3.0, 1.3, 0.7, 0.4, 0.4, 0.7, 1.3, 3.0, 6.0, 13, 43],
+        14: [58, 15, 7.0, 4.0, 1.9, 1.0, 0.5, 0.2, 0.5, 1.0, 1.9, 4.0, 7.0, 15, 58],
+        15: [88, 18, 11, 5.0, 3.0, 1.3, 0.5, 0.3, 0.3, 0.5, 1.3, 3.0, 5.0, 11, 18, 88],
+        16: [110, 41, 10, 5.0, 3.0, 1.5, 1.0, 0.5, 0.3, 0.5, 1.0, 1.5, 3.0, 5.0, 10, 41, 110]
+      },
+      high: {
+        8:  [24, 4.0, 1.5, 0.3, 0.2, 0.3, 1.5, 4.0, 24],
+        9:  [43, 7.0, 2.0, 0.6, 0.2, 0.2, 0.6, 2.0, 7.0, 43],
+        10: [76, 10, 3.0, 0.9, 0.3, 0.2, 0.3, 0.9, 3.0, 10, 76],
+        11: [120, 14, 5.2, 1.4, 0.4, 0.2, 0.2, 0.4, 1.4, 5.2, 14, 120],
+        12: [170, 24, 8.1, 2.0, 0.7, 0.2, 0.2, 0.2, 0.7, 2.0, 8.1, 24, 170],
+        13: [260, 37, 11, 4.0, 1.0, 0.2, 0.2, 0.2, 0.2, 1.0, 4.0, 11, 37, 260],
+        14: [420, 56, 18, 5.0, 1.9, 0.3, 0.2, 0.2, 0.2, 0.3, 1.9, 5.0, 18, 56, 420],
+        15: [620, 83, 27, 8.0, 3.0, 0.5, 0.2, 0.2, 0.2, 0.2, 0.5, 3.0, 8.0, 27, 83, 620],
+        16: [1000, 130, 26, 9.0, 4.0, 2.0, 0.2, 0.2, 0.2, 0.2, 0.2, 2.0, 4.0, 9.0, 26, 130, 1000]
       }
-    } finally { busy = false; document.getElementById('rollBtn').disabled = false; }
-  }
-  recalcDice();
-</script>
-</body></html>
+    };
+
+    function getSessionToken() {
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        return localStorage.getItem('onex_session_token') || st.sessionToken || '';
+      } catch (e) {
+        return localStorage.getItem('onex_session_token') || '';
+      }
+    }
+
+    let currentBalance = 0;
+    let risk = 'med';
+    let rows = 8;
+    let autoMode = false;
+    let autoTimer = null;
+
+    let soundMuted = localStorage.getItem('onex_plinko_muted') === '1';
+    let audioCtx = null;
+
+    function updateSoundUI() {
+      const btn = document.getElementById('soundBtn');
+      if (btn) btn.textContent = soundMuted ? '🔇' : '🔊';
+    }
+    updateSoundUI();
+
+    function toggleSound() {
+      soundMuted = !soundMuted;
+      localStorage.setItem('onex_plinko_muted', soundMuted ? '1' : '0');
+      updateSoundUI();
+    }
+
+    function playTone(f1, f2, dur, type = 'sine', vol = 0.05) {
+      if (soundMuted) return;
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (!audioCtx) return;
+        const t = audioCtx.currentTime;
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f1, t);
+        o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start(t);
+        o.stop(t + dur);
+      } catch (e) {}
+    }
+
+    function showToast(msg, type = 'info') {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const el = document.createElement('div');
+      el.className = `onex-toast ${type}`;
+      el.textContent = msg;
+      stack.appendChild(el);
+      requestAnimationFrame(() => el.classList.add('show'));
+      setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 220); }, 2300);
+    }
+
+    function openRules() { document.getElementById('rulesModal').classList.add('open'); }
+    function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
+
+    function syncUserBalance(user) {
+      if (!user) return;
+      currentBalance = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
+      document.getElementById('balVal').textContent = currentBalance.toFixed(2);
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        st.realBalance = Number(user.realBalance || 0);
+        st.bonusBalance = Number(user.bonusBalance || 0);
+        localStorage.setItem('onex_state_v3', JSON.stringify(st));
+      } catch (e) {}
+    }
+
+    try {
+      const cached = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      if (cached && cached.loggedIn) {
+        currentBalance = Number(cached.realBalance || 0) + Number(cached.bonusBalance || 0);
+        document.getElementById('balVal').textContent = currentBalance.toFixed(2);
+      }
+    } catch (e) {}
+
+    function setBet(v) { document.getElementById('betInput').value = Math.max(1, Math.min(100, Math.floor(v))); }
+    function clampBetLive() {
+      const inp = document.getElementById('betInput');
+      if (Number(inp.value || 0) > 100) inp.value = 100;
+    }
+    function addBet(d) { setBet(Number(document.getElementById('betInput').value || 0) + d); }
+    function mulBet(f) { setBet(Math.round(Number(document.getElementById('betInput').value || 1) * f)); }
+    function setAllIn() { setBet(Math.max(1, Math.min(100, Math.floor(currentBalance)))); }
+
+    function toggleAutoMode() {
+      stopAutoDrop();
+      autoMode = !autoMode;
+      document.getElementById('modeSwitch').classList.toggle('auto', autoMode);
+      document.getElementById('lblManual').classList.toggle('active', !autoMode);
+      document.getElementById('lblAuto').classList.toggle('active', autoMode);
+    }
+
+    function setRisk(r) {
+      risk = r;
+      const titles = { low: 'НИЗКИЙ РИСК', med: 'СРЕДНИЙ РИСК', high: 'ВЫСОКИЙ РИСК' };
+      document.getElementById('riskTitle').textContent = titles[r] || 'СРЕДНИЙ РИСК';
+      ['low', 'med', 'high'].forEach(k => {
+        document.getElementById('rSeg-' + k).classList.toggle('active', k === r);
+        document.getElementById('rBtn-' + k).classList.toggle('active', k === r);
+      });
+    }
+
+    function onRowsChange() {
+      rows = Math.max(8, Math.min(16, parseInt(document.getElementById('rowsSelect').value || '8', 10)));
+      activeBalls.length = 0;
+    }
+
+    function stopAutoDrop() {
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+      }
+      const btn = document.getElementById('actBtn');
+      if (btn) {
+        btn.className = 'act-btn';
+        btn.textContent = '▶ ИГРАТЬ';
+      }
+    }
+
+    function onPlayClick() {
+      if (autoMode) {
+        if (autoTimer) {
+          stopAutoDrop();
+          return;
+        }
+        const btn = document.getElementById('actBtn');
+        btn.className = 'act-btn stop';
+        btn.textContent = '■ СТОП';
+        dropOneBall();
+        autoTimer = setInterval(() => {
+          dropOneBall();
+        }, 720);
+      } else {
+        dropOneBall();
+      }
+    }
+
+    // ===== CANVAS PLINKO ENGINE =====
+    const canvas = document.getElementById('plinkoCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+
+    const activeBalls = []; // { path, rows, bucket, mult, win, user, t, hitPins }
+    const pinFlashes = new Map(); // "r-c" -> timestamp
+    const bucketFlashes = new Map(); // bucketIdx -> timestamp
+
+    function getBoardGeom(numRows) {
+      const topY = 36;
+      const bottomY = H - 56;
+      const rowStepY = (bottomY - topY) / numRows;
+      const maxCols = numRows + 2;
+      const padX = 28;
+      const spacingX = (W - padX * 2) / (maxCols - 1);
+      return { topY, bottomY, rowStepY, spacingX };
+    }
+
+    function pinPos(numRows, r, c) {
+      const g = getBoardGeom(numRows);
+      const pinsInRow = r + 3;
+      const rowWidth = (pinsInRow - 1) * g.spacingX;
+      const startX = (W - rowWidth) / 2;
+      return {
+        x: startX + c * g.spacingX,
+        y: g.topY + r * g.rowStepY
+      };
+    }
+
+    function bucketColor(idx, total) {
+      const center = (total - 1) / 2;
+      const dist = Math.abs(idx - center) / Math.max(1, center);
+      if (dist >= 0.82) return { bg: '#ef4444', border: '#fca5a5', text: '#fff' };
+      if (dist >= 0.55) return { bg: '#f59e0b', border: '#fde68a', text: '#1a0f02' };
+      if (dist >= 0.28) return { bg: '#facc15', border: '#fef08a', text: '#1a0f02' };
+      return { bg: '#22c55e', border: '#86efac', text: '#052e16' };
+    }
+
+    async function dropOneBall() {
+      const tok = getSessionToken();
+      if (!tok) {
+        stopAutoDrop();
+        showToast('Сначала войдите в аккаунт на главной странице', 'err');
+        return;
+      }
+      const amt = Number(document.getElementById('betInput').value || 0);
+      if (amt < 1 || amt > 100) {
+        stopAutoDrop();
+        showToast('Ставка в Падении Искры от 1 ₽ до 100 ₽', 'err');
+        return;
+      }
+
+      const dropRows = rows;
+      const dropRisk = risk;
+
+      try {
+        const res = await fetch('/api/plinko/play', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-session-token': tok },
+          body: JSON.stringify({ amount: amt, risk: dropRisk, rows: dropRows })
+        });
+        const r = await res.json();
+        if (!r || !r.ok) {
+          stopAutoDrop();
+          showToast((r && r.error) || 'Ошибка игры', 'err');
+          return;
+        }
+        playTone(460, 620, 0.06, 'triangle', 0.04);
+        activeBalls.push({
+          path: r.path || [],
+          rows: dropRows,
+          bucket: Number(r.bucket || 0),
+          mult: Number(r.mult || 0),
+          win: Number(r.win || 0),
+          user: r.user,
+          step: 0,
+          stepProg: 0,
+          posCol: 0
+        });
+      } catch (e) {
+        stopAutoDrop();
+      }
+    }
+
+    let lastTs = performance.now();
+    function renderLoop(now) {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+
+      ctx.clearRect(0, 0, W, H);
+      const g = getBoardGeom(rows);
+      const pinR = rows >= 14 ? 3.5 : (rows >= 11 ? 4.4 : 5.4);
+
+      // Draw pins
+      for (let r = 0; r < rows; r++) {
+        const pinsInRow = r + 3;
+        for (let c = 0; c < pinsInRow; c++) {
+          const p = pinPos(rows, r, c);
+          const flashTs = pinFlashes.get(`${r}-${c}`) || 0;
+          const isHot = (now - flashTs) < 220;
+
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, isHot ? pinR + 1.8 : pinR, 0, Math.PI * 2);
+          ctx.fillStyle = isHot ? '#ffd982' : '#60a5fa';
+          ctx.shadowColor = isHot ? '#ffd982' : '#3b82f6';
+          ctx.shadowBlur = isHot ? 14 : 7;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+      }
+
+      // Draw buckets
+      const tbl = PLINKO_TABLES[risk][rows] || PLINKO_TABLES.med[8];
+      const bCount = tbl.length;
+      const bWidth = g.spacingX * 0.88;
+      const bHeight = 28;
+      const bStartX = (W - (bCount - 1) * g.spacingX) / 2;
+      const bY = g.bottomY + 12;
+
+      for (let i = 0; i < bCount; i++) {
+        const cx = bStartX + i * g.spacingX;
+        const bx = cx - bWidth / 2;
+        const flashTs = bucketFlashes.get(i) || 0;
+        const bump = (now - flashTs) < 200 ? 4 : 0;
+        const col = bucketColor(i, bCount);
+
+        ctx.fillStyle = col.bg;
+        ctx.strokeStyle = col.border;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(bx, bY + bump, bWidth, bHeight, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = col.text;
+        ctx.font = `900 ${bCount > 13 ? 8.5 : (bCount > 10 ? 10 : 11)}px Montserrat, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('x' + tbl[i], cx, bY + bump + bHeight / 2 + 1);
+      }
+
+      // Update & draw active balls
+      const speed = rows >= 14 ? 7.8 : 6.2; // steps per second
+      for (let i = activeBalls.length - 1; i >= 0; i--) {
+        const b = activeBalls[i];
+        b.stepProg += dt * speed;
+        if (b.stepProg >= 1) {
+          b.stepProg -= 1;
+          const dir = b.path[b.step] ? 1 : 0;
+          b.posCol += dir;
+          pinFlashes.set(`${b.step}-${b.posCol + 1}`, now);
+          playTone(320 + b.step * 22, 260 + b.step * 18, 0.03, 'triangle', 0.025);
+          b.step++;
+
+          if (b.step >= b.rows) {
+            bucketFlashes.set(b.bucket, now);
+            if (b.user) syncUserBalance(b.user);
+            if (b.mult >= 1) {
+              playTone(580, 880, 0.14, 'sine', 0.07);
+            } else {
+              playTone(180, 110, 0.1, 'sine', 0.05);
+            }
+            loadPlinkoHistory();
+            activeBalls.splice(i, 1);
+            continue;
+          }
+        }
+
+        // Interpolate ball position
+        const curRow = b.step;
+        const pFrom = curRow === 0
+          ? { x: W / 2, y: g.topY - 22 }
+          : pinPos(b.rows, curRow - 1, b.posCol + 1);
+        const nextDir = b.path[curRow] ? 1 : 0;
+        const pTo = pinPos(b.rows, curRow, b.posCol + nextDir + 1);
+
+        const t = b.stepProg;
+        const bx = pFrom.x + (pTo.x - pFrom.x) * t;
+        const arc = Math.sin(t * Math.PI) * 7;
+        const by = pFrom.y + (pTo.y - pFrom.y) * t - arc;
+
+        ctx.beginPath();
+        ctx.arc(bx, by, pinR + 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffd982';
+        ctx.shadowColor = '#f59e0b';
+        ctx.shadowBlur = 14;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    async function loadPlinkoHistory() {
+      try {
+        const res = await fetch('/api/plinko/history?t=' + Date.now(), { cache: 'no-store' });
+        const d = await res.json();
+        const box = document.getElementById('plinkoHistoryList');
+        if (!box) return;
+        if (!d || !d.ok || !Array.isArray(d.history) || !d.history.length) {
+          box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">История игр в Падении Искры пока пуста</div>';
+          return;
+        }
+        box.innerHTML = d.history.map(item => `
+          <div class="hist-row">
+            <div class="h-left">
+              <span class="h-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
+              <span class="h-name">${item.maskedUser}</span>
+            </div>
+            <div class="h-right">
+              <div class="h-money">₽ ${Number(item.bet).toFixed(0)} / <span>${Number(item.win).toFixed(2)}</span></div>
+              <div class="h-mult ${item.coeff >= 1 ? 'win' : 'loss'}">x${item.coeff}</div>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {}
+    }
+
+    async function loadMe() {
+      const tok = getSessionToken();
+      if (!tok) return;
+      try {
+        const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
+        const d = await res.json();
+        if (d && d.ok && d.user) syncUserBalance(d.user);
+      } catch (e) {}
+    }
+
+    loadMe();
+    loadPlinkoHistory();
+    setInterval(loadPlinkoHistory, 4000);
+    setInterval(loadMe, 6000);
+    requestAnimationFrame(renderLoop);
+  </script>
+</body>
+</html>
