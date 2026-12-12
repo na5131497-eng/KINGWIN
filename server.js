@@ -3021,13 +3021,19 @@ async function tickGlobalRift() {
         RIFT_WHEEL_SEGMENTS.forEach((s, i) => {
           if (s === 'shard1' || s === 'shard2') normalIndices.push(i);
         });
-        // Up to 7 normal segments + up to all 3 bonus types = max 10 total boosts
+        // Up to 7 normal segments + up to all 3 bonus types = max 10 total boosts; 10x is given AT MOST ONCE per round!
+        let tenXUsedInRound = false;
         const normCnt = 2 + Math.floor(Math.random() * 6); // 2..7
         const normPool = [3, 4, 4, 5, 7, 10];
         for (let i = 0; i < normCnt && normalIndices.length; i++) {
           const pickPos = Math.floor(Math.random() * normalIndices.length);
           const idx = normalIndices.splice(pickPos, 1)[0];
-          segBoosts[idx] = normPool[Math.floor(Math.random() * normPool.length)];
+          let mVal = normPool[Math.floor(Math.random() * normPool.length)];
+          if (mVal === 10) {
+            if (tenXUsedInRound) mVal = [3, 4, 5, 7][Math.floor(Math.random() * 4)];
+            else tenXUsedInRound = true;
+          }
+          segBoosts[idx] = mVal;
         }
         // 0, 1, 2, or ALL 3 bonus shards can be under multipliers at the same time!
         const bonTypes = ['blue', 'orange', 'red'];
@@ -3037,7 +3043,12 @@ async function tickGlobalRift() {
         for (let i = 0; i < bonCnt && bonTypes.length; i++) {
           const bIdx = Math.floor(Math.random() * bonTypes.length);
           const bSec = bonTypes.splice(bIdx, 1)[0];
-          bonBoosts[bSec] = bPool[Math.floor(Math.random() * bPool.length)];
+          let bVal = bPool[Math.floor(Math.random() * bPool.length)];
+          if (bVal === 10) {
+            if (tenXUsedInRound) bVal = [2, 3, 5][Math.floor(Math.random() * 3)];
+            else tenXUsedInRound = true;
+          }
+          bonBoosts[bSec] = bVal;
         }
       }
 
