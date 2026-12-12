@@ -788,8 +788,11 @@
         <a href="index.html" class="back-btn">‹ Назад</a>
         <div class="game-title">КРАШ</div>
       </div>
-      <div class="bal-pill">
-        <span id="balVal">0.00</span> ₽
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button id="soundToggleBtn" class="back-btn" style="padding:6px 10px;cursor:pointer;" title="Звук" onclick="toggleGameSound()">🔊</button>
+        <div class="bal-pill">
+          <span id="balVal">0.00</span> ₽
+        </div>
       </div>
     </header>
 
@@ -866,7 +869,7 @@
 
           <div class="round-footer">
             <div class="rf-brand">ONEX CRASH</div>
-            <div class="rf-id">#<span id="roundNum">1</span></div>
+            <div class="rf-id">#<span id="roundNum">…</span></div>
           </div>
         </section>
       </div>
@@ -911,8 +914,8 @@
     let autoCashoutSentRound = -1;
 
     let state = {
-      roundId: 1,
-      phase: 'countdown',
+      roundId: 0,
+      phase: 'loading',
       waitingForFirstBet: true,
       mult: 1.0,
       flyElapsedMs: 0,
@@ -1050,9 +1053,30 @@
       return 'h-gold';                   // 10.00x - 99.99x Золотой
     }
 
-    // Звук ТОЛЬКО на кнопки «Поставить» и «Забрать»
+    // Чистые звуки: мягкий ветер в полёте, чистый звон при заборе, глухой удар при падении
+    let soundMuted = localStorage.getItem('onex_crash_muted') === '1';
     let audioCtx = null;
+    let flightAudio = null;
+
+    function updateSoundBtnUI() {
+      const btn = document.getElementById('soundToggleBtn');
+      if (btn) btn.textContent = soundMuted ? '🔇' : '🔊';
+    }
+    updateSoundBtnUI();
+
+    function toggleGameSound() {
+      soundMuted = !soundMuted;
+      localStorage.setItem('onex_crash_muted', soundMuted ? '1' : '0');
+      updateSoundBtnUI();
+      if (soundMuted) {
+        stopFlightSound();
+      } else {
+        getAudioCtx();
+      }
+    }
+
     function getAudioCtx() {
+      if (soundMuted) return null;
       if (!audioCtx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) audioCtx = new AC();
@@ -1063,6 +1087,105 @@
       return audioCtx;
     }
 
+    ['pointerdown', 'keydown'].forEach(ev => {
+      window.addEventListener(ev, () => {
+        if (!soundMuted) getAudioCtx();
+      }, { passive: true });
+    });
+
+    function startFlightSound() {
+      if (soundMuted || flightAudio) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx || ctx.state !== 'running') return;
+
+        // Только мягкий воздушный ветер (без низкого дребезжащего тона)
+        const bufSize = ctx.sampleRate * 2;
+        const noiseBuf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufSize; i++) {
+          const white = Math.random() * 2 - 1;
+          data[i] = (lastOut + (0.03 * white)) / 1.03;
+          lastOut = data[i];
+          data[i] *= 2.2;
+        }
+        const noiseSrc = ctx.createBufferSource();
+        noiseSrc.buffer = noiseBuf;
+        noiseSrc.loop = true;
+
+        const windFilter = ctx.createBiquadFilter();
+        windFilter.type = 'bandpass';
+        windFilter.frequency.setValueAtTime(520, ctx.currentTime);
+        windFilter.Q.setValueAtTime(0.9, ctx.currentTime);
+
+        const windGain = ctx.createGain();
+        windGain.gain.setValueAtTime(0.0005, ctx.currentTime);
+        windGain.gain.exponentialRampToValueAtTime(0.022, ctx.currentTime + 0.4);
+
+        noiseSrc.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(ctx.destination);
+        noiseSrc.start();
+
+        flightAudio = { noiseSrc, windFilter, windGain };
+      } catch (e) {}
+    }
+
+    function updateFlightSound(mult) {
+      if (soundMuted) {
+        stopFlightSound();
+        return;
+      }
+      if (!flightAudio) {
+        startFlightSound();
+        return;
+      }
+      try {
+        const ctx = audioCtx;
+        if (!ctx) return;
+        const progress = Math.min(1, Math.log2(Math.max(1, mult)) / 5.5);
+        const targetWind = 520 + progress * 780;
+        flightAudio.windFilter.frequency.setTargetAtTime(targetWind, ctx.currentTime, 0.1);
+      } catch (e) {}
+    }
+
+    function stopFlightSound() {
+      if (!flightAudio) return;
+      const fa = flightAudio;
+      flightAudio = null;
+      try {
+        const ctx = audioCtx;
+        if (ctx) {
+          fa.windGain.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.04);
+        }
+        setTimeout(() => {
+          try { fa.noiseSrc.stop(); } catch (e) {}
+        }, 150);
+      } catch (e) {}
+    }
+
+    function playCrashSound() {
+      if (soundMuted) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx || ctx.state !== 'running') return;
+        const t = ctx.currentTime;
+        // Чистый низкий синусоидальный удар без пилы
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(125, t);
+        o.frequency.exponentialRampToValueAtTime(48, t + 0.24);
+        g.gain.setValueAtTime(0.08, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start(t);
+        o.stop(t + 0.26);
+      } catch (e) {}
+    }
+
     function playBetSound() {
       try {
         const ctx = getAudioCtx();
@@ -1070,14 +1193,14 @@
         const o = ctx.createOscillator();
         const g = ctx.createGain();
         o.type = 'triangle';
-        o.frequency.setValueAtTime(420, ctx.currentTime);
-        o.frequency.exponentialRampToValueAtTime(580, ctx.currentTime + 0.08);
-        g.gain.setValueAtTime(0.08, ctx.currentTime);
-        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+        o.frequency.setValueAtTime(440, ctx.currentTime);
+        o.frequency.exponentialRampToValueAtTime(620, ctx.currentTime + 0.07);
+        g.gain.setValueAtTime(0.07, ctx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
         o.connect(g);
         g.connect(ctx.destination);
         o.start();
-        o.stop(ctx.currentTime + 0.1);
+        o.stop(ctx.currentTime + 0.08);
       } catch (e) {}
     }
 
@@ -1113,13 +1236,14 @@
 
     async function pollCrash() {
       try {
-        const res = await fetch('/api/crash/state');
+        const res = await fetch('/api/crash/state?t=' + Date.now(), { cache: 'no-store' });
         const d = await res.json();
         if (!d || !d.ok) return;
 
         state = d;
 
         if (d.phase === 'waiting' || d.phase === 'countdown') {
+          stopFlightSound();
           flyRoundId = -1;
           flyStartPerf = 0;
           shownMult = 1.0;
@@ -1127,17 +1251,27 @@
           crashAnim.active = false;
         } else if (d.phase === 'flying') {
           crashAnim.active = false;
+          const srvM = Math.max(1.0, Number(d.mult || 1.0));
+          const targetStart = performance.now() - Number(d.flyElapsedMs || 0);
           if (flyRoundId !== d.roundId) {
             flyRoundId = d.roundId;
-            flyStartPerf = performance.now() - Number(d.flyElapsedMs || 0);
-            shownMult = Math.max(1.0, Number(d.mult || 1.0));
+            flyStartPerf = targetStart;
+            shownMult = srvM;
+            // Сразу ставим дракона в текущую точку полёта при входе в уже идущий раунд
+            const climb = Math.min(1, Math.max(0, (shownMult - 1) / 2.2));
+            dragonPos = { leftPct: 22 + climb * 44, topPct: 74 - climb * 36 };
           } else {
-            const srvM = Number(d.mult || 1.0);
+            // Плавная коррекция дрейфа таймера если вкладка была свёрнута
+            if (Math.abs(flyStartPerf - targetStart) > 450) {
+              flyStartPerf = targetStart;
+            }
             if (srvM > shownMult) shownMult = srvM;
           }
         } else if (d.phase === 'crashed') {
           shownMult = Number(d.mult || shownMult);
           if (crashAnim.roundId !== d.roundId) {
+            stopFlightSound();
+            playCrashSound();
             crashAnim = {
               active: true,
               roundId: d.roundId,
@@ -1264,7 +1398,7 @@
       document.getElementById('playersList').innerHTML = sortedBets.length
         ? sortedBets.map(b => {
             const isMe = myUserId && b.userId === myUserId;
-            const pubIdStr = String(100000 + Number(b.userId || 0));
+            const pubIdStr = String(b.publicId || (100000 + Number(b.userId || 0)));
             const maskedId = pubIdStr.slice(0, 3) + '****';
             const initial = pubIdStr.charAt(0) || '#';
             const multStr = b.cashedOut ? `${Number(b.cashMult || 0).toFixed(2)}x` : '—';
@@ -1511,6 +1645,7 @@
           shownMult = calcM;
         }
 
+        updateFlightSound(shownMult);
         const multVal = document.getElementById('multVal');
         if (multVal) multVal.textContent = shownMult.toFixed(2) + 'x';
 
