@@ -105,29 +105,48 @@
       min-width: 0;
     }
 
-    /* ===== HISTORY BAR WITH MINI STICKERS ===== */
+    /* ===== HISTORY BAR WITH CRYSTAL COLOR STICKERS ===== */
     .hist-row {
       display: flex;
-      gap: 6px;
+      gap: 7px;
       overflow-x: auto;
       scrollbar-width: none;
-      padding: 2px 1px;
+      padding: 10px 2px 3px;
     }
     .hist-row::-webkit-scrollbar { display: none; }
     .h-sticker {
+      position: relative;
       flex: 0 0 auto;
+      width: 34px;
+      height: 30px;
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 4px 8px;
+      justify-content: center;
       border-radius: 10px;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 11px;
-      font-weight: 900;
-      font-variant-numeric: tabular-nums;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
     }
-    .h-sticker svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .h-sticker svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .h-sticker.boosted {
+      border: 2px solid #fde047 !important;
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.72), inset 0 0 8px rgba(250, 204, 21, 0.25);
+    }
+    .h-boost-top {
+      position: absolute;
+      top: -9px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: linear-gradient(135deg, #fef08a, #f59e0b);
+      color: #1c1002;
+      border: 1px solid #ffffff;
+      border-radius: 6px;
+      padding: 0 4px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 9px;
+      font-weight: 900;
+      line-height: 13px;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+    }
     .hs-shard1 { background: linear-gradient(135deg, #2d1e54, #1b1336); border: 1px solid rgba(167, 139, 250, 0.55); color: #e9d5ff; }
     .hs-shard2 { background: linear-gradient(135deg, #134039, #0c2622); border: 1px solid rgba(52, 211, 153, 0.55); color: #a7f3d0; }
     .hs-blue   { background: linear-gradient(135deg, #0369a1, #0c4a6e); border: 1px solid #38bdf8; color: #e0f2fe; }
@@ -528,6 +547,10 @@
       display: none;
       z-index: 6;
     }
+    .bet-card.boosted {
+      border: 2px solid #fde047 !important;
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.75), inset 0 0 12px rgba(250, 204, 21, 0.28) !important;
+    }
     .bet-card.boosted .card-boost-badge { display: inline-block; }
 
     /* ===== QUICK CHIPS (1, 10, 50, 100, 200, 500) ===== */
@@ -560,6 +583,14 @@
       border-style: solid;
       border-color: #ffd982;
       box-shadow: 0 0 18px rgba(255, 217, 130, 0.85), inset 0 0 0 2px rgba(0, 0, 0, 0.3);
+    }
+    .chip-btn.locked, .chip-btn:disabled {
+      opacity: 0.24;
+      filter: grayscale(0.9);
+      cursor: not-allowed;
+      transform: none !important;
+      box-shadow: none !important;
+      border-color: rgba(255, 255, 255, 0.25) !important;
     }
     .ch-1   { background: radial-gradient(circle at 35% 30%, #94a3b8, #475569); }
     .ch-10  { background: radial-gradient(circle at 35% 30%, #38bdf8, #0369a1); }
@@ -1049,9 +1080,32 @@
     function openRules() { document.getElementById('rulesModal').classList.add('open'); }
     function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
 
+    const CHIP_VALUES = [1, 10, 50, 100, 200, 500];
+
+    function updateChipsAvailability() {
+      let bestAffordable = 1;
+      CHIP_VALUES.forEach(v => {
+        const el = document.getElementById('chip-' + v);
+        const canAfford = currentBalance >= v;
+        if (canAfford) bestAffordable = v;
+        if (el) {
+          el.disabled = !canAfford;
+          el.classList.toggle('locked', !canAfford);
+        }
+      });
+      if (currentBalance < selectedChip) {
+        selectedChip = bestAffordable;
+      }
+      CHIP_VALUES.forEach(v => {
+        const el = document.getElementById('chip-' + v);
+        if (el) el.classList.toggle('active', v === selectedChip && !el.disabled);
+      });
+    }
+
     function selectChip(val) {
+      if (currentBalance < val) return;
       selectedChip = val;
-      [1, 10, 50, 100, 200, 500].forEach(v => {
+      CHIP_VALUES.forEach(v => {
         const el = document.getElementById('chip-' + v);
         if (el) el.classList.toggle('active', v === val);
       });
@@ -1063,6 +1117,7 @@
       if (user.id) myUserId = user.id;
       currentBalance = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
       document.getElementById('balVal').textContent = currentBalance.toFixed(2);
+      updateChipsAvailability();
       try {
         const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
         st.realBalance = Number(user.realBalance || 0);
@@ -1079,6 +1134,7 @@
         if (cached.serverId) myUserId = cached.serverId;
       }
     } catch (e) {}
+    updateChipsAvailability();
 
     async function placeRiftBet(sector) {
       if (state.phase !== 'betting') {
@@ -1166,14 +1222,19 @@
             }
           } else if (d.phase === 'spinning') {
             const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
-            // Pointer is at -PI/2 (top). Choose exact landing angle inside winIndex
-            // For suspenseMode, slightly offset target near peg edge while still strictly inside winIndex!
-            let innerOffset = 0.5;
-            if (d.suspenseMode === 'creep_forward') innerOffset = 0.22;
-            else if (d.suspenseMode === 'bounce_back') innerOffset = 0.78;
-            else innerOffset = 0.35 + Math.random() * 0.3;
-
             const spinDir = (Number(d.roundId || 1) % 2 === 1) ? 1 : -1;
+            // Pointer at -PI/2. When spinDir=+1, relTop decreases toward winIndex*segArc (leading edge).
+            // creep_forward: stops right past the entry peg (0.82 if dir=+1, 0.18 if dir=-1)
+            // bounce_back: presses against the exit peg and gets pushed back into (0.18 if dir=+1, 0.82 if dir=-1)
+            let innerOffset = 0.5;
+            if (d.suspenseMode === 'creep_forward') {
+              innerOffset = spinDir === 1 ? 0.82 : 0.18;
+            } else if (d.suspenseMode === 'bounce_back') {
+              innerOffset = spinDir === 1 ? 0.18 : 0.82;
+            } else {
+              innerOffset = 0.36 + Math.random() * 0.28;
+            }
+
             const rawTargetMod = ((-Math.PI / 2) - (d.winIndex * segArc + segArc * innerOffset)) % (Math.PI * 2);
             const normTarget = (rawTargetMod + Math.PI * 4) % (Math.PI * 2);
             const curTurns = Math.floor(wheelAngle / (Math.PI * 2));
@@ -1304,10 +1365,13 @@
         rInfoPill.classList.remove('show');
       }
 
-      // History bar with mini-stickers
-      document.getElementById('histRow').innerHTML = (state.history || []).map(h =>
-        `<div class="h-sticker hs-${h.sector}">${stickerSvg(h.sector)}<span>x${h.mult}</span></div>`
-      ).join('');
+      // History bar: just crystal color; if played under a lightning multiplier, golden border + top xN badge
+      document.getElementById('histRow').innerHTML = (state.history || []).map(h => {
+        const b = Number(h.boost || 0);
+        const boostedCls = b > 0 ? 'boosted' : '';
+        const topBadge = b > 0 ? `<span class="h-boost-top">x${b}</span>` : '';
+        return `<div class="h-sticker hs-${h.sector} ${boostedCls}">${topBadge}${stickerSvg(h.sector)}</div>`;
+      }).join('');
 
       // Betting cards
       const myBetObj = (state.bets || []).find(b => b.userId === myUserId);
@@ -1330,7 +1394,7 @@
           const bBoost = Number((state.bonusBoosts && state.bonusBoosts[sec]) || 0);
           const bTag = document.getElementById('boost-' + sec);
           card.classList.toggle('boosted', bBoost > 1);
-          if (bTag && bBoost > 1) bTag.textContent = '⚡' + bBoost + 'x';
+          if (bTag && bBoost > 1) bTag.textContent = bBoost + 'x';
         }
 
         card.classList.toggle('winner', state.phase === 'result' && state.winSector === sec);
@@ -1368,23 +1432,67 @@
     const wCanvas = document.getElementById('wheelCanvas');
     const wCtx = wCanvas.getContext('2d');
 
-    function evalSuspenseProgress(t, mode) {
-      // Base smooth deceleration
-      const base = 1 - Math.pow(1 - t, 3.6);
+    // Optional custom wheel_arrow.png with automatic white-background removal
+    let customArrowCanvas = null;
+    (function loadCustomArrow() {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth || 256;
+          c.height = img.naturalHeight || 256;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          const frame = ctx.getImageData(0, 0, c.width, c.height);
+          const px = frame.data;
+          for (let i = 0; i < px.length; i += 4) {
+            const r = px[i], g = px[i + 1], b = px[i + 2];
+            const minC = Math.min(r, g, b), maxC = Math.max(r, g, b);
+            if (minC > 228 && (maxC - minC) < 26) px[i + 3] = 0;
+            else if (minC > 198 && (maxC - minC) < 26) px[i + 3] = Math.round(((228 - minC) / 30) * 255);
+          }
+          ctx.putImageData(frame, 0, 0);
+          customArrowCanvas = c;
+        } catch (e) {}
+      };
+      img.src = 'wheel_arrow.png';
+    })();
+
+    function computeSpinAngle(t, startA, targetA, dir, arc, mode) {
+      const totalDelta = targetA - startA;
+      if (mode === 'sharp_stop') {
+        // Резкое чёткое торможение прямо в клетку
+        const eased = 1 - Math.pow(1 - t, 4.6);
+        return startA + totalDelta * eased;
+      }
       if (mode === 'creep_forward') {
-        // Slows down right before the peg (around t=0.80..0.92), then barely creeps over into target!
-        if (t < 0.78) return base * 0.985;
+        // Зависает ровно на бортике (всего 0.24 ОДНОЙ клетки до финиша) и еле переваливается вперёд!
+        const pegHold = dir * (0.24 * arc);
+        const approachDelta = totalDelta - pegHold;
+        if (t < 0.78) {
+          const u = t / 0.78;
+          return startA + approachDelta * (1 - Math.pow(1 - u, 3.6));
+        }
         const u = (t - 0.78) / 0.22;
-        const creep = 0.985 + 0.015 * (u * u * (3 - 2 * u));
-        return creep;
+        const creep = u * u * (3 - 2 * u);
+        return startA + approachDelta + pegHold * creep;
       }
       if (mode === 'bounce_back') {
-        // Slightly overshoots toward the next peg around t=0.86, then gently rocks back!
-        if (t < 0.84) return (1 - Math.pow(1 - t / 0.84, 3.2)) * 1.0045;
-        const u = (t - 0.84) / 0.16;
-        return 1.0045 - 0.0045 * (u * u * (3 - 2 * u));
+        // Почти переходит на соседний сектор, упирается в бортик (на 0.22 ОДНОЙ клетки) и бортик толкает назад!
+        const pushBack = dir * (0.22 * arc);
+        const overshootDelta = totalDelta + pushBack;
+        if (t < 0.80) {
+          const u = t / 0.80;
+          return startA + overshootDelta * (1 - Math.pow(1 - u, 3.5));
+        }
+        const u = (t - 0.80) / 0.20;
+        const back = 1 - Math.pow(1 - u, 2.2);
+        return startA + overshootDelta - pushBack * back;
       }
-      return base;
+      // clean smooth deceleration
+      const eased = 1 - Math.pow(1 - t, 3.8);
+      return startA + totalDelta * eased;
     }
 
     function drawWheel(now) {
@@ -1397,8 +1505,7 @@
         const elapsed = Math.max(0, now - spinStartPerf);
         const t = Math.min(1, elapsed / spinDuration);
         const prevAngle = wheelAngle;
-        const eased = evalSuspenseProgress(t, spinSuspense);
-        wheelAngle = spinStartAngle + (spinTargetAngle - spinStartAngle) * eased;
+        wheelAngle = computeSpinAngle(t, spinStartAngle, spinTargetAngle, curDir, arc, spinSuspense);
         angularSpeed = Math.abs(wheelAngle - prevAngle);
       } else if (state.phase === 'betting' || state.phase === 'lightning') {
         // Колесо плавно крутится и во время ставок, и во время раздачи иксов (не останавливаясь)
@@ -1568,28 +1675,32 @@
       wCtx.font = '800 8.5px Montserrat, sans-serif';
       wCtx.fillText('RIFT LIVE', cx, cy + 12);
 
-      // Draw flexible top flapper (стрелка) that bends on pegs
+      // Draw flexible top flapper (стрелка) — uses wheel_arrow.png if uploaded, else vector fallback
       const flX = cx;
       const flY = cy - R - 20;
       wCtx.save();
       wCtx.translate(flX, flY);
       wCtx.rotate(flapperAngle);
 
-      wCtx.beginPath();
-      wCtx.moveTo(-11, 0);
-      wCtx.lineTo(11, 0);
-      wCtx.lineTo(0, 34);
-      wCtx.closePath();
-      wCtx.fillStyle = '#ef4444';
-      wCtx.fill();
-      wCtx.strokeStyle = '#ffd982';
-      wCtx.lineWidth = 2.2;
-      wCtx.stroke();
+      if (customArrowCanvas) {
+        wCtx.drawImage(customArrowCanvas, -22, -16, 44, 54);
+      } else {
+        wCtx.beginPath();
+        wCtx.moveTo(-11, 0);
+        wCtx.lineTo(11, 0);
+        wCtx.lineTo(0, 34);
+        wCtx.closePath();
+        wCtx.fillStyle = '#ef4444';
+        wCtx.fill();
+        wCtx.strokeStyle = '#ffd982';
+        wCtx.lineWidth = 2.2;
+        wCtx.stroke();
 
-      wCtx.beginPath();
-      wCtx.arc(0, 2, 7, 0, Math.PI * 2);
-      wCtx.fillStyle = '#ffd982';
-      wCtx.fill();
+        wCtx.beginPath();
+        wCtx.arc(0, 2, 7, 0, Math.PI * 2);
+        wCtx.fillStyle = '#ffd982';
+        wCtx.fill();
+      }
       wCtx.restore();
 
       requestAnimationFrame(drawWheel);
