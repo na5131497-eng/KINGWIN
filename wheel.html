@@ -1287,7 +1287,7 @@
                   <polygon points="16,2 26,16 16,30 6,16" fill="#c4b5fd" stroke="#fff" stroke-width="1.5"/>
                   <polygon points="16,6 22,16 16,26 10,16" fill="#7c3aed"/>
                 </svg>
-                <span class="bc-title">I<br><span class="bc-range">x2</span></span>
+                <span class="bc-title">I</span>
                 <span class="card-chip-badge" id="my-shard1">0</span>
               </button>
               <button class="bet-card half-card bc-shard2" id="card-shard2" onclick="placeRiftBet('shard2')">
@@ -1295,7 +1295,7 @@
                   <polygon points="16,2 26,16 16,30 6,16" fill="#6ee7b7" stroke="#fff" stroke-width="1.5"/>
                   <polygon points="16,6 22,16 16,26 10,16" fill="#059669"/>
                 </svg>
-                <span class="bc-title">II<br><span class="bc-range">x2</span></span>
+                <span class="bc-title">II</span>
                 <span class="card-chip-badge" id="my-shard2">0</span>
               </button>
             </div>
@@ -1309,7 +1309,6 @@
                 <polygon points="24,3 24,44 31,44 37,17" fill="rgba(255,255,255,0.22)"/>
               </svg>
               <span class="bc-title">СИНИЙ<br>ОСКОЛОК</span>
-              <span class="bc-range">x3–x100</span>
               <span class="card-chip-badge" id="my-blue">0</span>
             </button>
 
@@ -1321,7 +1320,6 @@
                 <path d="M24 13 C29 20 32 26 30 34 C28 39 26 41 24 41 C22 41 20 39 18 34 C16 26 19 20 24 13 Z" fill="#fef08a"/>
               </svg>
               <span class="bc-title">ОРАНЖЕВЫЙ<br>ОСКОЛОК</span>
-              <span class="bc-range">x4–x200</span>
               <span class="card-chip-badge" id="my-orange">0</span>
             </button>
 
@@ -1334,7 +1332,6 @@
                 <polygon points="24,15 29,22 24,33 19,22" fill="#ffd982"/>
               </svg>
               <span class="bc-title">КРАСНЫЙ<br>ОСКОЛОК</span>
-              <span class="bc-range">x10–x500</span>
               <span class="card-chip-badge" id="my-red">0</span>
             </button>
 
@@ -2005,49 +2002,37 @@
             const spinKey = `${d.roundId}_spinning`;
             if (window._riftSpinKey !== spinKey) {
               window._riftSpinKey = spinKey;
-              const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
               const spinDir = (Number(d.roundId || 1) % 2 === 1) ? 1 : -1;
-
-              let innerOffset = 0.5;
-              if (d.suspenseMode === 'creep_forward') {
-                innerOffset = spinDir === 1 ? 0.82 : 0.18;
-              } else if (d.suspenseMode === 'bounce_back') {
-                innerOffset = spinDir === 1 ? 0.18 : 0.82;
-              } else {
-                innerOffset = 0.36 + Math.random() * 0.28;
-              }
-
               const twoPi = Math.PI * 2;
               if (!Number.isFinite(wheelAngle)) wheelAngle = 0;
               wheelAngle = ((wheelAngle % twoPi) + twoPi) % twoPi;
-              const targetAngleNorm = (((-Math.PI / 2) - (d.winIndex * segArc + segArc * innerOffset)) % twoPi + twoPi) % twoPi;
-              const turns = Math.max(4, Math.min(11, Number(d.spinExtraTurns || 6)));
+              const turns = Math.max(5, Math.min(11, Number(d.spinExtraTurns || 6)));
+              const randomTravel = turns * twoPi + Math.random() * twoPi;
 
               spinStartAngle = wheelAngle;
-              if (spinDir === 1) {
-                let delta = (targetAngleNorm - wheelAngle + twoPi) % twoPi;
-                if (delta < 0.2) delta += twoPi;
-                spinTargetAngle = wheelAngle + turns * twoPi + delta;
-              } else {
-                let delta = (wheelAngle - targetAngleNorm + twoPi) % twoPi;
-                if (delta < 0.2) delta += twoPi;
-                spinTargetAngle = wheelAngle - (turns * twoPi + delta);
-              }
+              spinTargetAngle = wheelAngle + spinDir * randomTravel;
               spinDuration = Math.max(4800, Number(d.spinDurationMs || 9000));
-              spinSuspense = d.suspenseMode || 'clean';
+              spinSuspense = 'clean';
               spinStartPerf = performance.now() - Math.max(0, Number(d.phaseElapsedMs || 0));
             }
           } else if (d.phase === 'bonus') {
             playLandFanfare(true, true);
           } else if (d.phase === 'result') {
-            document.addEventListener('pointerdown', () => {
-      if (!soundMuted) {
-        ensureAudio();
-        startBgMusic();
-      }
-    }, { once: false, passive: true });
-
-    loadMe();
+            const resKey = `${d.roundId}_result`;
+            if (window._riftResKey !== resKey) {
+              window._riftResKey = resKey;
+              if (Number.isFinite(Number(d.winIndex)) && Number(d.winIndex) >= 0) {
+                const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
+                const twoPi = Math.PI * 2;
+                const settledAngle = (((-Math.PI / 2) - (Number(d.winIndex) * segArc + segArc * 0.5)) % twoPi + twoPi) % twoPi;
+                const curMod = ((wheelAngle % twoPi) + twoPi) % twoPi;
+                let diff = settledAngle - curMod;
+                if (diff > Math.PI) diff -= twoPi;
+                if (diff < -Math.PI) diff += twoPi;
+                wheelAngle = wheelAngle + diff;
+              }
+            }
+            loadMe();
             const myRow = (d.bets || []).find(b => b.userId === myUserId);
             const won = Boolean(myRow && myRow.win > 0);
             const wasBonus = (d.winSector === 'blue' || d.winSector === 'orange' || d.winSector === 'red');
@@ -2089,17 +2074,13 @@
         bsb.classList.remove('show', 'closed');
       }
 
-      // Stone hauling bonus: unhurried pull for <200x, brisk divine pull for 201x..2000x maxwin
+      // Stone hauling bonus: shows live haul stages until result phase reveals the settled outcome
       const bOv = document.getElementById('bonusOverlay');
       if (state.phase === 'bonus') {
         bOv.classList.add('open');
-        const sec = state.winSector;
-        const baseM = Math.max(2, Number(state.bonusBaseMult || 3));
+        const sec = state.winSector || 'blue';
         const bBoost = Number(state.bonusBoostMult || 1);
-        const finalM = Number(state.finalMult || baseM);
-
-        const isDivineMaxWin = finalM >= 201;
-        const bonusTotalMs = isDivineMaxWin ? 14000 : 28000;
+        const bonusTotalMs = 28000;
         const elapsedB = Math.max(0, Number(state.phaseElapsedMs || 0));
         const leftB = Math.max(0, (bonusTotalMs - elapsedB) / 1000);
         const prog = Math.min(1, elapsedB / bonusTotalMs);
@@ -2112,10 +2093,8 @@
         bp.classList.toggle('show', bBoost > 1);
         bp.textContent = `⚡ ×${bBoost}`;
 
-        // Current climbing multiplier along the bonus run (unhurried step-by-step on normal/medium/high, brisk on divine)
-        const curX = prog < 0.88
-          ? Math.max(2, Math.round(2 + (finalM - 2) * Math.pow(prog / 0.88, isDivineMaxWin ? 0.82 : 1.18)))
-          : finalM;
+        const stepCap = sec === 'red' ? 120 : (sec === 'orange' ? 75 : 40);
+        const curX = Math.max(2, Math.round(2 + (stepCap - 2) * Math.pow(prog, 1.15)));
 
         function getHaulTier(xVal) {
           if (xVal <= 25) return { icon: '✋', name: 'Рука человека', sub: 'Плавно достаём камень...', tag: 'РУКА', divine: false };
@@ -2131,17 +2110,15 @@
         document.getElementById('stoneRigSub').textContent = tier.sub;
         document.getElementById('b30StageTag').textContent = tier.tag;
 
-        // Stone length x width grow smoothly with multiplier
         const lenM = (1.1 + Math.min(18, curX * 0.045)).toFixed(1);
         const widM = (0.7 + Math.min(11, curX * 0.028)).toFixed(1);
         document.getElementById('stoneDimsBadge').textContent = `${lenM}м × ${widM}м`;
-        document.getElementById('stoneWeightTag').textContent = curX >= 201 ? 'Сверхтяжёлый монолит' : (curX >= 53 ? 'Гигантский камень' : (curX >= 26 ? 'Тяжёлый камень' : 'Камень из бездны'));
+        document.getElementById('stoneWeightTag').textContent = curX >= 53 ? 'Массивный камень' : (curX >= 26 ? 'Тяжёлый камень' : 'Камень из бездны');
 
         const blockEl = document.getElementById('stoneBlockNode');
         blockEl.classList.toggle('divine', tier.divine);
-        // Horizontal pull travel across the track + subtle tug jitter
         const maxShiftPx = 155;
-        const tugWobble = tier.divine ? Math.sin(elapsedB * 0.04) * 2 : Math.sin(elapsedB * 0.012) * 3.5;
+        const tugWobble = Math.sin(elapsedB * 0.012) * 3.5;
         const shiftX = Math.round(prog * maxShiftPx + tugWobble);
         const scaleBlock = 1 + Math.min(0.28, curX * 0.0008);
         blockEl.style.transform = `translateX(${shiftX}px) scale(${scaleBlock.toFixed(3)})`;
@@ -2157,12 +2134,11 @@
         const multEl = document.getElementById('bonusMultVal');
         const relicLbl = document.getElementById('b30RelicLabel');
 
-        relicLbl.textContent = state.bonusRelic || tier.name;
+        relicLbl.textContent = tier.name;
         multEl.textContent = 'x' + curX;
 
-        const m1 = Math.max(2, Math.min(25, Math.round(finalM * 0.2)));
-        const m2 = Math.max(m1 + 1, Math.min(52, Math.round(finalM * 0.55)));
-        const m3 = finalM;
+        const m1 = Math.max(2, Math.round(stepCap * 0.25));
+        const m2 = Math.max(m1 + 1, Math.round(stepCap * 0.6));
 
         if (prog < 0.34) {
           slot1.className = 'b30-seal-slot active';
@@ -2180,32 +2156,14 @@
           val2.textContent = 'x' + m2;
           val3.textContent = '...';
           winSumEl.textContent = 'Тяга растёт, камень выходит на свет...';
-        } else if (prog < 0.90) {
+        } else {
           slot1.className = 'b30-seal-slot unlocked';
           slot2.className = 'b30-seal-slot unlocked';
           slot3.className = 'b30-seal-slot active';
           val1.textContent = 'x' + m1;
           val2.textContent = 'x' + m2;
-          val3.textContent = 'x' + m3;
-          winSumEl.textContent = 'Вытаскиваем финальный камень...';
-        } else {
-          slot1.className = 'b30-seal-slot unlocked';
-          slot2.className = 'b30-seal-slot unlocked';
-          slot3.className = 'b30-seal-slot unlocked';
-          val1.textContent = 'x' + m1;
-          val2.textContent = 'x' + m2;
-          val3.textContent = 'x' + finalM;
-          multEl.textContent = 'x' + finalM;
-          document.getElementById('stoneLiveX').textContent = 'x' + finalM;
-
-          const myBetObj = (state.bets || []).find(b => b.userId === myUserId);
-          const myStake = myBetObj && myBetObj.sectors ? Number(myBetObj.sectors[sec] || 0) : 0;
-          if (myStake > 0) {
-            const estWin = Math.min(5000, +(myStake * finalM).toFixed(2));
-            winSumEl.textContent = `Вы выиграли: +${estWin.toFixed(2)} ₽`;
-          } else {
-            winSumEl.textContent = `Итоговый множитель: x${finalM}`;
-          }
+          val3.textContent = 'x' + curX;
+          winSumEl.textContent = 'Поднимаем камень к поверхности...';
         }
       } else {
         bOv.classList.remove('open', 'tugging');
