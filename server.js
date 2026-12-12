@@ -2912,7 +2912,9 @@ const RIFT_ALLOWED_SECTORS = ['shard1', 'shard2', 'blue', 'orange', 'red'];
 const RIFT_MAX_BET = { shard1: 500, shard2: 500, blue: 100, orange: 100, red: 100 };
 const RIFT_BET_MS = 10000;
 const RIFT_LIGHTNING_MS = 3400;
-const RIFT_BONUS_MS = 28000;
+const RIFT_BONUS_PICK_MS = 15000;
+const RIFT_BONUS_REVEAL_MS = 3500;
+const RIFT_BONUS_MS = RIFT_BONUS_PICK_MS + RIFT_BONUS_REVEAL_MS;
 const RIFT_RESULT_MS = 3400;
 
 const RIFT_CHAT_MAX_MSGS = 60;
@@ -2932,6 +2934,8 @@ const GLOBAL_RIFT = {
   bonusBaseMult: 2,
   bonusBoostMult: 1,
   bonusRelic: '',
+  bonusCases: [], // 10 cases: [{ id, mult }]
+  bonusPicks: new Map(), // userId -> caseIndex (0..9)
   finalMult: 2,
   settled: false,
   history: [
@@ -3162,10 +3166,23 @@ async function tickGlobalRift() {
       let relicName = '';
       let finalM = 2;
 
+      const cases10 = [];
       if (isBonus) {
+        const minC = chosenSec === 'blue' ? 3 : (chosenSec === 'orange' ? 4 : 10);
+        const maxC = chosenSec === 'blue' ? 100 : (chosenSec === 'orange' ? 200 : 2000);
+        for (let ci = 0; ci < 10; ci++) {
+          const rVal = Math.random();
+          let mVal = minC;
+          if (rVal < 0.45) mVal = minC + Math.floor(Math.random() * Math.max(2, Math.min(22, maxC - minC)));
+          else if (rVal < 0.78) mVal = Math.min(maxC, Math.max(minC + 1, Math.round(minC + (maxC - minC) * (0.18 + Math.random() * 0.25))));
+          else if (rVal < 0.95) mVal = Math.min(maxC, Math.max(minC + 2, Math.round(minC + (maxC - minC) * (0.45 + Math.random() * 0.35))));
+          else mVal = Math.min(maxC, Math.max(minC + 3, Math.round(minC + (maxC - minC) * (0.8 + Math.random() * 0.2))));
+          cases10.push({ id: ci + 1, mult: mVal });
+        }
         const bRes = rollRiftBonus(chosenSec);
+        cases10[0].mult = bRes.mult;
         baseMult = bRes.mult;
-        relicName = bRes.relic;
+        relicName = `Кейс #1 • ${bRes.relic}`;
         boostMult = Number(GLOBAL_RIFT.bonusBoosts[chosenSec] || 1);
         finalM = +(baseMult * boostMult).toFixed(2);
       } else {
@@ -3205,6 +3222,8 @@ async function tickGlobalRift() {
 
       GLOBAL_RIFT.winIndex = chosenIdx;
       GLOBAL_RIFT.winSector = chosenSec;
+      GLOBAL_RIFT.bonusCases = cases10;
+      GLOBAL_RIFT.bonusPicks = new Map();
       GLOBAL_RIFT.bonusBaseMult = baseMult;
       GLOBAL_RIFT.bonusBoostMult = boostMult;
       GLOBAL_RIFT.bonusRelic = relicName;
@@ -3230,6 +3249,27 @@ async function tickGlobalRift() {
     }
   } else if (GLOBAL_RIFT.phase === 'bonus') {
     if (now - GLOBAL_RIFT.phaseStartMs >= RIFT_BONUS_MS) {
+      const winSec = GLOBAL_RIFT.winSector;
+      const bBoost = Number(GLOBAL_RIFT.bonusBoostMult || 1);
+      for (const b of GLOBAL_RIFT.bets.values()) {
+        const stakeOnWin = Number((b.sectors && b.sectors[winSec]) || 0);
+        if (stakeOnWin > 0) {
+          const pickedIdx = GLOBAL_RIFT.bonusPicks.has(b.userId) ? GLOBAL_RIFT.bonusPicks.get(b.userId) : 0;
+          const chosenCase = (GLOBAL_RIFT.bonusCases && GLOBAL_RIFT.bonusCases[pickedIdx]) || { id: pickedIdx + 1, mult: GLOBAL_RIFT.bonusBaseMult };
+          const playerFinalMult = +(Number(chosenCase.mult || 2) * bBoost).toFixed(2);
+          const rawWin = +(stakeOnWin * playerFinalMult).toFixed(2);
+          b.win = Math.min(MINI_MAX_WIN_RUB, rawWin);
+          b.pickedCaseId = chosenCase.id;
+          b.pickedMult = playerFinalMult;
+        }
+      }
+      if (GLOBAL_RIFT.bets.size > 0) {
+        const firstWinner = Array.from(GLOBAL_RIFT.bets.values()).find(x => Number((x.sectors && x.sectors[winSec]) || 0) > 0);
+        if (firstWinner && firstWinner.pickedMult) {
+          GLOBAL_RIFT.finalMult = firstWinner.pickedMult;
+          GLOBAL_RIFT.bonusRelic = `Кейс #${firstWinner.pickedCaseId}`;
+        }
+      }
       await settleGlobalRiftRound();
       GLOBAL_RIFT.phase = 'result';
       GLOBAL_RIFT.phaseStartMs = now;
@@ -3282,6 +3322,12 @@ app.get('/api/rift/state', (req, res) => {
     bonusBaseMult: revealOutcome ? GLOBAL_RIFT.bonusBaseMult : 0,
     bonusBoostMult: (revealOutcome || isBonusPhase) ? GLOBAL_RIFT.bonusBoostMult : 1,
     bonusRelic: revealOutcome ? GLOBAL_RIFT.bonusRelic : '',
+    bonusPickMs: RIFT_BONUS_PICK_MS,
+    bonusRevealMs: RIFT_BONUS_REVEAL_MS,
+    bonusCaseCount: isBonusPhase ? 10 : 0,
+    bonusCasesRevealed: (revealOutcome || (isBonusPhase && elapsed >= RIFT_BONUS_PICK_MS))
+      ? (GLOBAL_RIFT.bonusCases || [])
+      : [],
     finalMult: revealOutcome ? GLOBAL_RIFT.finalMult : 0,
     history: GLOBAL_RIFT.history,
     bets: betsArr,
@@ -3408,6 +3454,26 @@ app.post('/api/rift/bet-all-bonuses', requireUser, async (req, res) => {
   }
 });
 
+
+app.post('/api/rift/bonus-pick', requireUser, async (req, res) => {
+  try {
+    if (GLOBAL_RIFT.phase !== 'bonus') {
+      return res.status(400).json({ ok: false, error: 'Сейчас нет активного выбора кейса' });
+    }
+    const elapsed = Math.max(0, Date.now() - GLOBAL_RIFT.phaseStartMs);
+    if (elapsed >= RIFT_BONUS_PICK_MS) {
+      return res.status(400).json({ ok: false, error: 'Время выбора кейса (15 сек) вышло' });
+    }
+    const caseIndex = parseInt((req.body && req.body.caseIndex), 10);
+    if (isNaN(caseIndex) || caseIndex < 0 || caseIndex > 9) {
+      return res.status(400).json({ ok: false, error: 'Выберите кейс от 1 до 10' });
+    }
+    GLOBAL_RIFT.bonusPicks.set(req.user.id, caseIndex);
+    res.json({ ok: true, caseIndex });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка выбора кейса' });
+  }
+});
 
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
