@@ -394,7 +394,9 @@
         : { method: 'GET', headers: { 'x-admin-token': adminToken } };
       const res = await fetch(url, opts);
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || 'Ошибка сервера');
+      if (res.status === 429) throw new Error('Слишком частые запросы — подождите пару секунд и повторите');
+      if (res.status === 401) throw new Error('Неверный ключ администратора — войдите заново');
+      if (!res.ok || !data || !data.ok) throw new Error((data && data.error) || ('Ошибка сервера (' + res.status + ')'));
       return data;
     }
 
@@ -531,9 +533,11 @@
     }
 
     async function issuePlayerBalances() {
-      const userId = document.getElementById('issuePlayerSelect').value;
+      const selEl = document.getElementById('issuePlayerSelect');
+      const userId = selEl ? selEl.value : '';
       const realAmount = Number(document.getElementById('issueRealAmt').value || 0);
       const bonusAmount = Number(document.getElementById('issueBonusAmt').value || 0);
+      if (!userId) { showToast('Сначала выберите игрока из списка', 'error'); return; }
       try {
         await adminApi('/api/admin/secret/control', {
           action: 'issue_balance_x15',
