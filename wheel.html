@@ -1983,26 +1983,35 @@
               spinStartPerf = performance.now() - Math.max(0, Number(d.phaseElapsedMs || 0));
             }
           } else if (d.phase === 'bonus') {
+            const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
+            const twoPi = Math.PI * 2;
+            const relTop = (((-Math.PI / 2 - wheelAngle) % twoPi) + twoPi) % twoPi;
+            const landedIdx = Math.floor(relTop / segArc) % WHEEL_SEGMENTS.length;
+            const landedSec = WHEEL_SEGMENTS[landedIdx];
+            if (landedSec === 'blue' || landedSec === 'orange' || landedSec === 'red') {
+              state.winIndex = landedIdx;
+              state.winSector = landedSec;
+            } else if (!state.winSector) {
+              state.winSector = 'blue';
+            }
             playLandFanfare(true, true);
           } else if (d.phase === 'result') {
             const resKey = `${d.roundId}_result`;
             if (window._riftResKey !== resKey) {
               window._riftResKey = resKey;
-              if (Number.isFinite(Number(d.winIndex)) && Number(d.winIndex) >= 0) {
-                const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
-                const twoPi = Math.PI * 2;
-                const settledAngle = (((-Math.PI / 2) - (Number(d.winIndex) * segArc + segArc * 0.5)) % twoPi + twoPi) % twoPi;
-                const curMod = ((wheelAngle % twoPi) + twoPi) % twoPi;
-                let diff = settledAngle - curMod;
-                if (diff > Math.PI) diff -= twoPi;
-                if (diff < -Math.PI) diff += twoPi;
-                wheelAngle = wheelAngle + diff;
-              }
+              const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
+              const twoPi = Math.PI * 2;
+              const relTop = (((-Math.PI / 2 - wheelAngle) % twoPi) + twoPi) % twoPi;
+              const landedIdx = Math.floor(relTop / segArc) % WHEEL_SEGMENTS.length;
+              const landedSec = WHEEL_SEGMENTS[landedIdx] || d.winSector || 'shard1';
+              state.winIndex = landedIdx;
+              state.winSector = landedSec;
             }
             loadMe();
+            const activeSec = state.winSector || d.winSector;
             const myRow = (d.bets || []).find(b => b.userId === myUserId);
             const won = Boolean(myRow && myRow.win > 0);
-            const wasBonus = (d.winSector === 'blue' || d.winSector === 'orange' || d.winSector === 'red');
+            const wasBonus = (activeSec === 'blue' || activeSec === 'orange' || activeSec === 'red');
             if (!wasBonus) {
               if (won) playCrystalChime();
               else playShardTudu(false);
@@ -2606,11 +2615,7 @@
       wCtx.stroke();
       wCtx.restore();
 
-      wCanvas.addEventListener('pointerdown', () => {
-      playChipClick(-250);
-    }, { passive: true });
-
-    requestAnimationFrame(drawWheel);
+      requestAnimationFrame(drawWheel);
     }
 
     async function sendRiftChat(ev) {
