@@ -56,7 +56,6 @@
       border: 1px solid var(--border-rune);
       border-radius: 13px;
       padding: 8px 11px;
-      backdrop-filter: blur(10px);
     }
     .top-left, .top-right { display: flex; align-items: center; gap: 7px; }
     .back-btn, .icon-btn {
@@ -453,7 +452,6 @@
       align-items: center;
       justify-content: center;
       background: rgba(7, 5, 13, 0.56);
-      backdrop-filter: blur(3px);
       pointer-events: none;
     }
     .result-overlay.show { display: flex; animation: resPop 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -1862,7 +1860,10 @@
     } catch (e) {}
     updateChipsAvailability();
 
+    let betSending = false;
+
     async function placeRiftBet(sector) {
+      if (betSending) return;
       if (state.phase !== 'betting') {
         showToast('Ставки закрыты', 'err');
         return;
@@ -1872,6 +1873,7 @@
       const maxLim = (sector === 'shard1' || sector === 'shard2') ? 500 : 100;
       const amt = Math.min(selectedChip, maxLim);
 
+      betSending = true;
       try {
         const res = await fetch('/api/rift/bet', {
           method: 'POST',
@@ -1885,11 +1887,14 @@
         }
         playChipClick(300);
         syncUserBalance(r.user);
+        pollInFlight = false;
         await pollRift();
       } catch (e) {}
+      finally { betSending = false; }
     }
 
     async function placeAllBonuses() {
+      if (betSending) return;
       if (state.phase !== 'betting') {
         showToast('Ставки закрыты', 'err');
         return;
@@ -1898,6 +1903,7 @@
       if (!tok) { showToast('Сначала войдите в аккаунт на главной странице', 'err'); return; }
       const amt = Math.min(selectedChip, 100);
 
+      betSending = true;
       try {
         const res = await fetch('/api/rift/bet-all-bonuses', {
           method: 'POST',
@@ -1911,8 +1917,10 @@
         }
         playChipClick(550);
         syncUserBalance(r.user);
+        pollInFlight = false;
         await pollRift();
       } catch (e) {}
+      finally { betSending = false; }
     }
 
     function stickerSvg(sector) {
@@ -1974,7 +1982,15 @@
       }, 1150);
     }
 
+    let pollInFlight = false;
+    let lastHistSig = '';
+    let lastChatSig = '';
+    let lastPlayersSig = '';
+    let lastCardSig = '';
+
     async function pollRift() {
+      if (pollInFlight) return;
+      pollInFlight = true;
       try {
         const res = await fetch('/api/rift/state?t=' + Date.now(), { cache: 'no-store' });
         const d = await res.json();
@@ -2048,6 +2064,7 @@
 
         renderStaticUI();
       } catch (e) {}
+      finally { pollInFlight = false; }
     }
 
     function renderStaticUI() {
@@ -2178,8 +2195,11 @@
       const chatBox = document.getElementById('chatMsgs');
       if (chatBox) {
         const msgs = state.chatMessages || [];
-        const wasNearBottom = (chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight) < 36;
-        chatBox.innerHTML = msgs.map(m => {
+        const chatSig = msgs.map(m => `${m.id || ''}:${m.sender}:${m.author}:${m.text}:${m.time}`).join('||');
+        if (chatSig !== lastChatSig) {
+          lastChatSig = chatSig;
+          const wasNearBottom = (chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight) < 36;
+          chatBox.innerHTML = msgs.map(m => {
           const isMod = m.sender === 'mod';
           const safeText = String(m.text || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
           const safeAuthor = String(m.author || 'Игрок').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -2193,8 +2213,9 @@
             </div>
           `;
         }).join('');
-        if (wasNearBottom) {
-          chatBox.scrollTop = chatBox.scrollHeight;
+          if (wasNearBottom) {
+            chatBox.scrollTop = chatBox.scrollHeight;
+          }
         }
       }
 
@@ -2225,13 +2246,18 @@
         rInfoPill.classList.remove('show');
       }
 
-      // History bar: crystal color; golden outline + top xN badge if played under a lightning multiplier
-      document.getElementById('histRow').innerHTML = (state.history || []).map(h => {
-        const b = Number(h.boost || 0);
-        const boostedCls = b > 0 ? 'boosted' : '';
-        const topBadge = b > 0 ? `<span class="h-boost-top">x${b}</span>` : '';
-        return `<div class="h-sticker hs-${h.sector} ${boostedCls}">${topBadge}${stickerSvg(h.sector)}</div>`;
-      }).join('');
+      // History bar: only rebuild DOM when history array changes
+      const histArr = state.history || [];
+      const histSig = histArr.map(h => `${h.sector}:${h.boost || 0}`).join('|');
+      if (histSig !== lastHistSig) {
+        lastHistSig = histSig;
+        document.getElementById('histRow').innerHTML = histArr.map(h => {
+          const b = Number(h.boost || 0);
+          const boostedCls = b > 0 ? 'boosted' : '';
+          const topBadge = b > 0 ? `<span class="h-boost-top">x${b}</span>` : '';
+          return `<div class="h-sticker hs-${h.sector} ${boostedCls}">${topBadge}${stickerSvg(h.sector)}</div>`;
+        }).join('');
+      }
 
       // Betting cards
       const myBetObj = (state.bets || []).find(b => b.userId === myUserId);
@@ -2265,10 +2291,13 @@
       const totalBank = betsArr.reduce((s, x) => s + Number(x.totalBet || 0), 0);
       document.getElementById('playersTotalBank').textContent = Math.round(totalBank) + ' ₽';
       const pList = document.getElementById('playersList');
-      if (!betsArr.length) {
-        pList.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:14px 0;">Пока нет ставок в этом раунде</div>';
-      } else {
-        pList.innerHTML = betsArr.map(b => {
+      const plSig = `${state.roundId}:${betsArr.map(b => `${b.userId}:${b.totalBet}:${b.win || 0}`).join(';')}`;
+      if (plSig !== lastPlayersSig) {
+        lastPlayersSig = plSig;
+        if (!betsArr.length) {
+          pList.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:14px 0;">Пока нет ставок в этом раунде</div>';
+        } else {
+          pList.innerHTML = betsArr.map(b => {
           const pub = String(b.publicId || (100000 + Number(b.userId || 0)));
           const masked = pub.slice(0, 3) + '****';
           const isMe = myUserId && b.userId === myUserId;
@@ -2284,7 +2313,8 @@
               </div>
             </div>
           `;
-        }).join('');
+          }).join('');
+        }
       }
     }
 
@@ -2669,7 +2699,7 @@
 
     loadMe();
     pollRift();
-    setInterval(pollRift, 250);
+    setInterval(pollRift, 450);
     setInterval(loadMe, 6000);
     requestAnimationFrame(drawWheel);
   </script>
