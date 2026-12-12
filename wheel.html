@@ -1358,12 +1358,12 @@
             <!-- Слева 2 обычных сектора (макс 500 ₽) -->
             <div class="shards-stack">
               <button class="bet-card half-card bc-shard1" id="card-shard1" onclick="placeRiftBet('shard1')">
-                <img class="bc-art-sm" src="symbol_shard1.png?v=1" alt="" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" />
+                <img class="bc-art-sm" src="symbol_shard1.jpg?v=1" alt="" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" />
                 <span class="bc-title">I</span>
                 <span class="card-chip-badge" id="my-shard1">0</span>
               </button>
               <button class="bet-card half-card bc-shard2" id="card-shard2" onclick="placeRiftBet('shard2')">
-                <img class="bc-art-sm" src="symbol_shard2.png?v=1" alt="" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" />
+                <img class="bc-art-sm" src="symbol_shard2.jpg?v=1" alt="" style="width:18px;height:18px;border-radius:4px;object-fit:cover;" />
                 <span class="bc-title">II</span>
                 <span class="card-chip-badge" id="my-shard2">0</span>
               </button>
@@ -1372,7 +1372,7 @@
             <!-- Синий осколок (макс 100 ₽) -->
             <button class="bet-card bc-blue" id="card-blue" onclick="placeRiftBet('blue')">
               <span class="card-boost-badge" id="boost-blue">2x</span>
-              <img class="bc-art" src="symbol_blue.png?v=1" alt="" style="width:38px;height:38px;border-radius:8px;object-fit:cover;" />
+              <img class="bc-art" src="symbol_blue.jpg?v=1" alt="" style="width:38px;height:38px;border-radius:8px;object-fit:cover;" />
               <span class="bc-title">СИНИЙ<br>ОСКОЛОК</span>
               <span class="card-chip-badge" id="my-blue">0</span>
             </button>
@@ -1380,7 +1380,7 @@
             <!-- Оранжевый осколок (макс 100 ₽) -->
             <button class="bet-card bc-orange" id="card-orange" onclick="placeRiftBet('orange')">
               <span class="card-boost-badge" id="boost-orange">2x</span>
-              <img class="bc-art" src="symbol_orange.png?v=1" alt="" style="width:38px;height:38px;border-radius:8px;object-fit:cover;" />
+              <img class="bc-art" src="symbol_orange.jpg?v=1" alt="" style="width:38px;height:38px;border-radius:8px;object-fit:cover;" />
               <span class="bc-title">ОРАНЖЕВЫЙ<br>ОСКОЛОК</span>
               <span class="card-chip-badge" id="my-orange">0</span>
             </button>
@@ -1388,7 +1388,7 @@
             <!-- Красный осколок (макс 100 ₽) -->
             <button class="bet-card bc-red" id="card-red" onclick="placeRiftBet('red')">
               <span class="card-boost-badge" id="boost-red">3x</span>
-              <img class="bc-art" src="symbol_red.png?v=1" alt="" style="width:38px;height:38px;border-radius:8px;object-fit:cover;" />
+              <img class="bc-art" src="symbol_red.jpg?v=1" alt="" style="width:38px;height:38px;border-radius:8px;object-fit:cover;" />
               <span class="bc-title">КРАСНЫЙ<br>ОСКОЛОК</span>
               <span class="card-chip-badge" id="my-red">0</span>
             </button>
@@ -1515,11 +1515,11 @@
     let selectedChip = 10;
 
     const SYMBOL_IMG_MAP = {
-      shard1: 'symbol_shard1.png',
-      shard2: 'symbol_shard2.png',
-      blue: 'symbol_blue.png',
-      orange: 'symbol_orange.png',
-      red: 'symbol_red.png'
+      shard1: 'symbol_shard1.jpg',
+      shard2: 'symbol_shard2.jpg',
+      blue: 'symbol_blue.jpg',
+      orange: 'symbol_orange.jpg',
+      red: 'symbol_red.jpg'
     };
     const loadedSymbolImgs = {};
     Object.keys(SYMBOL_IMG_MAP).forEach(k => {
@@ -1529,7 +1529,7 @@
     });
 
     function symbolImgTag(sec, cls = '') {
-      const src = SYMBOL_IMG_MAP[sec] || 'symbol_shard1.png';
+      const src = SYMBOL_IMG_MAP[sec] || 'symbol_shard1.jpg';
       return `<img class="${cls}" src="${src}" alt="" style="object-fit:contain;border-radius:6px;display:block;" onerror="this.style.display='none'" />`;
     }
 
@@ -2300,24 +2300,32 @@
         }
       }
 
-      // Result overlay: win box if player won, otherwise clean shard info pill
+      // Result overlay: sync with actual segment under top pointer (-PI/2) so color always matches!
       const rOv = document.getElementById('resultOverlay');
       const rWinBox = document.getElementById('resWinBox');
       const rInfoPill = document.getElementById('resInfoPill');
       if (state.phase === 'result') {
+        const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
+        const twoPi = Math.PI * 2;
+        const relTop = (((-Math.PI / 2 - wheelAngle) % twoPi) + twoPi) % twoPi;
+        const actualIdx = Math.floor(relTop / segArc) % WHEEL_SEGMENTS.length;
+        const actualSec = WHEEL_SEGMENTS[actualIdx] || state.winSector || 'shard1';
+        state.winIndex = actualIdx;
+        state.winSector = actualSec;
+
         rOv.classList.add('show');
         const myRow = (state.bets || []).find(b => b.userId === myUserId);
         const myWin = myRow ? Number(myRow.win || 0) : 0;
-        const secName = SECTOR_NAMES[state.winSector] || '';
+        const secName = SECTOR_NAMES[actualSec] || '';
         if (myWin > 0) {
           rWinBox.classList.add('show');
           rInfoPill.classList.remove('show');
           document.getElementById('resWinSum').textContent = '+' + myWin.toFixed(2) + ' ₽';
-          document.getElementById('resWinSub').innerHTML = `${stickerSvg(state.winSector)} <span>${secName} • x${state.finalMult}</span>`;
+          document.getElementById('resWinSub').innerHTML = `${stickerSvg(actualSec)} <span>${secName} • x${state.finalMult}</span>`;
         } else {
           rWinBox.classList.remove('show');
           rInfoPill.classList.add('show');
-          document.getElementById('resInfoIcon').innerHTML = stickerSvg(state.winSector);
+          document.getElementById('resInfoIcon').innerHTML = stickerSvg(actualSec);
           document.getElementById('resInfoName').textContent = secName;
           document.getElementById('resInfoMult').textContent = 'x' + state.finalMult;
         }
@@ -2700,56 +2708,74 @@
       wCtx.font = '800 8px Montserrat, sans-serif';
       wCtx.fillText('RIFT LIVE', cx, cy + 12);
 
-      // Изящный упругий указатель чуть выше бортиков на золотом шарнире
+      // Реалистичный упругий указатель (палка на шарнире) у внешнего края бортиков
       const flX = cx;
-      const flY = cy - R - 23;
+      const flY = cy - R - 24;
       wCtx.save();
       wCtx.translate(flX, flY);
 
-      // Компактный золотой держатель сверху
-      wCtx.fillStyle = '#1b1429';
-      wCtx.strokeStyle = '#e5b85c';
-      wCtx.lineWidth = 1.8;
+      // Золотой кронштейн-держатель сверху
+      const mountGrad = wCtx.createLinearGradient(-11, -9, 11, 4);
+      mountGrad.addColorStop(0, '#3b2466');
+      mountGrad.addColorStop(0.5, '#1a112e');
+      mountGrad.addColorStop(1, '#0d081a');
+      wCtx.fillStyle = mountGrad;
+      wCtx.strokeStyle = '#ffd982';
+      wCtx.lineWidth = 2;
       wCtx.beginPath();
-      wCtx.roundRect(-8, -7, 16, 11, 4);
+      wCtx.roundRect(-10, -8, 20, 12, 5);
       wCtx.fill();
       wCtx.stroke();
 
-      // Поворот вокруг шарнира
+      // Поворот стержня вокруг шарнира
       wCtx.rotate(flapperAngle);
 
-      wCtx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-      wCtx.shadowBlur = 5;
-      wCtx.shadowOffsetY = 2;
+      wCtx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+      wCtx.shadowBlur = 6;
+      wCtx.shadowOffsetY = 3;
 
-      // Тонкая упругая пластина-указатель (кончик касается бортиков)
-      const rodGrad = wCtx.createLinearGradient(-2.5, 0, 2.5, 28);
-      rodGrad.addColorStop(0, '#ffd982');
-      rodGrad.addColorStop(0.35, '#f59e0b');
+      // Плавная упругая палка-указатель с заострённым кончиком у бортиков
+      const rodGrad = wCtx.createLinearGradient(-4, 0, 4, 29);
+      rodGrad.addColorStop(0, '#fff3bf');
+      rodGrad.addColorStop(0.28, '#f59e0b');
+      rodGrad.addColorStop(0.72, '#ea580c');
       rodGrad.addColorStop(1, '#ef4444');
       wCtx.fillStyle = rodGrad;
       wCtx.strokeStyle = '#fffbeb';
-      wCtx.lineWidth = 1.1;
+      wCtx.lineWidth = 1.25;
       wCtx.beginPath();
-      wCtx.moveTo(-3, 0);
-      wCtx.lineTo(3, 0);
-      wCtx.lineTo(1.2, 27);
-      wCtx.arc(0, 27, 1.2, 0, Math.PI);
-      wCtx.lineTo(-3, 0);
+      wCtx.moveTo(-4.2, 0);
+      wCtx.quadraticCurveTo(-3.4, 15, -1.3, 28);
+      wCtx.quadraticCurveTo(0, 31.5, 1.3, 28);
+      wCtx.quadraticCurveTo(3.4, 15, 4.2, 0);
       wCtx.closePath();
       wCtx.fill();
       wCtx.stroke();
 
+      // Тонкая светлая жила по центру палки
+      wCtx.beginPath();
+      wCtx.moveTo(0, 2);
+      wCtx.lineTo(0, 26);
+      wCtx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      wCtx.lineWidth = 1;
+      wCtx.stroke();
+
       wCtx.shadowBlur = 0;
 
-      // Шарнирный пин
+      // Шарнирный болт/пин с бликом
       wCtx.beginPath();
-      wCtx.arc(0, 0, 3.6, 0, Math.PI * 2);
+      wCtx.arc(0, 0, 4.4, 0, Math.PI * 2);
       wCtx.fillStyle = '#ffd982';
       wCtx.fill();
-      wCtx.strokeStyle = '#291504';
-      wCtx.lineWidth = 1.1;
+      wCtx.strokeStyle = '#241103';
+      wCtx.lineWidth = 1.3;
       wCtx.stroke();
+
+      wCtx.beginPath();
+      wCtx.arc(-1.3, -1.3, 1.4, 0, Math.PI * 2);
+      wCtx.fillStyle = '#ffffff';
+      wCtx.fill();
+
       wCtx.restore();
 
       requestAnimationFrame(drawWheel);
