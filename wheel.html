@@ -1015,23 +1015,166 @@
       return audioCtx;
     }
 
+    let noiseBuf = null;
+    function getNoiseBuffer(ctx) {
+      if (noiseBuf && noiseBuf.sampleRate === ctx.sampleRate) return noiseBuf;
+      const len = Math.floor(ctx.sampleRate * 0.4);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      noiseBuf = buf;
+      return buf;
+    }
+
+    // 1) Плотный механический щелчок палки о латунный бортик
     function playPegTick(speedRatio = 0.5) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        const spd = Math.max(0.08, Math.min(1, speedRatio));
+
+        // Глухой телесный стук (удар язычка о штырь)
+        const thud = ctx.createOscillator();
+        const thudG = ctx.createGain();
+        thud.type = 'triangle';
+        thud.frequency.setValueAtTime(210 + spd * 140, t);
+        thud.frequency.exponentialRampToValueAtTime(68, t + 0.028);
+        thudG.gain.setValueAtTime(0.11 + spd * 0.06, t);
+        thudG.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+        thud.connect(thudG);
+        thudG.connect(ctx.destination);
+        thud.start(t);
+        thud.stop(t + 0.035);
+
+        // Короткий сухой щелчок пластика/резины по металлу
+        const src = ctx.createBufferSource();
+        src.buffer = getNoiseBuffer(ctx);
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'bandpass';
+        filt.frequency.setValueAtTime(1600 + spd * 1200, t);
+        filt.Q.setValueAtTime(2.4, t);
+        const nG = ctx.createGain();
+        nG.gain.setValueAtTime(0.08 + spd * 0.05, t);
+        nG.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+        src.connect(filt);
+        filt.connect(nG);
+        nG.connect(ctx.destination);
+        src.start(t);
+        src.stop(t + 0.025);
+      } catch (e) {}
+    }
+
+    // 2) Клац покерной фишки при ставке
+    function playChipClick(pitchBoost = 0) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        const o1 = ctx.createOscillator();
+        const g1 = ctx.createGain();
+        o1.type = 'sine';
+        o1.frequency.setValueAtTime(2100 + pitchBoost, t);
+        o1.frequency.exponentialRampToValueAtTime(980, t + 0.028);
+        g1.gain.setValueAtTime(0.075, t);
+        g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.032);
+        o1.connect(g1);
+        g1.connect(ctx.destination);
+        o1.start(t);
+        o1.stop(t + 0.035);
+
+        const o2 = ctx.createOscillator();
+        const g2 = ctx.createGain();
+        o2.type = 'triangle';
+        o2.frequency.setValueAtTime(3400 + pitchBoost, t + 0.012);
+        o2.frequency.exponentialRampToValueAtTime(1600, t + 0.038);
+        g2.gain.setValueAtTime(0.045, t + 0.012);
+        g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.042);
+        o2.connect(g2);
+        g2.connect(ctx.destination);
+        o2.start(t + 0.012);
+        o2.stop(t + 0.045);
+      } catch (e) {}
+    }
+
+    // 3) Удар молнии (электрический треск + саб-бас)
+    function playLightningStrike() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        // Глубокий бас
+        const sub = ctx.createOscillator();
+        const subG = ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(125, t);
+        sub.frequency.exponentialRampToValueAtTime(36, t + 0.38);
+        subG.gain.setValueAtTime(0.22, t);
+        subG.gain.exponentialRampToValueAtTime(0.0001, t + 0.40);
+        sub.connect(subG);
+        subG.connect(ctx.destination);
+        sub.start(t);
+        sub.stop(t + 0.42);
+
+        // Треск разряда
+        const src = ctx.createBufferSource();
+        src.buffer = getNoiseBuffer(ctx);
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'highpass';
+        filt.frequency.setValueAtTime(1800, t);
+        const nG = ctx.createGain();
+        nG.gain.setValueAtTime(0.14, t);
+        nG.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+        src.connect(filt);
+        filt.connect(nG);
+        nG.connect(ctx.destination);
+        src.start(t);
+        src.stop(t + 0.26);
+      } catch (e) {}
+    }
+
+    // 4) Тиканье последних 3 секунд отсчёта
+    function playCountdownTick(urgent = false) {
       const ctx = ensureAudio();
       if (!ctx) return;
       try {
         const t = ctx.currentTime;
         const o = ctx.createOscillator();
         const g = ctx.createGain();
-        o.type = 'triangle';
-        const baseFreq = 520 + Math.min(480, speedRatio * 550);
-        o.frequency.setValueAtTime(baseFreq, t);
-        o.frequency.exponentialRampToValueAtTime(140, t + 0.032);
-        g.gain.setValueAtTime(0.065, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
+        o.type = 'sine';
+        o.frequency.setValueAtTime(urgent ? 880 : 660, t);
+        g.gain.setValueAtTime(0.06, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
         o.connect(g);
         g.connect(ctx.destination);
         o.start(t);
-        o.stop(t + 0.038);
+        o.stop(t + 0.09);
+      } catch (e) {}
+    }
+
+    // 5) Нарастающий мистический гул бонуса
+    function playBonusBuildUp() {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      try {
+        const t = ctx.currentTime;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sawtooth';
+        const filt = ctx.createBiquadFilter();
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(220, t);
+        filt.frequency.exponentialRampToValueAtTime(1400, t + 1.8);
+        o.frequency.setValueAtTime(95, t);
+        o.frequency.exponentialRampToValueAtTime(220, t + 1.8);
+        g.gain.setValueAtTime(0.01, t);
+        g.gain.linearRampToValueAtTime(0.075, t + 1.5);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
+        o.connect(filt);
+        filt.connect(g);
+        g.connect(ctx.destination);
+        o.start(t);
+        o.stop(t + 1.95);
       } catch (e) {}
     }
 
@@ -1054,15 +1197,19 @@
       } catch (e) {}
     }
 
+    // 6) Фанфары победы / звон кристаллов и монет
     function playLandFanfare(isBonus, isWin) {
       if (isBonus) {
-        playTone(320, 640, 0.22, 'sawtooth', 0.06);
-        setTimeout(() => playTone(480, 960, 0.32, 'triangle', 0.08), 160);
+        playBonusBuildUp();
+        [440, 554.37, 659.25, 880].forEach((f, idx) => {
+          setTimeout(() => playTone(f, f * 1.02, 0.28, 'triangle', 0.075), idx * 95);
+        });
       } else if (isWin) {
-        playTone(540, 810, 0.16, 'sine', 0.08);
-        setTimeout(() => playTone(720, 1080, 0.22, 'sine', 0.08), 120);
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+          setTimeout(() => playTone(f, f * 1.01, 0.24, 'sine', 0.075), idx * 70);
+        });
       } else {
-        playTone(280, 180, 0.14, 'triangle', 0.05);
+        playTone(240, 140, 0.16, 'triangle', 0.045);
       }
     }
 
@@ -1109,7 +1256,7 @@
         const el = document.getElementById('chip-' + v);
         if (el) el.classList.toggle('active', v === val);
       });
-      playTone(460, 580, 0.04, 'triangle', 0.04);
+      playChipClick(0);
     }
 
     function syncUserBalance(user) {
@@ -1157,7 +1304,7 @@
           showToast((r && r.error) || 'Ошибка ставки', 'err');
           return;
         }
-        playTone(460, 680, 0.06, 'triangle', 0.06);
+        playChipClick(300);
         syncUserBalance(r.user);
         await pollRift();
       } catch (e) {}
@@ -1183,7 +1330,7 @@
           showToast((r && r.error) || 'Ошибка ставки', 'err');
           return;
         }
-        playTone(500, 760, 0.08, 'triangle', 0.06);
+        playChipClick(550);
         syncUserBalance(r.user);
         await pollRift();
       } catch (e) {}
@@ -1213,7 +1360,7 @@
           if (d.phase === 'lightning') {
             const hasB = Object.keys(d.segmentBoosts || {}).length > 0 || Object.keys(d.bonusBoosts || {}).length > 0;
             if (hasB) {
-              playTone(170, 62, 0.28, 'sawtooth', 0.055);
+              playLightningStrike();
               const fl = document.getElementById('lightningFlash');
               if (fl) {
                 fl.classList.add('strike');
@@ -1276,8 +1423,15 @@
       const pTxt = document.getElementById('phaseText');
       const pTim = document.getElementById('phaseTimer');
       if (state.phase === 'betting') {
+        const leftSec = Math.ceil(Number(state.betLeftMs || 0) / 1000);
         pTxt.textContent = 'ПРИЁМ СТАВОК';
         pTim.textContent = (Number(state.betLeftMs || 0) / 1000).toFixed(1) + 'с';
+        if (leftSec >= 1 && leftSec <= 3 && leftSec !== window._lastCdTick) {
+          window._lastCdTick = leftSec;
+          playCountdownTick(leftSec === 1);
+        } else if (leftSec > 3) {
+          window._lastCdTick = 0;
+        }
       } else if (state.phase === 'lightning') {
         const hasB = Object.keys(state.segmentBoosts || {}).length > 0 || Object.keys(state.bonusBoosts || {}).length > 0;
         pTxt.textContent = hasB ? '⚡ УДАР БЕЗДНЫ! МНОЖИТЕЛИ!' : 'СТАВКИ ЗАКРЫТЫ';
@@ -1563,10 +1717,10 @@
 
       const W = wCanvas.width;
       const H = wCanvas.height;
-      // Zoomed camera framing like Ice Fishing: center pushed slightly down so top arc & pegs are HUGE
+      // Слегка увеличенный масштаб колеса, чтобы сектора и бортики были крупнее и реалистичнее
       const cx = W / 2;
-      const cy = H * 0.64;
-      const R = W * 0.46;
+      const cy = H * 0.69;
+      const R = W * 0.50;
 
       wCtx.clearRect(0, 0, W, H);
 
@@ -1702,32 +1856,57 @@
       wCtx.font = '800 8.5px Montserrat, sans-serif';
       wCtx.fillText('RIFT LIVE', cx, cy + 12);
 
-      // Draw flexible top flapper (стрелка) — uses wheel_arrow.png if uploaded, else vector fallback
+      // Аккуратная реалистичная гибкая палка-язычок на латунном креплении (как на настоящем колесе)
       const flX = cx;
-      const flY = cy - R - 20;
+      const flY = cy - R - 18;
       wCtx.save();
       wCtx.translate(flX, flY);
+
+      // Неподвижная латунная скоба-крепление сверху
+      wCtx.fillStyle = '#2a1f3d';
+      wCtx.strokeStyle = '#e5b85c';
+      wCtx.lineWidth = 2;
+      wCtx.beginPath();
+      wCtx.roundRect(-10, -8, 20, 14, 5);
+      wCtx.fill();
+      wCtx.stroke();
+
+      // Вращающаяся и прогибающаяся тонкая палка
       wCtx.rotate(flapperAngle);
 
-      if (customArrowCanvas) {
-        wCtx.drawImage(customArrowCanvas, -22, -16, 44, 54);
-      } else {
-        wCtx.beginPath();
-        wCtx.moveTo(-11, 0);
-        wCtx.lineTo(11, 0);
-        wCtx.lineTo(0, 34);
-        wCtx.closePath();
-        wCtx.fillStyle = '#ef4444';
-        wCtx.fill();
-        wCtx.strokeStyle = '#ffd982';
-        wCtx.lineWidth = 2.2;
-        wCtx.stroke();
+      // Тень под палкой
+      wCtx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+      wCtx.shadowBlur = 6;
+      wCtx.shadowOffsetY = 2;
 
-        wCtx.beginPath();
-        wCtx.arc(0, 2, 7, 0, Math.PI * 2);
-        wCtx.fillStyle = '#ffd982';
-        wCtx.fill();
-      }
+      // Сама гибкая палка (сужающийся красный/золотой язычок)
+      const rodGrad = wCtx.createLinearGradient(-3, 0, 3, 30);
+      rodGrad.addColorStop(0, '#ffd982');
+      rodGrad.addColorStop(0.28, '#ef4444');
+      rodGrad.addColorStop(1, '#b91c1c');
+      wCtx.fillStyle = rodGrad;
+      wCtx.strokeStyle = '#fff5d6';
+      wCtx.lineWidth = 1.2;
+      wCtx.beginPath();
+      wCtx.moveTo(-3.8, 0);
+      wCtx.lineTo(3.8, 0);
+      wCtx.lineTo(1.8, 29);
+      wCtx.arc(0, 29, 1.8, 0, Math.PI);
+      wCtx.lineTo(-3.8, 0);
+      wCtx.closePath();
+      wCtx.fill();
+      wCtx.stroke();
+
+      wCtx.shadowBlur = 0;
+
+      // Центральный болт-шарнир
+      wCtx.beginPath();
+      wCtx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      wCtx.fillStyle = '#ffd982';
+      wCtx.fill();
+      wCtx.strokeStyle = '#451a03';
+      wCtx.lineWidth = 1.2;
+      wCtx.stroke();
       wCtx.restore();
 
       requestAnimationFrame(drawWheel);
