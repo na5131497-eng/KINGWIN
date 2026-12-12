@@ -1701,34 +1701,38 @@
         return startA + totalDelta * eased;
       }
       if (mode === 'creep_forward') {
-        const pegHold = dir * (0.18 * arc);
+        // Подходит прямо к бортику, замирает ~1 сек на грани (перекат), затем падает вперёд в свой сектор
+        const pegHold = dir * (0.22 * arc);
         const approachDelta = totalDelta - pegHold;
-        if (t < 0.72) {
-          const u = t / 0.72;
-          return startA + approachDelta * (1 - Math.pow(1 - u, 3.6));
+        if (t < 0.68) {
+          const u = t / 0.68;
+          return startA + approachDelta * (1 - Math.pow(1 - u, 3.8));
         }
-        if (t < 0.88) {
-          const u = (t - 0.72) / 0.16;
-          return startA + approachDelta + pegHold * (0.18 * u);
+        if (t < 0.84) {
+          // Заметная пауза прямо на бортике (~1.1-1.3 сек)
+          const u = (t - 0.68) / 0.16;
+          return startA + approachDelta + pegHold * (0.06 * u);
         }
-        const u = (t - 0.88) / 0.12;
+        const u = (t - 0.84) / 0.16;
         const slip = u * u * (3 - 2 * u);
-        return startA + approachDelta + pegHold * (0.18 + 0.82 * slip);
+        return startA + approachDelta + pegHold * (0.06 + 0.94 * slip);
       }
       if (mode === 'bounce_back') {
-        const pushBack = dir * (0.18 * arc);
+        // Заходит за бортик на 0.20 клетки, замирает ~1 сек в натяжке, затем отскакивает назад в свой сектор
+        const pushBack = dir * (0.20 * arc);
         const overshootDelta = totalDelta + pushBack;
-        if (t < 0.74) {
-          const u = t / 0.74;
-          return startA + overshootDelta * (1 - Math.pow(1 - u, 3.5));
+        if (t < 0.70) {
+          const u = t / 0.70;
+          return startA + overshootDelta * (1 - Math.pow(1 - u, 3.7));
         }
-        if (t < 0.88) {
-          const u = (t - 0.74) / 0.14;
-          return startA + overshootDelta - pushBack * (0.12 * u);
+        if (t < 0.85) {
+          // Пауза ~1 сек на бортике в натянутом положении
+          const u = (t - 0.70) / 0.15;
+          return startA + overshootDelta - pushBack * (0.05 * u);
         }
-        const u = (t - 0.88) / 0.12;
-        const back = 1 - Math.pow(1 - u, 2.2);
-        return startA + overshootDelta - pushBack * (0.12 + 0.88 * back);
+        const u = (t - 0.85) / 0.15;
+        const back = 1 - Math.pow(1 - u, 2.4);
+        return startA + overshootDelta - pushBack * (0.05 + 0.95 * back);
       }
       const eased = 1 - Math.pow(1 - t, 3.8);
       return startA + totalDelta * eased;
@@ -1758,7 +1762,7 @@
         boltSchedule.forEach((b, idx) => {
           if (!b.fired && bElapsed >= b.triggerMs) {
             b.fired = true;
-            b.sparkUntil = now + 460;
+            b.sparkUntil = now + 950;
             playSingleBoltSound(idx);
             const fl = document.getElementById('lightningFlash');
             if (fl) {
@@ -1785,16 +1789,16 @@
       }
       lastPegIdx = curPegIdx;
 
-      if (isMoving && approach <= 0.36 && approach >= -0.04) {
-        const contact = Math.max(0, Math.min(1, (0.36 - approach) / 0.40));
-        const maxBend = 1.28;
-        const tremble = (contact > 0.68 && angularSpeed < 0.015) ? Math.sin(now * 0.065) * 0.045 : 0;
+      if (isMoving && approach <= 0.34 && approach >= -0.03) {
+        const contact = Math.max(0, Math.min(1, (0.34 - approach) / 0.37));
+        const maxBend = 0.78;
+        const tremble = (contact > 0.75 && angularSpeed < 0.012) ? Math.sin(now * 0.055) * 0.025 : 0;
         const targetBend = -curDir * (contact * maxBend) + tremble;
-        flapperAngle += (targetBend - flapperAngle) * (angularSpeed > 0.04 ? 0.65 : 0.45);
+        flapperAngle += (targetBend - flapperAngle) * (angularSpeed > 0.04 ? 0.55 : 0.36);
         flapperVel = 0;
       } else {
-        flapperVel += (-flapperAngle * 0.30);
-        flapperVel *= 0.72;
+        flapperVel += (-flapperAngle * 0.28);
+        flapperVel *= 0.74;
         flapperAngle += flapperVel;
       }
 
@@ -1970,51 +1974,55 @@
       wCtx.font = '800 8px Montserrat, sans-serif';
       wCtx.fillText('RIFT LIVE', cx, cy + 12);
 
-      // Flexible slim paddle-rod (палка) on brass bracket
+      // Изящный упругий указатель чуть выше бортиков на золотом шарнире
       const flX = cx;
-      const flY = cy - R - 18;
+      const flY = cy - R - 23;
       wCtx.save();
       wCtx.translate(flX, flY);
 
-      wCtx.fillStyle = '#2a1f3d';
+      // Компактный золотой держатель сверху
+      wCtx.fillStyle = '#1b1429';
       wCtx.strokeStyle = '#e5b85c';
-      wCtx.lineWidth = 2;
+      wCtx.lineWidth = 1.8;
       wCtx.beginPath();
-      wCtx.roundRect(-10, -8, 20, 14, 5);
+      wCtx.roundRect(-8, -7, 16, 11, 4);
       wCtx.fill();
       wCtx.stroke();
 
+      // Поворот вокруг шарнира
       wCtx.rotate(flapperAngle);
 
-      wCtx.shadowColor = 'rgba(0, 0, 0, 0.75)';
-      wCtx.shadowBlur = 6;
+      wCtx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+      wCtx.shadowBlur = 5;
       wCtx.shadowOffsetY = 2;
 
-      const rodGrad = wCtx.createLinearGradient(-3, 0, 3, 30);
+      // Тонкая упругая пластина-указатель (кончик касается бортиков)
+      const rodGrad = wCtx.createLinearGradient(-2.5, 0, 2.5, 28);
       rodGrad.addColorStop(0, '#ffd982');
-      rodGrad.addColorStop(0.28, '#ef4444');
-      rodGrad.addColorStop(1, '#b91c1c');
+      rodGrad.addColorStop(0.35, '#f59e0b');
+      rodGrad.addColorStop(1, '#ef4444');
       wCtx.fillStyle = rodGrad;
-      wCtx.strokeStyle = '#fff5d6';
-      wCtx.lineWidth = 1.2;
+      wCtx.strokeStyle = '#fffbeb';
+      wCtx.lineWidth = 1.1;
       wCtx.beginPath();
-      wCtx.moveTo(-3.8, 0);
-      wCtx.lineTo(3.8, 0);
-      wCtx.lineTo(1.8, 29);
-      wCtx.arc(0, 29, 1.8, 0, Math.PI);
-      wCtx.lineTo(-3.8, 0);
+      wCtx.moveTo(-3, 0);
+      wCtx.lineTo(3, 0);
+      wCtx.lineTo(1.2, 27);
+      wCtx.arc(0, 27, 1.2, 0, Math.PI);
+      wCtx.lineTo(-3, 0);
       wCtx.closePath();
       wCtx.fill();
       wCtx.stroke();
 
       wCtx.shadowBlur = 0;
 
+      // Шарнирный пин
       wCtx.beginPath();
-      wCtx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      wCtx.arc(0, 0, 3.6, 0, Math.PI * 2);
       wCtx.fillStyle = '#ffd982';
       wCtx.fill();
-      wCtx.strokeStyle = '#451a03';
-      wCtx.lineWidth = 1.2;
+      wCtx.strokeStyle = '#291504';
+      wCtx.lineWidth = 1.1;
       wCtx.stroke();
       wCtx.restore();
 
