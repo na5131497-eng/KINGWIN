@@ -2286,20 +2286,66 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
   }
 });
 
-// 2) Печать Затмения (Coin Flip: bet first -> choose outcome -> cashout)
+// 2) Печать Затмения (Coin Flip: 1-100 RUB, state restore, history, streak ladder)
 const activeCoinRounds = new Map();
+const COIN_MAX_STREAK = 10;
+
+app.get('/api/coin/history', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!sql) return res.json({ ok: true, history: [] });
+    const rows = await sql`
+      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
+      FROM bets_log
+      WHERE game_name = 'Печать Затмения'
+      ORDER BY id DESC LIMIT 20
+    `;
+    const history = rows.map(r => {
+      let streak = 0;
+      try { streak = Number(JSON.parse(r.meta || '{}').streak || 0); } catch (e) {}
+      const masked = r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username);
+      return {
+        id: r.id,
+        maskedUser: masked,
+        bet: Number(r.bet_amount || 0),
+        streak,
+        coeff: Number(r.coeff || 0),
+        win: Number(r.win_amount || 0),
+        isWin: Number(r.is_win || 0) === 1,
+        createdAt: r.created_at
+      };
+    });
+    res.json({ ok: true, history });
+  } catch (err) {
+    res.json({ ok: true, history: [] });
+  }
+});
+
+app.get('/api/coin/state', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const rd = activeCoinRounds.get(req.user.id);
+  if (!rd) return res.json({ ok: true, active: false });
+  res.json({
+    ok: true,
+    active: true,
+    bet: rd.bet,
+    streak: rd.streak,
+    mult: rd.mult,
+    history: rd.history || []
+  });
+});
 
 app.post('/api/coin/bet', requireUser, async (req, res) => {
   try {
     if (activeCoinRounds.has(req.user.id)) {
-      return res.status(400).json({ ok: false, error: 'У вас уже есть активная ставка — выберите исход или заберите выигрыш' });
+      return res.status(400).json({ ok: false, error: 'У вас уже есть активная ставка — выберите сторону или заберите выигрыш' });
     }
     const amt = Number((req.body && req.body.amount) || 0);
-    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    if (amt < 1 || amt > 100) return res.status(400).json({ ok: false, error: 'Ставка в Печати Затмения от 1 ₽ до 100 ₽' });
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
     await adjustCashbox(amt);
-    activeCoinRounds.set(req.user.id, { bet: amt, streak: 0, mult: 1.0 });
+    activeCoinRounds.set(req.user.id, { bet: amt, streak: 0, mult: 1.0, history: [] });
     res.json({ ok: true, bet: amt, user: formatUserPayload(spent.user) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка ставки в Печати Затмения' });
@@ -2323,20 +2369,56 @@ app.post('/api/coin/flip', requireUser, async (req, res) => {
     if (won) {
       rd.streak++;
       rd.mult = nextMult;
+      rd.history.push(result);
+
+      if (rd.streak >= COIN_MAX_STREAK) {
+        const finalStreak = rd.streak;
+        const finalMult = rd.mult;
+        const finalBet = rd.bet;
+        activeCoinRounds.delete(req.user.id);
+        const winAmt = Math.min(MINI_MAX_WIN_RUB, +(finalBet * finalMult).toFixed(2));
+        const xpGain = Math.max(5, Math.round(finalBet / 2));
+        await adjustCashbox(-winAmt);
+        const uRows = await sql`
+          UPDATE users
+          SET real_balance = real_balance + ${winAmt},
+              total_won = total_won + ${winAmt},
+              xp = xp + ${xpGain},
+              games_played = games_played + 1
+          WHERE id = ${req.user.id} RETURNING *
+        `;
+        await sql`
+          INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+          VALUES (${req.user.id}, ${req.user.username}, 'Печать Затмения', ${finalBet}, ${finalMult}, ${winAmt}, 1, ${JSON.stringify({ streak: finalStreak })}, ${nowFormatted()})
+        `;
+        await recordWinToFeed(req.user.username, 'Печать Затмения', winAmt, 'game_coin', req.user.id);
+        return res.json({
+          ok: true, won: true, autoWin: true, result, bet: finalBet,
+          streak: finalStreak, mult: finalMult, win: winAmt,
+          user: formatUserPayload(uRows[0])
+        });
+      }
+
       const uRows = await sql`SELECT * FROM users WHERE id = ${req.user.id} LIMIT 1`;
-      return res.json({ ok: true, won: true, result, bet: rd.bet, streak: rd.streak, mult: rd.mult, user: formatUserPayload(uRows[0]) });
+      return res.json({
+        ok: true, won: true, autoWin: false, result, bet: rd.bet,
+        streak: rd.streak, mult: rd.mult, history: rd.history,
+        user: formatUserPayload(uRows[0])
+      });
     } else {
+      const lostStreak = rd.streak;
+      const lostBet = rd.bet;
       activeCoinRounds.delete(req.user.id);
-      const xpGain = Math.max(5, Math.round(rd.bet / 2));
+      const xpGain = Math.max(5, Math.round(lostBet / 2));
       const uRows = await sql`
         UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
         WHERE id = ${req.user.id} RETURNING *
       `;
       await sql`
-        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-        VALUES (${req.user.id}, ${req.user.username}, 'Печать Затмения', ${rd.bet}, 0, 0, 0, ${nowFormatted()})
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+        VALUES (${req.user.id}, ${req.user.username}, 'Печать Затмения', ${lostBet}, 0, 0, 0, ${JSON.stringify({ streak: lostStreak })}, ${nowFormatted()})
       `;
-      return res.json({ ok: true, won: false, result, bet: rd.bet, streak: 0, mult: 0, user: formatUserPayload(uRows[0]) });
+      return res.json({ ok: true, won: false, result, bet: lostBet, streak: 0, mult: 0, user: formatUserPayload(uRows[0]) });
     }
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка в Печати Затмения' });
@@ -2347,9 +2429,32 @@ app.post('/api/coin/cashout', requireUser, async (req, res) => {
   try {
     const rd = activeCoinRounds.get(req.user.id);
     if (!rd || rd.streak <= 0) return res.status(400).json({ ok: false, error: 'Нет активной серии' });
+    const finalStreak = rd.streak;
+    const finalMult = rd.mult;
+    const finalBet = rd.bet;
     activeCoinRounds.delete(req.user.id);
-    const settled = await settleInstantMiniGame(req.user, 'Печать Затмения', 'game_coin', rd.bet, rd.mult);
-    res.json({ ok: true, win: settled.winAmt, mult: rd.mult, user: formatUserPayload(settled.user) });
+
+    let winAmt = Math.min(MINI_MAX_WIN_RUB, +(finalBet * finalMult).toFixed(2));
+    const cashbox = await getCashboxBalance();
+    const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+    if (winAmt > maxPayable) winAmt = maxPayable;
+
+    const xpGain = Math.max(5, Math.round(finalBet / 2));
+    await adjustCashbox(-winAmt);
+    const uRows = await sql`
+      UPDATE users
+      SET real_balance = real_balance + ${winAmt},
+          total_won = total_won + ${winAmt},
+          xp = xp + ${xpGain},
+          games_played = games_played + 1
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Печать Затмения', ${finalBet}, ${finalMult}, ${winAmt}, 1, ${JSON.stringify({ streak: finalStreak })}, ${nowFormatted()})
+    `;
+    await recordWinToFeed(req.user.username, 'Печать Затмения', winAmt, 'game_coin', req.user.id);
+    res.json({ ok: true, win: winAmt, mult: finalMult, streak: finalStreak, user: formatUserPayload(uRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Печати Затмения' });
   }
