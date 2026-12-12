@@ -1090,7 +1090,11 @@ app.get('/api/miner/history', async (req, res) => {
 app.post('/api/miner/start', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
-    const trapsCount = Math.max(2, Math.min(24, parseInt((req.body && req.body.trapsCount) || 3, 10)));
+    const ALLOWED_MINER_TRAPS = [2, 3, 5, 10, 24];
+    const trapsCount = parseInt((req.body && req.body.trapsCount) || 3, 10);
+    if (!ALLOWED_MINER_TRAPS.includes(trapsCount)) {
+      return res.status(400).json({ ok: false, error: 'Доступно только 2, 3, 5, 10 или 24 печати' });
+    }
     if (amt < 1 || amt > 100) return res.status(400).json({ ok: false, error: 'Ставка в Гримуаре от 1 ₽ до 100 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
