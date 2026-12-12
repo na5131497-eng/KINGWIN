@@ -3257,12 +3257,14 @@ app.get('/api/rift/state', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const now = Date.now();
   const elapsed = Math.max(0, now - GLOBAL_RIFT.phaseStartMs);
+  const revealOutcome = (GLOBAL_RIFT.phase === 'result');
+  const isBonusPhase = (GLOBAL_RIFT.phase === 'bonus');
   const betsArr = Array.from(GLOBAL_RIFT.bets.values()).map(b => ({
     userId: b.userId,
     publicId: b.publicId,
     sectors: b.sectors,
     totalBet: b.totalBet,
-    win: b.win
+    win: revealOutcome ? b.win : 0
   }));
   res.json({
     ok: true,
@@ -3274,13 +3276,13 @@ app.get('/api/rift/state', (req, res) => {
     bonusBoosts: GLOBAL_RIFT.bonusBoosts,
     spinDurationMs: GLOBAL_RIFT.spinDurationMs,
     spinExtraTurns: GLOBAL_RIFT.spinExtraTurns,
-    suspenseMode: GLOBAL_RIFT.suspenseMode,
-    winIndex: GLOBAL_RIFT.winIndex,
-    winSector: GLOBAL_RIFT.winSector,
-    bonusBaseMult: GLOBAL_RIFT.bonusBaseMult,
-    bonusBoostMult: GLOBAL_RIFT.bonusBoostMult,
-    bonusRelic: GLOBAL_RIFT.bonusRelic,
-    finalMult: GLOBAL_RIFT.finalMult,
+    suspenseMode: revealOutcome ? GLOBAL_RIFT.suspenseMode : 'clean',
+    winIndex: revealOutcome ? GLOBAL_RIFT.winIndex : -1,
+    winSector: (revealOutcome || isBonusPhase) ? GLOBAL_RIFT.winSector : '',
+    bonusBaseMult: revealOutcome ? GLOBAL_RIFT.bonusBaseMult : 0,
+    bonusBoostMult: (revealOutcome || isBonusPhase) ? GLOBAL_RIFT.bonusBoostMult : 1,
+    bonusRelic: revealOutcome ? GLOBAL_RIFT.bonusRelic : '',
+    finalMult: revealOutcome ? GLOBAL_RIFT.finalMult : 0,
     history: GLOBAL_RIFT.history,
     bets: betsArr,
     chatMessages: GLOBAL_RIFT.chatMessages,
