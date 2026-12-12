@@ -518,14 +518,16 @@
     }
     .hist-head-row {
       display: grid;
-      grid-template-columns: 1.4fr 1fr 0.7fr 1fr;
+      grid-template-columns: 1.25fr 0.85fr 0.55fr 0.75fr 0.95fr;
       padding: 0 10px 4px;
       font-size: 11px;
       font-weight: 700;
       color: var(--text-muted);
     }
     .hist-head-row span:nth-child(3) { text-align: center; }
-    .hist-head-row span:nth-child(4) { text-align: right; }
+    .hist-head-row span:nth-child(4) { text-align: center; }
+    .hist-head-row span:nth-child(5) { text-align: right; }
+    .h-coeff { text-align: center; font-weight: 800; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
 
     .hist-list {
       display: flex;
@@ -534,7 +536,7 @@
     }
     .hist-row {
       display: grid;
-      grid-template-columns: 1.4fr 1fr 0.7fr 1fr;
+      grid-template-columns: 1.25fr 0.85fr 0.55fr 0.75fr 0.95fr;
       align-items: center;
       gap: 6px;
       background: rgba(12, 9, 20, 0.72);
@@ -656,6 +658,114 @@
       .hist-list::-webkit-scrollbar { width: 5px; }
       .hist-list::-webkit-scrollbar-thumb { background: rgba(155, 114, 242, 0.3); border-radius: 99px; }
     }
+
+    /* ===== WIN OVERLAY ON BOARD ===== */
+    .board-wrap { position: relative; }
+    .win-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(7, 5, 13, 0.58);
+      backdrop-filter: blur(3px);
+      border-radius: 14px;
+      cursor: pointer;
+    }
+    .win-overlay.show { display: flex; animation: fadeWin 0.22s ease; }
+    @keyframes fadeWin { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+    .win-card {
+      background: linear-gradient(155deg, rgba(16, 48, 34, 0.96), rgba(14, 11, 24, 0.98));
+      border: 2px solid #4ade80;
+      border-radius: 18px;
+      padding: 18px 26px;
+      text-align: center;
+      box-shadow: 0 0 36px rgba(34, 197, 94, 0.45), 0 12px 30px rgba(0, 0, 0, 0.8);
+    }
+    .win-card .wc-mult {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 28px;
+      font-weight: 900;
+      color: #4ade80;
+      line-height: 1.1;
+    }
+    .win-card .wc-sum {
+      margin-top: 6px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      color: #ffd982;
+    }
+    .win-card .wc-sub {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #a7f3d0;
+      opacity: 0.85;
+    }
+
+    /* ===== RANDOM CELL BUTTON ===== */
+    .random-btn {
+      width: 100%;
+      padding: 10px;
+      border-radius: 11px;
+      border: 1px solid rgba(155, 114, 242, 0.42);
+      background: linear-gradient(135deg, rgba(139, 92, 246, 0.22), rgba(33, 27, 54, 0.95));
+      color: #e9d5ff;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      cursor: pointer;
+      display: none;
+      transition: transform 0.1s ease, border-color 0.15s ease;
+    }
+    .random-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
+    .random-btn:active { transform: scale(0.98); }
+
+    /* ===== RULES MODAL ===== */
+    .rules-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      background: rgba(5, 4, 10, 0.8);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .rules-backdrop.open { display: flex; }
+    .rules-box {
+      width: 100%;
+      max-width: 390px;
+      background: linear-gradient(180deg, #171326 0%, #0f0c18 100%);
+      border: 1.5px solid var(--border-rune);
+      border-radius: 18px;
+      padding: 18px 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+    }
+    .rules-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .rules-head h3 {
+      font-family: 'Cinzel', serif;
+      font-size: 16px;
+      color: var(--gold-bright);
+    }
+    .rules-body {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #dcd3ec;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .rules-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+
   </style>
 </head>
 <body>
@@ -668,6 +778,7 @@
         <div class="game-title">ГРИМУАР</div>
       </div>
       <div class="top-right">
+        <button class="icon-btn" title="Правила игры" onclick="openRules()">?</button>
         <button id="soundBtn" class="icon-btn" title="Звук" onclick="toggleSound()">🔊</button>
         <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
       </div>
@@ -690,6 +801,13 @@
 
           <div class="board-wrap">
             <div class="grid-5x5" id="board"></div>
+            <div class="win-overlay" id="winOverlay" onclick="hideWinOverlay()">
+              <div class="win-card">
+                <div class="wc-mult" id="winOverlayMult">x1.00</div>
+                <div class="wc-sum" id="winOverlaySum">+0.00 ₽</div>
+                <div class="wc-sub">Нажмите, чтобы скрыть</div>
+              </div>
+            </div>
           </div>
 
           <!-- Горизонтальная лента множителей (RTP 97%) -->
@@ -707,6 +825,7 @@
             </div>
             <button id="actBtn" class="act-btn" onclick="onAction()">ИГРАТЬ</button>
           </div>
+          <button id="randomCellBtn" class="random-btn" onclick="pickRandomCell()">🎲 Случайная клетка</button>
 
           <div class="seals-row">
             <button class="seal-btn" id="sealBtn-2" onclick="selectSeals(2)">2</button>
@@ -740,13 +859,33 @@
           <div class="hist-head-row">
             <span>Игрок</span>
             <span>Ставка</span>
-            <span>Печатей</span>
+            <span>Печ.</span>
+            <span>Коэфф</span>
             <span>Выигрыш</span>
           </div>
           <div class="hist-list" id="minerHistoryList">
             <div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">Загрузка истории...</div>
           </div>
         </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="rules-backdrop" id="rulesModal" onclick="closeRules()">
+    <div class="rules-box" onclick="event.stopPropagation()">
+      <div class="rules-head">
+        <h3>Правила «Гримуар»</h3>
+        <button class="icon-btn" style="padding:4px 10px;" onclick="closeRules()">×</button>
+      </div>
+      <div class="rules-body">
+        <p>На поле 5×5 спрятаны кристаллы и проклятые печати. Открывай безопасные клетки — с каждым шагом множитель растёт.</p>
+        <ul>
+          <li><b>Ставка:</b> от 1 ₽ до 100 ₽.</li>
+          <li><b>Количество печатей:</b> 2, 3, 5, 10 или 24.</li>
+          <li><b>Забрать выигрыш</b> можно после любой открытой безопасной клетки.</li>
+          <li>При открытии последней безопасной клетки выигрыш зачисляется автоматически.</li>
+          <li>Если обновить страницу во время игры, текущий раунд автоматически восстановится.</li>
+        </ul>
       </div>
     </div>
   </div>
@@ -984,6 +1123,9 @@
         if (b) b.disabled = roundActive;
       });
 
+      const rndBtn = document.getElementById('randomCellBtn');
+      if (rndBtn) rndBtn.style.display = roundActive ? 'block' : 'none';
+
       if (!roundActive) {
         btn.className = 'act-btn';
         btn.disabled = false;
@@ -1051,6 +1193,73 @@
       updateCountersAndBtn();
     }
 
+
+    function openRules() { document.getElementById('rulesModal').classList.add('open'); }
+    function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
+
+    function showWinOverlay(winSum, multVal) {
+      const ov = document.getElementById('winOverlay');
+      if (!ov) return;
+      document.getElementById('winOverlayMult').textContent = 'x' + Number(multVal || 1).toFixed(2);
+      document.getElementById('winOverlaySum').textContent = '+' + Number(winSum || 0).toFixed(2) + ' ₽';
+      ov.classList.add('show');
+    }
+    function hideWinOverlay() {
+      const ov = document.getElementById('winOverlay');
+      if (ov) ov.classList.remove('show');
+    }
+
+    function pickRandomCell() {
+      if (!roundActive) return;
+      const closed = [];
+      for (let i = 0; i < 25; i++) {
+        const el = document.getElementById('tile-' + i);
+        if (el && !el.disabled && !el.classList.contains('safe') && !el.classList.contains('trap')) {
+          closed.push(i);
+        }
+      }
+      if (!closed.length) return;
+      const pick = closed[Math.floor(Math.random() * closed.length)];
+      stepTile(pick);
+    }
+
+    async function restoreActiveRound() {
+      const tok = getSessionToken();
+      if (!tok) return;
+      try {
+        const res = await fetch('/api/miner/state?t=' + Date.now(), {
+          headers: { 'x-session-token': tok },
+          cache: 'no-store'
+        });
+        const d = await res.json();
+        if (!d || !d.ok || !d.active) return;
+        trapsCount = Number(d.trapsCount || 3);
+        currentBet = Number(d.bet || 10);
+        currentMult = Number(d.mult || 1.0);
+        const openedArr = Array.isArray(d.opened) ? d.opened : [];
+        openedCount = openedArr.length;
+        roundActive = true;
+
+        document.getElementById('betInput').value = currentBet;
+        ALLOWED_SEALS.forEach(k => {
+          const el = document.getElementById('sealBtn-' + k);
+          if (el) el.classList.toggle('active', k === trapsCount);
+        });
+        buildBoard();
+        openedArr.forEach(idx => {
+          const el = document.getElementById('tile-' + idx);
+          if (el) {
+            el.disabled = true;
+            el.classList.add('safe');
+            el.innerHTML = renderSafeArtHtml();
+          }
+        });
+        renderLadder();
+        updateCountersAndBtn();
+        showToast('Активный раунд восстановлен', 'info');
+      } catch (e) {}
+    }
+
     async function apiPost(url, payload) {
       const tok = getSessionToken();
       if (!tok) {
@@ -1088,6 +1297,7 @@
       currentBet = amt;
       currentMult = 1.0;
       openedCount = 0;
+      hideWinOverlay();
       roundActive = true;
       buildBoard();
       renderLadder();
@@ -1132,6 +1342,7 @@
         roundActive = false;
         updateCountersAndBtn();
         playTone(620, 960, 0.16, 'sine', 0.09);
+        showWinOverlay(r.win || (currentBet * currentMult), r.mult || currentMult);
         showToast(`Победа! +${Number(r.win || (currentBet * currentMult)).toFixed(2)} ₽ (x${Number(r.mult || currentMult).toFixed(2)})`, 'ok');
         loadMinerHistory();
       }
@@ -1166,6 +1377,7 @@
       revealBoard(r.traps || []);
       roundActive = false;
       updateCountersAndBtn();
+      showWinOverlay(r.win || 0, r.coeff || currentMult);
       showToast(`Выигрыш +${Number(r.win || 0).toFixed(2)} ₽ (x${Number(r.coeff || 0).toFixed(2)})`, 'ok');
       loadMinerHistory();
     }
@@ -1188,6 +1400,7 @@
             </div>
             <div class="h-bet">${Number(item.bet).toFixed(2)} ₽</div>
             <div class="h-traps">${item.traps}</div>
+            <div class="h-coeff">${item.isWin ? 'x' + Number(item.coeff || 0).toFixed(2) : '—'}</div>
             <div class="h-win">${item.isWin ? '+' : ''}${Number(item.win).toFixed(2)} ₽</div>
           </div>
         `).join('');
@@ -1208,6 +1421,7 @@
     renderLadder();
     updateCountersAndBtn();
     loadMe();
+    restoreActiveRound();
     loadMinerHistory();
     setInterval(loadMinerHistory, 4000);
     setInterval(loadMe, 6000);
