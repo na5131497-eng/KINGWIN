@@ -2910,8 +2910,8 @@ const RIFT_WHEEL_SEGMENTS = [
 
 const RIFT_ALLOWED_SECTORS = ['shard1', 'shard2', 'blue', 'orange', 'red'];
 const RIFT_MAX_BET = { shard1: 500, shard2: 500, blue: 100, orange: 100, red: 100 };
-const RIFT_BET_MS = 12000;
-const RIFT_LIGHTNING_MS = 2600;
+const RIFT_BET_MS = 10000;
+const RIFT_LIGHTNING_MS = 3400;
 const RIFT_BONUS_MS = 5600;
 const RIFT_RESULT_MS = 3200;
 
