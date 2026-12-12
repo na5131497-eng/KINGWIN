@@ -1087,8 +1087,25 @@ app.get('/api/miner/history', async (req, res) => {
   }
 });
 
+app.get('/api/miner/state', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const rd = activeMinerRounds.get(req.user.id);
+  if (!rd) return res.json({ ok: true, active: false });
+  res.json({
+    ok: true,
+    active: true,
+    bet: rd.bet,
+    trapsCount: rd.trapsCount,
+    opened: Array.from(rd.opened),
+    mult: rd.mult
+  });
+});
+
 app.post('/api/miner/start', requireUser, async (req, res) => {
   try {
+    if (activeMinerRounds.has(req.user.id)) {
+      return res.status(400).json({ ok: false, error: 'У вас уже есть активный раунд — завершите его или заберите выигрыш' });
+    }
     const amt = Number((req.body && req.body.amount) || 0);
     const ALLOWED_MINER_TRAPS = [2, 3, 5, 10, 24];
     const trapsCount = parseInt((req.body && req.body.trapsCount) || 3, 10);
