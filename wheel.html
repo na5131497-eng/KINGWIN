@@ -1467,28 +1467,38 @@
         return startA + totalDelta * eased;
       }
       if (mode === 'creep_forward') {
-        // Зависает ровно на бортике (всего 0.24 ОДНОЙ клетки до финиша) и еле переваливается вперёд!
-        const pegHold = dir * (0.24 * arc);
+        // Зависает прямо на бортике (~1 сек в натянутом горизонтальном положении), затем перекатывается вперёд!
+        const pegHold = dir * (0.18 * arc);
         const approachDelta = totalDelta - pegHold;
-        if (t < 0.78) {
-          const u = t / 0.78;
+        if (t < 0.72) {
+          const u = t / 0.72;
           return startA + approachDelta * (1 - Math.pow(1 - u, 3.6));
         }
-        const u = (t - 0.78) / 0.22;
-        const creep = u * u * (3 - 2 * u);
-        return startA + approachDelta + pegHold * creep;
+        if (t < 0.88) {
+          // ~1 секунду стоит натянутая на грани бортика (микро-перекат)
+          const u = (t - 0.72) / 0.16;
+          return startA + approachDelta + pegHold * (0.18 * u);
+        }
+        const u = (t - 0.88) / 0.12;
+        const slip = u * u * (3 - 2 * u);
+        return startA + approachDelta + pegHold * (0.18 + 0.82 * slip);
       }
       if (mode === 'bounce_back') {
-        // Почти переходит на соседний сектор, упирается в бортик (на 0.22 ОДНОЙ клетки) и бортик толкает назад!
-        const pushBack = dir * (0.22 * arc);
+        // Почти переходит на соседний сектор, упирается в бортик (~1 сек в натяжке) и бортик толкает назад!
+        const pushBack = dir * (0.18 * arc);
         const overshootDelta = totalDelta + pushBack;
-        if (t < 0.80) {
-          const u = t / 0.80;
+        if (t < 0.74) {
+          const u = t / 0.74;
           return startA + overshootDelta * (1 - Math.pow(1 - u, 3.5));
         }
-        const u = (t - 0.80) / 0.20;
+        if (t < 0.88) {
+          // Натянута в горизонталь прямо на бортике — непонятно, пойдёт дальше или назад
+          const u = (t - 0.74) / 0.14;
+          return startA + overshootDelta - pushBack * (0.12 * u);
+        }
+        const u = (t - 0.88) / 0.12;
         const back = 1 - Math.pow(1 - u, 2.2);
-        return startA + overshootDelta - pushBack * back;
+        return startA + overshootDelta - pushBack * (0.12 + 0.88 * back);
       }
       // clean smooth deceleration
       const eased = 1 - Math.pow(1 - t, 3.8);
@@ -1501,38 +1511,55 @@
       let angularSpeed = 0;
 
       const curDir = (Number(state.roundId || 1) % 2 === 1) ? 1 : -1;
+      let moveDir = curDir;
       if (state.phase === 'spinning') {
         const elapsed = Math.max(0, now - spinStartPerf);
         const t = Math.min(1, elapsed / spinDuration);
         const prevAngle = wheelAngle;
         wheelAngle = computeSpinAngle(t, spinStartAngle, spinTargetAngle, curDir, arc, spinSuspense);
-        angularSpeed = Math.abs(wheelAngle - prevAngle);
+        const deltaA = wheelAngle - prevAngle;
+        angularSpeed = Math.abs(deltaA);
+        if (angularSpeed > 0.00001) moveDir = deltaA >= 0 ? 1 : -1;
       } else if (state.phase === 'betting' || state.phase === 'lightning') {
-        // Колесо плавно крутится и во время ставок, и во время раздачи иксов (не останавливаясь)
-        wheelAngle += curDir * 0.0065;
-        angularSpeed = 0.0065;
+        // Медленное вращение во время ставок и раздачи иксов — хорошо виден плавный перекат через каждый бортик
+        wheelAngle += curDir * 0.0042;
+        angularSpeed = 0.0042;
       }
 
-      // Peg hit detection at top pointer (-PI/2) — стрелка задевает бортики ("тык-тык") и при ожидании, и при спине!
+      // Реальная физика контакта стрелки с бортиком (натяжение до почти горизонтального положения ~75°)
       const relTop = (((-Math.PI / 2 - wheelAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
       const curPegIdx = Math.floor(relTop / arc);
+      const frac = (relTop % arc) / arc; // 0..1 между соседними бортиками
+      const distToPeg = frac <= 0.5 ? frac : (frac - 1); // -0.5..0.5, 0 = бортик ровно под стрелкой
+      const approach = curDir * distToPeg; // >0 бортик подходит, 0 = ровно на бортике, <0 соскочил
+
       const isMoving = (state.phase === 'spinning' || state.phase === 'betting' || state.phase === 'lightning');
+
+      // Звук щелчка в момент соскока стрелки с бортика
       if (isMoving && lastPegIdx !== -1 && curPegIdx !== lastPegIdx) {
-        const kick = state.phase === 'spinning' ? 0.52 : 0.28;
-        flapperAngle = -curDir * kick;
-        flapperVel = 0;
         if (state.phase === 'spinning') {
           playPegTick(Math.min(1, angularSpeed * 14));
         } else {
-          playPegTick(0.15);
+          playPegTick(0.18);
         }
       }
       lastPegIdx = curPegIdx;
 
-      // Spring-damper physics for flexible flapper
-      flapperVel += (-flapperAngle * 0.26);
-      flapperVel *= 0.74;
-      flapperAngle += flapperVel;
+      // Пока бортик давит на стрелку (approach от 0.36 до -0.04), стрелка физически натягивается до горизонтали (~1.30 рад ≈ 75°)
+      if (isMoving && approach <= 0.36 && approach >= -0.04) {
+        const contact = Math.max(0, Math.min(1, (0.36 - approach) / 0.40));
+        const maxBend = 1.30; // почти горизонтальное положение
+        const tremble = (contact > 0.68 && angularSpeed < 0.015) ? Math.sin(now * 0.065) * 0.045 : 0;
+        const targetBend = -curDir * (contact * maxBend) + tremble;
+        // Плавно но жёстко прижимаем стрелку к бортику
+        flapperAngle += (targetBend - flapperAngle) * (angularSpeed > 0.04 ? 0.65 : 0.45);
+        flapperVel = 0;
+      } else {
+        // Бортик пройден — пружина резко отстреливает стрелку обратно вниз
+        flapperVel += (-flapperAngle * 0.30);
+        flapperVel *= 0.72;
+        flapperAngle += flapperVel;
+      }
 
       const W = wCanvas.width;
       const H = wCanvas.height;
