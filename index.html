@@ -3704,7 +3704,7 @@
     const nowMs = Date.now();
     const mapped = d.tournaments.map(t => ({
       id: 'db_' + t.id,
-      status: t.status === 'active' ? 'active' : 'done',
+      status: t.status === 'done' ? 'done' : 'active',
       title: t.title,
       game: t.game_name || 'Бездна (Краш)',
       rule: t.rule || 'Турнир на 3 или 7 дней!',
@@ -3746,12 +3746,18 @@
 
   async function joinTournament(id, title) {
     if (!requireAuth('Турниры')) return;
+    if (appState.sessionToken) {
+      const r = await apiCall('/api/tournaments/join', { tournamentId: id });
+      if (r && r.ok && r.user) {
+        appState.joinedTournaments = r.user.joinedTournaments || appState.joinedTournaments;
+      }
+    }
     if (!appState.joinedTournaments.includes(id)) {
       appState.joinedTournaments.push(id);
-      saveState();
-      renderTournamentsTab();
-      showTopRightToast('Вы в турнире', title);
     }
+    saveState();
+    renderTournamentsTab();
+    showTopRightToast('Вы в турнире', title);
   }
 
   (function initLiveOnline() {
