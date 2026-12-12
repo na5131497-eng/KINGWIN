@@ -2234,26 +2234,62 @@ async function settleInstantMiniGame(user, gameName, imgBase, betAmt, mult) {
   return { winAmt, user: updatedRows[0] };
 }
 
-// 1) Плита Пророчеств (Keno)
+// 1) Плита Пророчеств (Keno: 1-100 RUB, 6x6 board, 1-10 picks, history)
 const KENO_PAYTABLE = {
   1: { 1: 3.2 },
   2: { 1: 1.5, 2: 5.5 },
-  3: { 2: 2.2, 3: 18 },
-  4: { 2: 1.4, 3: 6, 4: 45 },
-  5: { 2: 1.1, 3: 3.5, 4: 14, 5: 90 },
-  6: { 3: 2.2, 4: 8, 5: 35, 6: 160 },
-  7: { 3: 1.6, 4: 5, 5: 18, 6: 75, 7: 250 },
-  8: { 3: 1.2, 4: 3.5, 5: 11, 6: 40, 7: 140, 8: 350 },
-  9: { 4: 2.5, 5: 7.5, 6: 25, 7: 85, 8: 220, 9: 450 },
-  10: { 4: 2.0, 5: 5.5, 6: 16, 7: 55, 8: 150, 9: 350, 10: 500 }
+  3: { 2: 2.2, 3: 15 },
+  4: { 2: 1.4, 3: 5.5, 4: 30 },
+  5: { 2: 1.1, 3: 3.2, 4: 12, 5: 50 },
+  6: { 3: 2.0, 4: 7, 5: 25, 6: 70 },
+  7: { 3: 1.5, 4: 4.5, 5: 15, 6: 45, 7: 85 },
+  8: { 3: 1.2, 4: 3.2, 5: 10, 6: 28, 7: 60, 8: 90 },
+  9: { 4: 2.2, 5: 6.5, 6: 18, 7: 45, 8: 75, 9: 95 },
+  10: { 4: 1.8, 5: 5, 6: 14, 7: 35, 8: 65, 9: 85, 10: 100 }
 };
+
+app.get('/api/keno/history', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!sql) return res.json({ ok: true, history: [] });
+    const rows = await sql`
+      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
+      FROM bets_log
+      WHERE game_name = 'Плита Пророчеств'
+      ORDER BY id DESC LIMIT 20
+    `;
+    const history = rows.map(r => {
+      let picks = 0, hits = 0;
+      try {
+        const m = JSON.parse(r.meta || '{}');
+        picks = Number(m.picks || 0);
+        hits = Number(m.hits || 0);
+      } catch (e) {}
+      const masked = r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username);
+      return {
+        id: r.id,
+        maskedUser: masked,
+        bet: Number(r.bet_amount || 0),
+        picks,
+        hits,
+        coeff: Number(r.coeff || 0),
+        win: Number(r.win_amount || 0),
+        isWin: Number(r.is_win || 0) === 1,
+        createdAt: r.created_at
+      };
+    });
+    res.json({ ok: true, history });
+  } catch (err) {
+    res.json({ ok: true, history: [] });
+  }
+});
 
 app.post('/api/keno/play', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
     const rawPicks = Array.isArray(req.body && req.body.picks) ? req.body.picks : [];
     const picks = Array.from(new Set(rawPicks.map(n => parseInt(n, 10)).filter(n => n >= 1 && n <= 36))).slice(0, 10);
-    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    if (amt < 1 || amt > 100) return res.status(400).json({ ok: false, error: 'Ставка в Плите Пророчеств от 1 ₽ до 100 ₽' });
     if (picks.length < 1) return res.status(400).json({ ok: false, error: 'Выберите от 1 до 10 рун' });
 
     const spent = await spendUserBalance(req.user.id, amt);
@@ -2279,8 +2315,35 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
       hits = 0; mult = 0;
     }
 
-    const settled = await settleInstantMiniGame(req.user, 'Плита Пророчеств', 'game_keno', amt, mult);
-    res.json({ ok: true, drawn, hits, mult, win: settled.winAmt, user: formatUserPayload(settled.user) });
+    let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
+    if (winAmt > maxPayable) winAmt = 0;
+    const xpGain = Math.max(5, Math.round(amt / 2));
+
+    let updatedRows;
+    if (winAmt > 0) {
+      await adjustCashbox(-winAmt);
+      updatedRows = await sql`
+        UPDATE users
+        SET real_balance = real_balance + ${winAmt},
+            total_won = total_won + ${winAmt},
+            xp = xp + ${xpGain},
+            games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      await recordWinToFeed(req.user.username, 'Плита Пророчеств', winAmt, 'game_keno', req.user.id);
+    } else {
+      updatedRows = await sql`
+        UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+    }
+
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Плита Пророчеств', ${amt}, ${winAmt > 0 ? mult : 0}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${JSON.stringify({ picks: picks.length, hits })}, ${nowFormatted()})
+    `;
+
+    res.json({ ok: true, drawn, hits, mult: winAmt > 0 ? mult : 0, win: winAmt, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка в Плите Пророчеств' });
   }
