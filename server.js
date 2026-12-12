@@ -2932,12 +2932,12 @@ const GLOBAL_RIFT = {
   finalMult: 2,
   settled: false,
   history: [
-    { sector: 'shard1', mult: 2 },
-    { sector: 'blue', mult: 14 },
-    { sector: 'shard2', mult: 4 },
-    { sector: 'orange', mult: 28 },
-    { sector: 'shard1', mult: 2 },
-    { sector: 'red', mult: 65 }
+    { sector: 'shard1', boost: 0 },
+    { sector: 'blue', boost: 0 },
+    { sector: 'shard2', boost: 4 },
+    { sector: 'orange', boost: 2 },
+    { sector: 'shard1', boost: 0 },
+    { sector: 'red', boost: 0 }
   ],
   bets: new Map()
 };
@@ -2971,7 +2971,15 @@ async function settleGlobalRiftRound() {
   const winSec = GLOBAL_RIFT.winSector;
   const finalM = GLOBAL_RIFT.finalMult;
 
-  GLOBAL_RIFT.history.unshift({ sector: winSec, mult: finalM });
+  const isBonusWin = (winSec === 'blue' || winSec === 'orange' || winSec === 'red');
+  let histBoost = 0;
+  if (isBonusWin) {
+    histBoost = Number(GLOBAL_RIFT.bonusBoostMult || 1) > 1 ? Number(GLOBAL_RIFT.bonusBoostMult) : 0;
+  } else {
+    const segM = Number((GLOBAL_RIFT.segmentBoosts && GLOBAL_RIFT.segmentBoosts[GLOBAL_RIFT.winIndex]) || 0);
+    histBoost = segM > 0 ? segM : 0;
+  }
+  GLOBAL_RIFT.history.unshift({ sector: winSec, boost: histBoost });
   if (GLOBAL_RIFT.history.length > 20) GLOBAL_RIFT.history.pop();
 
   for (const b of GLOBAL_RIFT.bets.values()) {
@@ -3007,25 +3015,28 @@ async function tickGlobalRift() {
       const segBoosts = {};
       const bonBoosts = {};
 
-      // ~30% of rounds have NO multipliers at all
-      if (Math.random() >= 0.30) {
-        // 1 to 3 specific normal segments get a multiplier (ONLY that segment!)
+      // ~20% of rounds have NO multipliers at all; otherwise up to 10 multipliers (normal + bonus)
+      if (Math.random() >= 0.20) {
         const normalIndices = [];
         RIFT_WHEEL_SEGMENTS.forEach((s, i) => {
           if (s === 'shard1' || s === 'shard2') normalIndices.push(i);
         });
-        const normCnt = 1 + Math.floor(Math.random() * 3);
+        // Up to 7 normal segments + up to all 3 bonus types = max 10 total boosts
+        const normCnt = 2 + Math.floor(Math.random() * 6); // 2..7
         const normPool = [3, 4, 4, 5, 7, 10];
         for (let i = 0; i < normCnt && normalIndices.length; i++) {
           const pickPos = Math.floor(Math.random() * normalIndices.length);
           const idx = normalIndices.splice(pickPos, 1)[0];
           segBoosts[idx] = normPool[Math.floor(Math.random() * normPool.length)];
         }
-        // ~40% chance that one bonus game type also gets a multiplier across ALL its segments
-        if (Math.random() < 0.40) {
-          const bonTypes = ['blue', 'orange', 'red'];
-          const bSec = bonTypes[Math.floor(Math.random() * bonTypes.length)];
-          const bPool = [2, 2, 3, 5];
+        // 0, 1, 2, or ALL 3 bonus shards can be under multipliers at the same time!
+        const bonTypes = ['blue', 'orange', 'red'];
+        const bonRoll = Math.random();
+        const bonCnt = bonRoll < 0.20 ? 0 : (bonRoll < 0.52 ? 1 : (bonRoll < 0.80 ? 2 : 3));
+        const bPool = [2, 2, 3, 5, 10];
+        for (let i = 0; i < bonCnt && bonTypes.length; i++) {
+          const bIdx = Math.floor(Math.random() * bonTypes.length);
+          const bSec = bonTypes.splice(bIdx, 1)[0];
           bonBoosts[bSec] = bPool[Math.floor(Math.random() * bPool.length)];
         }
       }
@@ -3090,7 +3101,7 @@ async function tickGlobalRift() {
       const spinDur = 5000 + Math.floor(Math.random() * 15001);
       const extraTurns = Math.max(4, Math.min(11, Math.round(spinDur / 1800) + 1));
       const sr = Math.random();
-      const sMode = sr < 0.42 ? 'clean' : (sr < 0.72 ? 'creep_forward' : 'bounce_back');
+      const sMode = sr < 0.25 ? 'clean' : (sr < 0.48 ? 'sharp_stop' : (sr < 0.74 ? 'creep_forward' : 'bounce_back'));
 
       GLOBAL_RIFT.winIndex = chosenIdx;
       GLOBAL_RIFT.winSector = chosenSec;
