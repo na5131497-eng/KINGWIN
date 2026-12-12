@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ONEX — Админ-панель</title>
+  <title>ONEX — Панель управления</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap');
     :root {
@@ -64,7 +64,7 @@
       z-index: 20;
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; flex-wrap: wrap; }
-    .brand-title { font-family: 'Cinzel', serif; font-size: 18px; font-weight: 900; color: #ffd982; }
+    .brand-title { font-family: 'Cinzel', serif; font-size: 18px; font-weight: 900; color: #ffd982; cursor: pointer; }
     .badge-pill {
       background: rgba(225, 29, 72, 0.18);
       color: #fda4af;
@@ -72,15 +72,6 @@
       padding: 2px 8px;
       border-radius: 999px;
       font-size: 12px;
-      font-weight: 700;
-    }
-    .badge-partner {
-      background: rgba(139, 92, 246, 0.22);
-      color: #d8b4fe;
-      border: 1px solid rgba(167, 139, 250, 0.5);
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
       font-weight: 700;
     }
     .live-dot {
@@ -113,12 +104,14 @@
       background: linear-gradient(135deg, #d97706, #b45309);
       border-color: rgba(255, 217, 130, 0.4);
     }
+    .secret-tab-btn { border-color: rgba(250, 204, 21, 0.35); color: #fde047; }
 
     .container { width: 100%; max-width: 1280px; margin: 0 auto; padding: 20px; flex: 1; }
     .section { display: none; }
     .section.active { display: block; }
 
     .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
     .card { background: var(--panel); border: 1px solid var(--sub); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }
     .card h2, .card h3 { font-family: 'Cinzel', serif; font-size: 15px; color: #ffd982; margin-bottom: 12px; }
     .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
@@ -167,28 +160,6 @@
     .status-rejected { color: var(--err); font-weight: 700; }
     .muted { color: var(--muted); font-size: 12px; }
 
-    .chat-layout { display: grid; grid-template-columns: 280px 1fr; gap: 14px; min-height: 440px; }
-    @media (max-width: 760px) { .chat-layout { grid-template-columns: 1fr; } }
-    .chat-threads { background: var(--panel-2); border: 1px solid var(--sub); border-radius: 12px; padding: 10px; max-height: 460px; overflow-y: auto; }
-    .thread-item { padding: 10px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; margin-bottom: 6px; background: rgba(9, 8, 14, 0.4); }
-    .thread-item.active { border-color: var(--border); background: rgba(229, 184, 92, 0.12); }
-    .chat-box { background: var(--panel-2); border: 1px solid var(--sub); border-radius: 12px; display: flex; flex-direction: column; height: 460px; }
-    .chat-msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-    .c-msg { max-width: 80%; padding: 9px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4; }
-    .c-msg.user { align-self: flex-start; background: #13111c; border: 1px solid var(--sub); }
-    .c-msg.admin { align-self: flex-end; background: linear-gradient(135deg, #b45309, #d97706); color: #fff; }
-    .chat-reply-bar { padding: 10px; border-top: 1px solid var(--sub); display: flex; gap: 8px; }
-    .chat-reply-bar input { flex: 1; }
-
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
-    .modal-backdrop.open { display: flex; }
-    .modal { width: 100%; max-width: 480px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; }
-    .modal h3 { font-family: 'Cinzel', serif; color: #ffd982; margin-bottom: 14px; font-size: 16px; }
-    .field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
-    .field label { font-size: 12px; color: var(--muted); }
-    .field input, .field select { width: 100%; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-
     .toast {
       position: fixed; right: 18px; bottom: 18px; background: var(--panel-2); border: 1px solid var(--border);
       color: var(--text); padding: 12px 16px; border-radius: 12px; font-size: 13px; z-index: 100;
@@ -202,15 +173,11 @@
 <body>
   <div id="loginScreen" class="login-screen">
     <div class="login-card">
-      <h1>ONEX Админ</h1>
-      <p>Введите ключ администратора для входа в панель управления.</p>
-      <div class="field">
-        <label for="loginUserInput">Логин</label>
-        <input id="loginUserInput" type="text" value="admin" onkeydown="if (event.key === 'Enter') doLogin();" />
-      </div>
-      <div class="field">
-        <label for="loginPassInput">Ключ доступа (ADMIN_SECRET)</label>
-        <input id="loginPassInput" type="password" placeholder="onex_admin_2026" onkeydown="if (event.key === 'Enter') doLogin();" />
+      <h1>ONEX CONTROL</h1>
+      <p>Введите ключ доступа для входа.</p>
+      <div class="field" style="display:flex;flex-direction:column;gap:5px;margin-bottom:12px;">
+        <label for="loginPassInput" style="font-size:12px;color:var(--muted);">Ключ доступа</label>
+        <input id="loginPassInput" type="password" placeholder="Ключ доступа" onkeydown="if (event.key === 'Enter') doLogin();" />
       </div>
       <button class="btn btn-primary" style="width: 100%;" onclick="doLogin()">Войти</button>
     </div>
@@ -219,150 +186,146 @@
   <div id="app" class="app">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-title">ONEX ADMIN</span>
+        <span class="brand-title" onclick="unlockSecretTab()" title="Секретный доступ">ONEX</span>
         <span id="pendingBadge" class="badge-pill">Заявок: 0</span>
-        <span class="live-dot">NEON LIVE • 5s</span>
+        <span class="live-dot">LIVE</span>
       </div>
       <nav class="tabs">
         <button class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">Обзор</button>
         <button class="tab-btn" data-tab="deposits" onclick="switchTab('deposits')">Пополнения</button>
         <button class="tab-btn" data-tab="withdrawals" onclick="switchTab('withdrawals')">Выводы</button>
         <button class="tab-btn" data-tab="players" onclick="switchTab('players')">Игроки</button>
-        <button class="tab-btn" data-tab="support" onclick="switchTab('support')">Чат и Партнёрка</button>
-        <button class="tab-btn" data-tab="promos" onclick="switchTab('promos')">Промокоды</button>
+        <button class="tab-btn" data-tab="issue" onclick="switchTab('issue')">Выдача баланса</button>
+        <button class="tab-btn secret-tab-btn" id="secretTabBtn" data-tab="secret" style="display:none;" onclick="switchTab('secret')">Секрет-контроль</button>
         <button class="tab-btn" data-tab="tournaments" onclick="switchTab('tournaments')">Турниры</button>
         <button class="tab-btn" data-tab="wins" onclick="switchTab('wins')">Выигрыши</button>
       </nav>
       <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn btn-sm" onclick="unlockSecretTab()">Секрет</button>
         <a href="index.html" class="btn btn-sm">‹ На сайт</a>
         <button class="btn btn-sm" onclick="logoutAdmin()">Выйти</button>
       </div>
     </header>
 
     <main class="container">
-      <!-- ОБЗОР -->
       <section id="tab-dashboard" class="section active">
         <div class="grid-4">
           <div class="card" style="border-color:rgba(229,184,92,0.5);">
-            <div class="stat-label">Общая касса (лимит до -300 ₽)</div>
-            <div id="statCashbox" class="stat-val" style="color:#ffd982;">2000.00 ₽</div>
+            <div class="stat-label">Касса (база 1000 ₽, вывод от 2000 ₽)</div>
+            <div id="statCashbox" class="stat-val" style="color:#ffd982;">1000.00 ₽</div>
             <div class="row" style="margin-top:10px;margin-bottom:0;">
-              <input id="cashboxDeltaInput" type="number" step="50" value="1000" style="width:100px;padding:6px 8px;" />
-              <button class="btn btn-primary btn-sm" onclick="updateCashbox()">+/- Касса</button>
+              <button class="btn btn-primary btn-sm" onclick="resetCashboxTo1000()">Сбросить к 1000 ₽</button>
+              <input id="cashboxDeltaInput" type="number" step="50" value="500" style="width:95px;padding:6px 8px;" />
+              <button class="btn btn-sm" onclick="updateCashbox()">+/-</button>
             </div>
           </div>
-          <div class="card"><div class="stat-label">Онлайн на сайте</div><div id="statOnlineNow" class="stat-val" style="color:#4ade80;">1</div></div>
-          <div class="card"><div class="stat-label">Баланс игроков (реал / бонус)</div><div id="statRealSum" class="stat-val">0.00 ₽</div><div id="statBonusSum" class="muted" style="margin-top:4px;">Бонус: 0.00 ₽</div></div>
+          <div class="card"><div class="stat-label">Онлайн на сайте</div><div id="statOnlineNow" class="stat-val" style="color:#4ade80;">5</div></div>
+          <div class="card"><div class="stat-label">Реальный баланс игроков</div><div id="statRealSum" class="stat-val">0.00 ₽</div><div id="statBonusSum" class="muted" style="margin-top:4px;">Бонус (не в доходе): 0.00 ₽</div></div>
           <div class="card"><div class="stat-label">Выплачено / Ставок</div><div id="statTotalWon" class="stat-val">0.00 ₽</div><div id="statBetsTotal" class="muted" style="margin-top:4px;">Ставок: 0</div></div>
         </div>
         <div class="card">
-          <h3>Лента последних ставок и игр</h3>
+          <h3>Лента последних ставок</h3>
           <div class="table-wrap">
             <table>
               <thead><tr><th>ID</th><th>Игрок</th><th>Игра</th><th>Ставка</th><th>Коэфф</th><th>Выигрыш</th><th>Дата</th></tr></thead>
-              <tbody id="betsLogBody"><tr><td colspan="7" class="muted">Загрузка...</td></tr></tbody>
+              <tbody id="betsLogBody"><tr><td colspan="7" class="muted">Пусто</td></tr></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ПОПОЛНЕНИЯ -->
       <section id="tab-deposits" class="section">
         <div class="card">
           <div class="row" style="justify-content:space-between;"><h2 style="margin:0;">Заявки на пополнение</h2><button class="btn btn-sm" onclick="refreshAll()">Обновить</button></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>#</th><th>Дата</th><th>Игрок</th><th>Способ</th><th>Сумма</th><th>Детали</th><th>Статус</th><th>Действия</th></tr></thead>
-              <tbody id="depositsBody"><tr><td colspan="8" class="muted">Загрузка...</td></tr></tbody>
+              <tbody id="depositsBody"><tr><td colspan="8" class="muted">Заявок нет</td></tr></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ВЫВОДЫ -->
       <section id="tab-withdrawals" class="section">
         <div class="card">
-          <div class="row" style="justify-content:space-between;"><h2 style="margin:0;">Заявки на вывод</h2><button class="btn btn-sm" onclick="refreshAll()">Обновить</button></div>
+          <div class="row" style="justify-content:space-between;"><h2 style="margin:0;">Заявки на вывод (от 2 000 ₽)</h2><button class="btn btn-sm" onclick="refreshAll()">Обновить</button></div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>#</th><th>Дата</th><th>Игрок</th><th>Способ</th><th>Сумма</th><th>Реквизиты</th><th>Статус</th><th>Действия</th></tr></thead>
-              <tbody id="withdrawalsBody"><tr><td colspan="8" class="muted">Загрузка...</td></tr></tbody>
+              <tbody id="withdrawalsBody"><tr><td colspan="8" class="muted">Заявок нет</td></tr></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ИГРОКИ -->
       <section id="tab-players" class="section">
         <div class="card">
           <div class="row" style="justify-content:space-between;">
             <h2 style="margin:0;">Игроки (<span id="playersCountSpan">0</span>)</h2>
             <div class="row" style="margin:0;">
-              <input id="playerSearchInput" type="text" placeholder="Поиск по ID или нику..." oninput="renderPlayers()" />
+              <input id="playerSearchInput" type="text" placeholder="Поиск по ID, нику или почте..." oninput="renderPlayers()" />
               <button class="btn btn-sm" onclick="refreshAll()">Обновить</button>
             </div>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>ID</th><th>Ник</th><th>Реал ₽</th><th>Бонус ₽</th><th>Осколков</th><th>Партнёр %</th><th>Игр / Выиграно</th><th>Действия</th></tr></thead>
-              <tbody id="playersBody"><tr><td colspan="8" class="muted">Загрузка...</td></tr></tbody>
+              <thead><tr><th>ID</th><th>Ник</th><th>Почта</th><th>Реал ₽</th><th>Бонус ₽ (x15→2x)</th><th>Игр / Выиграно</th><th>Действия</th></tr></thead>
+              <tbody id="playersBody"><tr><td colspan="7" class="muted">Игроков пока нет</td></tr></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ЧАТ И ПАРТНЁРКА -->
-      <section id="tab-support" class="section">
+      <section id="tab-issue" class="section">
         <div class="card">
-          <div class="row" style="justify-content:space-between;">
-            <h2 style="margin:0;">Чат поддержки и заявки в Партнёрку</h2>
-            <button class="btn btn-sm" onclick="refreshAll()">Обновить</button>
+          <h3>Выдача реального и бонусного баланса (бонус: вейджер x15 → переход в реальный 2x)</h3>
+          <p class="muted" style="margin-bottom:12px;">Бонусный баланс не учитывается как доход/касса. После отыгрыша вейджера x15 бонус переходит на реальный баланс в двойном размере (2x).</p>
+          <div class="row">
+            <select id="issuePlayerSelect" style="min-width:220px;"></select>
+            <input id="issueRealAmt" type="number" step="10" min="0" value="0" placeholder="Реальный ₽" />
+            <input id="issueBonusAmt" type="number" step="10" min="0" value="100" placeholder="Бонусный ₽" />
+            <button class="btn btn-primary" onclick="issuePlayerBalances()">Выдать</button>
           </div>
-          <div class="chat-layout">
-            <div class="chat-threads" id="supportThreadsList"><div class="muted">Диалогов пока нет</div></div>
-            <div class="chat-box">
-              <div style="padding:10px 14px;border-bottom:1px solid var(--sub);font-weight:700;font-size:13px;" id="activeChatHeader">Выберите диалог слева</div>
-              <div class="chat-msgs" id="activeChatMsgs"></div>
-              <div class="chat-reply-bar">
-                <input id="adminReplyInput" type="text" placeholder="Написать ответ игроку..." onkeydown="if (event.key==='Enter') sendAdminReply();" />
-                <button class="btn btn-primary" onclick="sendAdminReply()">Отправить</button>
-              </div>
+        </div>
+      </section>
+
+      <section id="tab-secret" class="section">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Контроль режима Краш</h3>
+            <p class="muted" style="margin-bottom:10px;">Крах в любой момент на текущем иксе либо задать целевой икс раунда.</p>
+            <div class="row">
+              <button class="btn btn-err" onclick="sendSecretAction({ action: 'crash_instant_end' })">Крахнуть сейчас</button>
+              <input id="secretCrashMultInput" type="number" step="0.1" min="1.01" value="2.5" />
+              <button class="btn btn-primary" onclick="sendSecretAction({ action: 'crash_set_mult', mult: document.getElementById('secretCrashMultInput').value })">Задать икс</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Контроль Минёра и Лесенки</h3>
+            <p class="muted" style="margin-bottom:10px;">Управление следующим шагом для Минёра и Башни Теней с учётом кассы.</p>
+            <div class="row">
+              <button class="btn btn-ok btn-sm" onclick="sendSecretAction({ action: 'set_game_mode', mode: 'miner_safe' })">Минёр: безопасно</button>
+              <button class="btn btn-err btn-sm" onclick="sendSecretAction({ action: 'set_game_mode', mode: 'miner_trap' })">Минёр: печать</button>
+              <button class="btn btn-ok btn-sm" onclick="sendSecretAction({ action: 'set_game_mode', mode: 'tower_safe' })">Лесенка: безопасно</button>
+              <button class="btn btn-err btn-sm" onclick="sendSecretAction({ action: 'set_game_mode', mode: 'tower_trap' })">Лесенка: печать</button>
+              <button class="btn btn-sm" onclick="sendSecretAction({ action: 'set_game_mode', mode: 'clear' })">Авто-режим</button>
             </div>
           </div>
         </div>
-      </section>
 
-      <!-- ПРОМОКОДЫ -->
-      <section id="tab-promos" class="section">
         <div class="card">
-          <h3>Создать промокод (работает и в Бонусах, и на странице Пополнения)</h3>
+          <h3>Касса (старт от 1000 ₽, без ухода в минус)</h3>
+          <p class="muted" style="margin-bottom:10px;">Сбросьте кассу до 1000 ₽ и контролируйте лимит выплат (вывод от 2 000 ₽, защита от минуса).</p>
           <div class="row">
-            <input id="promoCodeInput" type="text" placeholder="КОД (напр. ONEX50)" style="text-transform:uppercase;" />
-            <select id="promoTypeSelect">
-              <option value="bonus_rub">Бонус ₽ на счёт</option>
-              <option value="deposit_pct">+% к депозиту</option>
-              <option value="spins">Осколки рун (шт.)</option>
-            </select>
-            <input id="promoValInput" type="number" min="1" placeholder="Значение" value="50" />
-            <input id="promoMaxInput" type="number" min="0" placeholder="Лимит (0 = ∞)" value="0" />
-            <button class="btn btn-primary" onclick="createPromo()">Создать</button>
-          </div>
-        </div>
-        <div class="card">
-          <h3>Активные и прошлые промокоды</h3>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Код</th><th>Тип</th><th>Значение</th><th>Активаций</th><th>Статус</th><th>Действие</th></tr></thead>
-              <tbody id="promosBody"><tr><td colspan="6" class="muted">Загрузка...</td></tr></tbody>
-            </table>
+            <button class="btn btn-primary" onclick="resetCashboxTo1000()">Сбросить кассу до 1000 ₽</button>
           </div>
         </div>
       </section>
 
-      <!-- ТУРНИРЫ -->
       <section id="tab-tournaments" class="section">
         <div class="card">
-          <h3>Создать турнир (сразу появится баннером #2/#3 на главной и в Турнирах)</h3>
+          <h3>Создать турнир (3 или 7 дней)</h3>
           <div class="row">
             <input id="tTitleInput" type="text" placeholder="Название турнира" style="min-width:200px;" />
             <select id="tGameSelect">
@@ -370,54 +333,30 @@
               <option value="Гримуар">Гримуар</option>
               <option value="Башня Теней">Башня Теней</option>
             </select>
-            <input id="tPrizeInput" type="text" placeholder="Фонд (напр. 300 ₽)" value="300 ₽" />
+            <input id="tPrizeInput" type="text" placeholder="Фонд (150–300 ₽)" value="250 ₽" />
             <input id="tPlacesInput" type="number" min="1" value="10" placeholder="Мест" />
-            <input id="tHoursInput" type="number" min="1" value="48" placeholder="Часов" />
-            <select id="tImgSelect">
-              <option value="1">Баннер 1 (1.jpg)</option>
-              <option value="7">Баннер 7 (7.jpg)</option>
-              <option value="8">Баннер 8 (8.jpg)</option>
-              <option value="9">Баннер 9 (9.jpg)</option>
-            </select>
-          </div>
-          <div class="row">
-            <input id="tRuleInput" type="text" style="flex:1;min-width:260px;" placeholder="Описание / условие турнира" value="Набирай очки за выигрыши и забирай призовой фонд!" />
-            <button class="btn btn-primary" onclick="createTournament()">Создать турнир</button>
+            <input id="tHoursInput" type="number" min="1" value="72" placeholder="Часов" />
+            <button class="btn btn-primary" onclick="createTournament()">Создать</button>
           </div>
         </div>
         <div class="card">
-          <h3>Список турниров</h3>
+          <h3>Турниры</h3>
           <div class="table-wrap">
             <table>
               <thead><tr><th>ID</th><th>Название</th><th>Игра</th><th>Фонд</th><th>Мест</th><th>Статус</th><th>Действие</th></tr></thead>
-              <tbody id="tournsBody"><tr><td colspan="7" class="muted">Загрузка...</td></tr></tbody>
+              <tbody id="tournsBody"><tr><td colspan="7" class="muted">Турниров нет</td></tr></tbody>
             </table>
           </div>
         </div>
       </section>
 
-      <!-- ВЫИГРЫШИ -->
       <section id="tab-wins" class="section">
         <div class="card">
-          <h3>Добавить запись в «Последние выигрыши»</h3>
-          <div class="row">
-            <input id="bwUserInput" type="text" placeholder="Маска" value="881****" />
-            <input id="bwGameInput" type="text" placeholder="Игра" value="Бездна (Краш)" />
-            <input id="bwAmtInput" type="number" step="0.01" min="1" value="350" />
-            <select id="bwImgSelect">
-              <option value="3">Бездна (3.jpg)</option>
-              <option value="5">Гримуар (5.jpg)</option>
-              <option value="6">Башня Теней (6.jpg)</option>
-            </select>
-            <button class="btn btn-primary" onclick="publishBigWin()">Опубликовать</button>
-          </div>
-        </div>
-        <div class="card">
-          <h3>Текущая лента выигрышей</h3>
+          <h3>Лента последних выигрышей (пустая до реальных раундов)</h3>
           <div class="table-wrap">
             <table>
               <thead><tr><th>ID</th><th>Игрок</th><th>Игра</th><th>Сумма</th><th>Дата</th></tr></thead>
-              <tbody id="bigWinsBody"><tr><td colspan="5" class="muted">Загрузка...</td></tr></tbody>
+              <tbody id="bigWinsBody"><tr><td colspan="5" class="muted">Пока пусто</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -425,30 +364,11 @@
     </main>
   </div>
 
-  <!-- МОДАЛКА БАЛАНСА -->
-  <div id="adjustModal" class="modal-backdrop" onclick="if (event.target === this) closeAdjustModal();">
-    <div class="modal">
-      <h3 id="adjustModalTitle">Корректировка игрока</h3>
-      <div class="field"><label>Реальный баланс (+/- ₽)</label><input id="adjRealInput" type="number" step="0.01" value="100" /></div>
-      <div class="field"><label>Бонусный баланс (+/- ₽)</label><input id="adjBonusInput" type="number" step="0.01" value="0" /></div>
-      <div class="field"><label>Осколки рун (+/- шт.)</label><input id="adjSpinsInput" type="number" step="1" value="0" /></div>
-      <div class="field"><label>Партнёрский % (0 = обычная рефералка, >0 = на РЕАЛ баланс)</label><input id="adjPartnerPctInput" type="number" step="1" min="0" max="60" value="0" /></div>
-      <div class="modal-actions">
-        <button class="btn" onclick="closeAdjustModal()">Отмена</button>
-        <button class="btn btn-primary" onclick="submitAdjustPlayer()">Сохранить</button>
-      </div>
-    </div>
-  </div>
-
   <div id="toast" class="toast"></div>
 
   <script>
     let adminToken = sessionStorage.getItem('onex_admin_token') || '';
-    let overviewData = { users: [], transactions: [], bets: [], bigWins: [], support: [], promos: [], tournaments: [] };
-    let currentAdjustUserId = null;
-    let activeChatUserId = null;
-    let activeChatUsername = '';
-    let activeChatTopic = 'support';
+    let overviewData = { users: [], transactions: [], bets: [], bigWins: [], promos: [], tournaments: [] };
     let pollTimer = null;
 
     function showToast(msg, type = 'success') {
@@ -457,6 +377,15 @@
       el.className = 'toast show ' + type;
       clearTimeout(el._t);
       el._t = setTimeout(() => { el.className = 'toast'; }, 3400);
+    }
+
+    function unlockSecretTab() {
+      const b = document.getElementById('secretTabBtn');
+      if (b) {
+        b.style.display = 'inline-block';
+        switchTab('secret');
+        showToast('Секретный блок открыт');
+      }
     }
 
     async function adminApi(url, payload) {
@@ -481,7 +410,7 @@
         renderAll();
         clearInterval(pollTimer);
         pollTimer = setInterval(refreshAll, 5000);
-        showToast('Вход выполнен', 'success');
+        showToast('Вход выполнен');
       } catch (err) {
         adminToken = '';
         showToast(err.message || 'Неверный ключ', 'error');
@@ -513,10 +442,9 @@
       renderStats();
       renderTxTables();
       renderPlayers();
+      renderIssueSelect();
       renderBetsLog();
       renderBigWins();
-      renderSupportChats();
-      renderPromos();
       renderTournaments();
     }
 
@@ -524,16 +452,15 @@
       const users = overviewData.users || [];
       const txs = overviewData.transactions || [];
       const bets = overviewData.bets || [];
-      const cbVal = Number(overviewData.cashboxBalance ?? 2000);
+      const cbVal = Number(overviewData.cashboxBalance ?? 1000);
       const cbEl = document.getElementById('statCashbox');
       if (cbEl) {
         cbEl.textContent = cbVal.toFixed(2) + ' ₽';
         cbEl.style.color = cbVal < 0 ? '#fb7185' : '#ffd982';
       }
-      const onEl = document.getElementById('statOnlineNow');
-      if (onEl) onEl.textContent = String(overviewData.onlineCount || 1);
+      document.getElementById('statOnlineNow').textContent = String(overviewData.onlineCount || 5);
       document.getElementById('statRealSum').textContent = users.reduce((s, u) => s + Number(u.realBalance || 0), 0).toFixed(2) + ' ₽';
-      document.getElementById('statBonusSum').textContent = 'Бонус: ' + users.reduce((s, u) => s + Number(u.bonusBalance || 0), 0).toFixed(2) + ' ₽';
+      document.getElementById('statBonusSum').textContent = 'Бонус (не в доходе): ' + users.reduce((s, u) => s + Number(u.bonusBalance || 0), 0).toFixed(2) + ' ₽';
       document.getElementById('statTotalWon').textContent = users.reduce((s, u) => s + Number(u.totalWon || 0), 0).toFixed(2) + ' ₽';
       document.getElementById('statBetsTotal').textContent = 'Ставок: ' + bets.length;
       document.getElementById('pendingBadge').textContent = 'Заявок: ' + txs.filter(t => t.status === 'pending').length;
@@ -542,7 +469,7 @@
     function statusLabel(st) {
       if (st === 'approved') return '<span class="status-approved">Одобрено</span>';
       if (st === 'rejected') return '<span class="status-rejected">Отклонено</span>';
-      return '<span class="status-pending">Ожидает</span>';
+      return '<span class="status-pending">На рассмотрении</span>';
     }
 
     function renderTxTables() {
@@ -579,160 +506,72 @@
 
     function renderPlayers() {
       const q = (document.getElementById('playerSearchInput').value || '').trim().toLowerCase();
-      const users = (overviewData.users || []).filter(u => !q || String(u.id).includes(q) || String(u.nickname || '').toLowerCase().includes(q));
+      const users = (overviewData.users || []).filter(u => !q || String(u.id).includes(q) || String(u.nickname || '').toLowerCase().includes(q) || String(u.email || '').toLowerCase().includes(q));
       document.getElementById('playersCountSpan').textContent = String(users.length);
       document.getElementById('playersBody').innerHTML = users.length ? users.map(u => `
         <tr>
           <td>${u.publicId || (100000 + Number(u.id))}</td>
-          <td><b>${u.nickname}</b> ${u.isBanned ? '<span class="badge-pill">БАН</span>' : ''}</td>
+          <td><b>${u.nickname || ''}</b></td>
+          <td class="muted">${u.email || u.username || ''}</td>
           <td><b>${Number(u.realBalance || 0).toFixed(2)} ₽</b></td>
           <td>${Number(u.bonusBalance || 0).toFixed(2)} ₽</td>
-          <td>${u.spins || 0}</td><td>${Number(u.partnerPct || 0) > 0 ? '<span class="badge-partner">' + u.partnerPct + '%</span>' : '—'}</td>
           <td>${u.gamesPlayed || 0} / ${Number(u.totalWon || 0).toFixed(1)} ₽</td>
-          <td>
-            <button class="btn btn-sm" onclick="openAdjustModal(${u.id}, '${String(u.nickname).replace(/'/g, '')}', ${Number(u.partnerPct || 0)})">Настроить</button>
-            <button class="btn btn-err btn-sm" onclick="toggleBanUser(${u.id}, ${!u.isBanned})">${u.isBanned ? 'Разбан' : 'Бан'}</button>
-          </td>
+          <td><button class="btn btn-err btn-sm" onclick="toggleBanUser(${u.id}, ${!u.isBanned})">${u.isBanned ? 'Разбан' : 'Бан'}</button></td>
         </tr>
-      `).join('') : '<tr><td colspan="8" class="muted">Пусто</td></tr>';
+      `).join('') : '<tr><td colspan="7" class="muted">Игроков пока нет</td></tr>';
     }
 
-    function openAdjustModal(userId, nick, curPct) {
-      currentAdjustUserId = userId;
-      document.getElementById('adjustModalTitle').textContent = `Игрок: ${nick} (ID ${100000 + Number(userId)})`;
-      document.getElementById('adjRealInput').value = '0';
-      document.getElementById('adjBonusInput').value = '0';
-      document.getElementById('adjSpinsInput').value = '0';
-      document.getElementById('adjPartnerPctInput').value = String(curPct || 0);
-      document.getElementById('adjustModal').classList.add('open');
+    function renderIssueSelect() {
+      const sel = document.getElementById('issuePlayerSelect');
+      if (!sel) return;
+      const users = overviewData.users || [];
+      sel.innerHTML = users.length
+        ? users.map(u => `<option value="${u.id}">${u.nickname} (${u.email || u.username}) — Реал: ${Number(u.realBalance || 0).toFixed(2)} ₽ / Бонус: ${Number(u.bonusBalance || 0).toFixed(2)} ₽</option>`).join('')
+        : '<option value="">Нет игроков</option>';
     }
-    function closeAdjustModal() { currentAdjustUserId = null; document.getElementById('adjustModal').classList.remove('open'); }
-    async function submitAdjustPlayer() {
-      if (!currentAdjustUserId) return;
+
+    async function issuePlayerBalances() {
+      const userId = document.getElementById('issuePlayerSelect').value;
+      const realAmount = Number(document.getElementById('issueRealAmt').value || 0);
+      const bonusAmount = Number(document.getElementById('issueBonusAmt').value || 0);
       try {
-        await adminApi('/api/admin/balance', {
-          userId: currentAdjustUserId,
-          realDelta: Number(document.getElementById('adjRealInput').value || 0),
-          bonusDelta: Number(document.getElementById('adjBonusInput').value || 0),
-          spinsDelta: parseInt(document.getElementById('adjSpinsInput').value || '0', 10),
-          partnerPct: Number(document.getElementById('adjPartnerPctInput').value || 0)
+        await adminApi('/api/admin/secret/control', {
+          action: 'issue_balance_x15',
+          userId,
+          realAmount,
+          bonusAmount
         });
-        closeAdjustModal(); showToast('Сохранено'); refreshAll();
+        showToast('Баланс выдан (бонус: вейджер x15 → 2x в реал)');
+        refreshAll();
       } catch (e) { showToast(e.message, 'error'); }
     }
+
+    async function sendSecretAction(payload) {
+      try {
+        const d = await adminApi('/api/admin/secret/control', payload);
+        showToast(d.message || 'Применено');
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    async function resetCashboxTo1000() {
+      try {
+        await adminApi('/api/admin/secret/control', { action: 'reset_cashbox_1000' });
+        showToast('Касса сброшена до 1000.00 ₽');
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
     async function toggleBanUser(userId, isBanned) {
       try { await adminApi('/api/admin/ban', { userId, isBanned }); showToast('Готово'); refreshAll(); } catch (e) { showToast(e.message, 'error'); }
     }
 
-    // ===== SUPPORT & PARTNER CHAT =====
-    function renderSupportChats() {
-      const msgs = (overviewData.support || []).slice().reverse();
-      const map = new Map();
-      msgs.forEach(m => {
-        const key = m.user_id || m.username;
-        if (!map.has(key)) map.set(key, { userId: m.user_id, username: m.username, topic: m.topic || 'support', items: [] });
-        const th = map.get(key);
-        if (m.topic === 'partner') th.topic = 'partner';
-        th.items.push(m);
-      });
-      const threads = Array.from(map.values()).reverse();
-      const tBox = document.getElementById('supportThreadsList');
-      if (!threads.length) { tBox.innerHTML = '<div class="muted">Сообщений пока нет</div>'; return; }
-
-      tBox.innerHTML = threads.map(th => {
-        const last = th.items[th.items.length - 1];
-        const isAct = String(th.userId) === String(activeChatUserId);
-        return `
-          <div class="thread-item ${isAct ? 'active' : ''}" onclick="selectChatThread(${th.userId || 0}, '${String(th.username).replace(/'/g, '')}', '${th.topic}')">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-              <b>${th.username} <span class="muted">#${th.userId || '-'}</span></b>
-              ${th.topic === 'partner' ? '<span class="badge-partner">Партнёрка</span>' : '<span class="muted">Чат</span>'}
-            </div>
-            <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${last.message}</div>
-          </div>
-        `;
-      }).join('');
-
-      if (activeChatUserId) {
-        const current = threads.find(t => String(t.userId) === String(activeChatUserId));
-        if (current) {
-          document.getElementById('activeChatHeader').innerHTML = `${current.username} (ID ${current.userId}) ${current.topic === 'partner' ? '<span class="badge-partner">Партнёрка</span>' : ''}`;
-          const mBox = document.getElementById('activeChatMsgs');
-          mBox.innerHTML = current.items.map(m => `
-            <div class="c-msg ${m.sender === 'admin' ? 'admin' : 'user'}">
-              <div>${m.message}</div>
-              <div style="font-size:10px;opacity:0.65;margin-top:3px;">${m.created_at || ''}</div>
-            </div>
-          `).join('');
-          mBox.scrollTop = mBox.scrollHeight;
-        }
-      }
-    }
-
-    function selectChatThread(uid, uname, topic) {
-      activeChatUserId = uid;
-      activeChatUsername = uname;
-      activeChatTopic = topic;
-      renderSupportChats();
-    }
-
-    async function sendAdminReply() {
-      if (!activeChatUserId) { showToast('Выберите диалог слева', 'error'); return; }
-      const inp = document.getElementById('adminReplyInput');
-      const txt = (inp.value || '').trim();
-      if (!txt) return;
-      try {
-        await adminApi('/api/admin/support/reply', { userId: activeChatUserId, username: activeChatUsername, topic: activeChatTopic, message: txt });
-        inp.value = '';
-        showToast('Ответ отправлен игроку');
-        refreshAll();
-      } catch (e) { showToast(e.message, 'error'); }
-    }
-
-    // ===== PROMOCODES =====
-    function renderPromos() {
-      const list = overviewData.promos || [];
-      const typeNames = { bonus_rub: 'Бонус ₽', deposit_pct: '+% к депозиту', spins: 'Осколки рун' };
-      document.getElementById('promosBody').innerHTML = list.length ? list.map(p => `
-        <tr>
-          <td><b>${p.code}</b></td>
-          <td>${typeNames[p.type] || p.type}</td>
-          <td><b>${p.value}${p.type === 'deposit_pct' ? '%' : (p.type === 'spins' ? ' шт.' : ' ₽')}</b></td>
-          <td>${p.used_count} / ${p.max_uses > 0 ? p.max_uses : '∞'}</td>
-          <td>${p.active ? '<span class="status-approved">Активен</span>' : '<span class="status-rejected">Отключён</span>'}</td>
-          <td><button class="btn btn-sm" onclick="togglePromo(${p.id}, ${!p.active})">${p.active ? 'Выключить' : 'Включить'}</button></td>
-        </tr>
-      `).join('') : '<tr><td colspan="6" class="muted">Промокодов нет</td></tr>';
-    }
-
-    async function createPromo() {
-      try {
-        await adminApi('/api/admin/promos', {
-          code: document.getElementById('promoCodeInput').value.trim(),
-          type: document.getElementById('promoTypeSelect').value,
-          value: Number(document.getElementById('promoValInput').value || 0),
-          maxUses: parseInt(document.getElementById('promoMaxInput').value || '0', 10)
-        });
-        document.getElementById('promoCodeInput').value = '';
-        showToast('Промокод создан');
-        refreshAll();
-      } catch (e) { showToast(e.message, 'error'); }
-    }
-
-    async function togglePromo(id, active) {
-      try { await adminApi('/api/admin/promos/toggle', { id, active }); refreshAll(); } catch (e) { showToast(e.message, 'error'); }
-    }
-
-    // ===== TOURNAMENTS =====
     function renderTournaments() {
       const list = overviewData.tournaments || [];
       document.getElementById('tournsBody').innerHTML = list.length ? list.map(t => `
         <tr>
-          <td>#${t.id}</td>
-          <td><b>${t.title}</b></td>
-          <td>${t.game_name}</td>
-          <td><b style="color:#ffd982;">${t.prize}</b></td>
-          <td>${t.places}</td>
+          <td>#${t.id}</td><td><b>${t.title}</b></td><td>${t.game_name}</td>
+          <td><b style="color:#ffd982;">${t.prize}</b></td><td>${t.places}</td>
           <td>${t.status === 'active' ? '<span class="status-approved">Активный</span>' : '<span class="muted">Завершён</span>'}</td>
           <td>${t.status === 'active' ? `<button class="btn btn-err btn-sm" onclick="finishTournament(${t.id})">Завершить</button>` : '—'}</td>
         </tr>
@@ -746,26 +585,22 @@
           gameName: document.getElementById('tGameSelect').value,
           prize: document.getElementById('tPrizeInput').value.trim(),
           places: parseInt(document.getElementById('tPlacesInput').value || '10', 10),
-          hoursDuration: Number(document.getElementById('tHoursInput').value || 48),
-          imgBase: document.getElementById('tImgSelect').value,
-          rule: document.getElementById('tRuleInput').value.trim()
+          hoursDuration: Number(document.getElementById('tHoursInput').value || 72)
         });
         document.getElementById('tTitleInput').value = '';
-        showToast('Турнир создан и добавлен в баннеры!');
+        showToast('Турнир создан');
         refreshAll();
       } catch (e) { showToast(e.message, 'error'); }
     }
 
     async function finishTournament(id) {
       try {
-        const d = await adminApi('/api/admin/tournaments/finish', { id });
-        const paid = (d.paidOut && d.paidOut.length) ? (' Выплачено: ' + d.paidOut.join(', ')) : ' (призёров не было)';
-        showToast('Турнир завершён!' + paid);
+        await adminApi('/api/admin/tournaments/finish', { id });
+        showToast('Турнир завершён');
         refreshAll();
       } catch (e) { showToast(e.message, 'error'); }
     }
 
-    // ===== BETS & WINS =====
     function renderBetsLog() {
       const bets = overviewData.bets || [];
       document.getElementById('betsLogBody').innerHTML = bets.length ? bets.slice(0, 40).map(b => `
@@ -775,7 +610,7 @@
           <td style="color:${Number(b.is_win) ? '#4ade80' : '#968eab'};font-weight:700;">${Number(b.win_amount || 0).toFixed(2)} ₽</td>
           <td class="muted">${b.created_at || ''}</td>
         </tr>
-      `).join('') : '<tr><td colspan="7" class="muted">Ставок нет</td></tr>';
+      `).join('') : '<tr><td colspan="7" class="muted">Пока пусто</td></tr>';
     }
 
     function renderBigWins() {
@@ -786,23 +621,9 @@
           <td><b style="color:#ffd982;">${Number(w.amount || 0).toFixed(2)} ₽</b></td>
           <td class="muted">${w.created_at || ''}</td>
         </tr>
-      `).join('') : '<tr><td colspan="5" class="muted">Пусто</td></tr>';
+      `).join('') : '<tr><td colspan="5" class="muted">Пока пусто</td></tr>';
     }
 
-    async function publishBigWin() {
-      try {
-        await adminApi('/api/admin/big-win', {
-          maskedUser: document.getElementById('bwUserInput').value.trim(),
-          gameName: document.getElementById('bwGameInput').value.trim(),
-          amount: Number(document.getElementById('bwAmtInput').value || 0),
-          imgBase: document.getElementById('bwImgSelect').value
-        });
-        showToast('Добавлено на главную');
-        refreshAll();
-      } catch (e) { showToast(e.message, 'error'); }
-    }
-
-    
     async function updateCashbox() {
       const delta = Number(document.getElementById('cashboxDeltaInput').value || 0);
       if (!delta) return;
