@@ -178,6 +178,7 @@ async function initDb() {
       created_at TEXT NOT NULL
     )
   `;
+  await sql`ALTER TABLE bets_log ADD COLUMN IF NOT EXISTS meta TEXT NOT NULL DEFAULT ''`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS support_messages (
@@ -508,7 +509,7 @@ function calcMinerMult(openedCount, trapsCount) {
   for (let i = 0; i < openedCount; i++) {
     prob *= (25 - trapsCount - i) / (25 - i);
   }
-  return Math.max(1.01, +(0.93 / prob).toFixed(2));
+  return Math.max(1.01, +(0.97 / prob).toFixed(2));
 }
 
 function calcTowerMult(diffKey, step1Based) {
@@ -852,7 +853,8 @@ app.get('/api/tournaments', async (req, res) => {
           ('Турнир 7 дней: Алтарь', 'Алтарь Рун', ${rollPrize150to300()}, 10, 'Турнир на 7 дней — борись за топ весь цикл и раздели фонд (150–300 ₽)!', '8', ${nowMs + 7 * 86400000}, 'active', ${nowFormatted()})
       `;
     }
-    const rows = await sql`SELECT * FROM tournaments WHERE status = 'active' ORDER BY id ASC LIMIT 20`;
+    const rows = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
+    const allUsers = await sql`SELECT id, username, joined_tournaments FROM users LIMIT 500`;
     const enriched = [];
     for (const t of rows) {
       const lb = await sql`
@@ -860,9 +862,15 @@ app.get('/api/tournaments', async (req, res) => {
         FROM bets_log WHERE is_win = 1 AND game_name = ${t.game_name}
         GROUP BY username ORDER BY total_score DESC LIMIT 10
       `;
+      let joinedCnt = 0;
+      for (const u of allUsers) {
+        const jArr = parseJsonArr(u.joined_tournaments);
+        if (jArr.includes('db_' + t.id) || jArr.includes(String(t.id))) joinedCnt++;
+      }
       const cntRows = await sql`SELECT COUNT(DISTINCT username)::int AS cnt FROM bets_log WHERE game_name = ${t.game_name}`;
+      const betPlayers = cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
       enriched.push(Object.assign({}, t, {
-        real_players: cntRows[0] ? Number(cntRows[0].cnt || 0) : 0,
+        real_players: Math.max(joinedCnt, betPlayers),
         leaders: lb.map(r => ({ name: maskUsername(r.username), score: Number(r.total_score || 0).toFixed(1) + ' ₽' }))
       }));
     }
@@ -1039,12 +1047,43 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
 
 // ===== SHARED MULTIPLAYER CRASH ENGINE IS BELOW (/api/crash/state, /api/crash/bet, /api/crash/global-cashout) =====
 
-// ===== AUTHORITATIVE MINER (ГРИМУАР) API =====
+// ===== AUTHORITATIVE MINER (ГРИМУАР) API (1-100 RUB, 2-24 SEALS, EXACT 97% RTP) =====
+app.get('/api/miner/history', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!sql) return res.json({ ok: true, history: [] });
+    const rows = await sql`
+      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
+      FROM bets_log
+      WHERE game_name = 'Гримуар'
+      ORDER BY id DESC LIMIT 20
+    `;
+    const history = rows.map(r => {
+      let traps = 3;
+      try { traps = Number(JSON.parse(r.meta || '{}').traps || 3); } catch (e) {}
+      const masked = r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username);
+      return {
+        id: r.id,
+        maskedUser: masked,
+        bet: Number(r.bet_amount || 0),
+        traps,
+        coeff: Number(r.coeff || 0),
+        win: Number(r.win_amount || 0),
+        isWin: Number(r.is_win || 0) === 1,
+        createdAt: r.created_at
+      };
+    });
+    res.json({ ok: true, history });
+  } catch (err) {
+    res.json({ ok: true, history: [] });
+  }
+});
+
 app.post('/api/miner/start', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
-    const trapsCount = Math.max(2, Math.min(12, parseInt((req.body && req.body.trapsCount) || 3, 10)));
-    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    const trapsCount = Math.max(2, Math.min(24, parseInt((req.body && req.body.trapsCount) || 3, 10)));
+    if (amt < 1 || amt > 100) return res.status(400).json({ ok: false, error: 'Ставка в Гримуаре от 1 ₽ до 100 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
@@ -1055,13 +1094,13 @@ app.post('/api/miner/start', requireUser, async (req, res) => {
 
     activeMinerRounds.set(req.user.id, { bet: amt, trapsCount, traps, opened: new Set(), mult: 1.0 });
 
-    const xpGain = Math.max(10, Math.round(amt / 2));
+    const xpGain = Math.max(5, Math.round(amt / 2));
     await updateMissionProgress(req.user.id, 'miner');
     const updatedRows = await sql`
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
       WHERE id = ${req.user.id} RETURNING *
     `;
-    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, trapsCount, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка старта Гримуара' });
   }
@@ -1090,8 +1129,8 @@ app.post('/api/miner/step', requireUser, async (req, res) => {
       const allTraps = Array.from(rd.traps);
       activeMinerRounds.delete(req.user.id);
       await sql`
-        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-        VALUES (${req.user.id}, ${req.user.username}, 'Гримуар', ${rd.bet}, 0, 0, 0, ${nowFormatted()})
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+        VALUES (${req.user.id}, ${req.user.username}, 'Гримуар', ${rd.bet}, 0, 0, 0, ${JSON.stringify({ traps: rd.trapsCount })}, ${nowFormatted()})
       `;
       return res.json({ ok: true, trap: true, traps: allTraps });
     }
@@ -1099,7 +1138,13 @@ app.post('/api/miner/step', requireUser, async (req, res) => {
     rd.opened.add(cellIdx);
     rd.mult = nextMult;
     const maxSafe = 25 - rd.trapsCount;
-    res.json({ ok: true, trap: false, mult: rd.mult, openedCount: rd.opened.size, autoWin: rd.opened.size >= maxSafe });
+    res.json({
+      ok: true,
+      trap: false,
+      mult: rd.mult,
+      openedCount: rd.opened.size,
+      autoWin: rd.opened.size >= maxSafe
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка хода в Гримуаре' });
   }
@@ -1112,6 +1157,7 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
     const allTraps = Array.from(rd.traps);
     const win = +(rd.bet * rd.mult).toFixed(2);
     const coeff = rd.mult;
+    const trapsUsed = rd.trapsCount;
     activeMinerRounds.delete(req.user.id);
 
     const updatedRows = await sql`
@@ -1119,11 +1165,11 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
       WHERE id = ${req.user.id} RETURNING *
     `;
     await sql`
-      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-      VALUES (${req.user.id}, ${req.user.username}, 'Гримуар', ${rd.bet}, ${coeff}, ${win}, 1, ${nowFormatted()})
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Гримуар', ${rd.bet}, ${coeff}, ${win}, 1, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
     `;
     await adjustCashbox(-win);
-    await recordWinToFeed(req.user.username, 'Гримуар', win, '5');
+    await recordWinToFeed(req.user.username, 'Гримуар', win, '5', req.user.id);
     res.json({ ok: true, win, coeff, traps: allTraps, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Гримуара' });
@@ -1660,7 +1706,7 @@ app.post('/api/slot/spin', requireUser, async (req, res) => {
   }
 });
 
-// ===== GLOBAL SHARED MULTIPLAYER CRASH ENGINE (STRICT WAIT FOR FIRST BET) =====
+// ===== GLOBAL SHARED MULTIPLAYER CRASH ENGINE (LIVE SYNC + PERSISTENT STATE) =====
 const GLOBAL_CRASH = {
   roundId: 1,
   phase: 'waiting', // 'waiting' | 'countdown' | 'flying' | 'crashed'
@@ -1669,8 +1715,50 @@ const GLOBAL_CRASH = {
   mult: 1.0,
   history: [1.64, 2.45, 1.28, 4.90, 1.92, 11.40, 1.45],
   bets: new Map(),
-  nextBets: new Map()
+  nextBets: new Map(),
+  loadedFromDb: false
 };
+
+async function saveGlobalCrashToDb() {
+  if (!sql) return;
+  try {
+    const snap = {
+      roundId: GLOBAL_CRASH.roundId,
+      phase: GLOBAL_CRASH.phase,
+      phaseStartMs: GLOBAL_CRASH.phaseStartMs,
+      crashPoint: GLOBAL_CRASH.crashPoint,
+      mult: GLOBAL_CRASH.mult,
+      history: GLOBAL_CRASH.history,
+      bets: Array.from(GLOBAL_CRASH.bets.entries()),
+      nextBets: Array.from(GLOBAL_CRASH.nextBets.entries())
+    };
+    await sql`
+      INSERT INTO app_settings (key, value) VALUES ('global_crash_state', ${JSON.stringify(snap)})
+      ON CONFLICT (key) DO UPDATE SET value = ${JSON.stringify(snap)}
+    `;
+  } catch (e) {}
+}
+
+async function restoreGlobalCrashFromDb() {
+  if (!sql || GLOBAL_CRASH.loadedFromDb) return;
+  GLOBAL_CRASH.loadedFromDb = true;
+  try {
+    const rows = await sql`SELECT value FROM app_settings WHERE key = 'global_crash_state' LIMIT 1`;
+    if (rows[0] && rows[0].value) {
+      const snap = JSON.parse(rows[0].value);
+      if (snap && snap.roundId) {
+        GLOBAL_CRASH.roundId = Number(snap.roundId || 1);
+        GLOBAL_CRASH.phase = snap.phase || 'waiting';
+        GLOBAL_CRASH.phaseStartMs = Number(snap.phaseStartMs || Date.now());
+        GLOBAL_CRASH.crashPoint = Number(snap.crashPoint || 2.0);
+        GLOBAL_CRASH.mult = Number(snap.mult || 1.0);
+        if (Array.isArray(snap.history)) GLOBAL_CRASH.history = snap.history;
+        if (Array.isArray(snap.bets)) GLOBAL_CRASH.bets = new Map(snap.bets);
+        if (Array.isArray(snap.nextBets)) GLOBAL_CRASH.nextBets = new Map(snap.nextBets);
+      }
+    }
+  } catch (e) {}
+}
 
 function computeGlobalCrashPoint(totalBank, cashbox) {
   const maxPayout = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
@@ -1709,9 +1797,11 @@ async function tickGlobalCrash() {
         GLOBAL_CRASH.history.unshift(0.00);
         if (GLOBAL_CRASH.history.length > 14) GLOBAL_CRASH.history.pop();
         await settleGlobalCrashLosses();
+        await saveGlobalCrashToDb();
       } else {
         GLOBAL_CRASH.phase = 'flying';
         GLOBAL_CRASH.phaseStartMs = now;
+        await saveGlobalCrashToDb();
       }
     }
   } else if (GLOBAL_CRASH.phase === 'flying') {
@@ -1724,6 +1814,7 @@ async function tickGlobalCrash() {
       GLOBAL_CRASH.history.unshift(GLOBAL_CRASH.crashPoint);
       if (GLOBAL_CRASH.history.length > 14) GLOBAL_CRASH.history.pop();
       await settleGlobalCrashLosses();
+      await saveGlobalCrashToDb();
     } else {
       GLOBAL_CRASH.mult = curM;
     }
@@ -1742,6 +1833,7 @@ async function tickGlobalCrash() {
       }
       GLOBAL_CRASH.phaseStartMs = now;
       GLOBAL_CRASH.mult = 1.0;
+      await saveGlobalCrashToDb();
     }
   }
 }
@@ -1764,9 +1856,13 @@ async function settleGlobalCrashLosses() {
 setInterval(() => { tickGlobalCrash().catch(() => {}); }, 100);
 
 app.get('/api/crash/state', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   const now = Date.now();
   const betsArr = Array.from(GLOBAL_CRASH.bets.values()).map(b => ({
     userId: b.userId,
+    publicId: makeDistinctPublicId(b.userId),
     username: b.username,
     amount: b.amount,
     cashedOut: b.cashedOut,
@@ -1775,6 +1871,7 @@ app.get('/api/crash/state', (req, res) => {
   }));
   res.json({
     ok: true,
+    serverNowMs: now,
     roundId: GLOBAL_CRASH.roundId,
     phase: GLOBAL_CRASH.phase,
     waitingForFirstBet: GLOBAL_CRASH.phase === 'waiting' || betsArr.length === 0,
@@ -1786,6 +1883,7 @@ app.get('/api/crash/state', (req, res) => {
     bets: betsArr,
     nextBets: Array.from(GLOBAL_CRASH.nextBets.values()).map(b => ({
       userId: b.userId,
+      publicId: makeDistinctPublicId(b.userId),
       username: b.username,
       amount: b.amount
     }))
@@ -1868,6 +1966,7 @@ app.post('/api/crash/global-cashout', requireUser, async (req, res) => {
       INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
       VALUES (${req.user.id}, ${req.user.username}, 'Бездна (Краш)', ${b.amount}, ${coeff}, ${b.win}, 1, ${nowFormatted()})
     `;
+    await saveGlobalCrashToDb();
     await adjustCashbox(-b.win);
     await recordWinToFeed(req.user.username, 'Бездна (Краш)', b.win, '3');
     res.json({ ok: true, win: b.win, coeff, user: formatUserPayload(updatedRows[0]) });
@@ -2303,7 +2402,8 @@ app.get('/', (req, res) => {
 
 const PORT = process.env.PORT || 3000;
 initDb()
-  .then(() => {
+  .then(async () => {
+    await restoreGlobalCrashFromDb();
     app.listen(PORT, () => console.log('ONEX Full Server v6 (Neon + AntiCheat + TG) running on port ' + PORT));
   })
   .catch(err => {
