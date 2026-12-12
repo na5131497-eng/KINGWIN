@@ -1062,14 +1062,14 @@
       'orange',
       'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
       'blue',
-      'shard2', 'shard1', 'shard2', 'shard1',
-      'blue',
       'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
-      'orange',
-      'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
       'blue',
-      'shard2', 'shard1', 'shard2', 'shard1', 'shard2'
-    ]; // 41 segments: 1 red, 2 orange, 4 blue, 17 shard1, 17 shard2
+      'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
+      'orange',
+      'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
+      'blue',
+      'shard1', 'shard2', 'shard1', 'shard2', 'shard1'
+    ]; // 42 segments: 7 bonus sectors spaced ~7 sectors apart + 35 shard1/shard2
 
     const SECTOR_NAMES = {
       shard1: 'Осколок I',
@@ -1551,37 +1551,41 @@
             boltSchedule = buildBoltSchedule(d);
             boltPhaseStartPerf = performance.now() - Number(d.phaseElapsedMs || 0);
           } else if (d.phase === 'spinning') {
-            const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
-            const spinDir = (Number(d.roundId || 1) % 2 === 1) ? 1 : -1;
+            const spinKey = `${d.roundId}_spinning`;
+            if (window._riftSpinKey !== spinKey) {
+              window._riftSpinKey = spinKey;
+              const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
+              const spinDir = (Number(d.roundId || 1) % 2 === 1) ? 1 : -1;
 
-            let innerOffset = 0.5;
-            if (d.suspenseMode === 'creep_forward') {
-              innerOffset = spinDir === 1 ? 0.82 : 0.18;
-            } else if (d.suspenseMode === 'bounce_back') {
-              innerOffset = spinDir === 1 ? 0.18 : 0.82;
-            } else {
-              innerOffset = 0.36 + Math.random() * 0.28;
+              let innerOffset = 0.5;
+              if (d.suspenseMode === 'creep_forward') {
+                innerOffset = spinDir === 1 ? 0.82 : 0.18;
+              } else if (d.suspenseMode === 'bounce_back') {
+                innerOffset = spinDir === 1 ? 0.18 : 0.82;
+              } else {
+                innerOffset = 0.36 + Math.random() * 0.28;
+              }
+
+              const twoPi = Math.PI * 2;
+              if (!Number.isFinite(wheelAngle)) wheelAngle = 0;
+              wheelAngle = ((wheelAngle % twoPi) + twoPi) % twoPi;
+              const targetAngleNorm = (((-Math.PI / 2) - (d.winIndex * segArc + segArc * innerOffset)) % twoPi + twoPi) % twoPi;
+              const turns = Math.max(4, Math.min(11, Number(d.spinExtraTurns || 6)));
+
+              spinStartAngle = wheelAngle;
+              if (spinDir === 1) {
+                let delta = (targetAngleNorm - wheelAngle + twoPi) % twoPi;
+                if (delta < 0.2) delta += twoPi;
+                spinTargetAngle = wheelAngle + turns * twoPi + delta;
+              } else {
+                let delta = (wheelAngle - targetAngleNorm + twoPi) % twoPi;
+                if (delta < 0.2) delta += twoPi;
+                spinTargetAngle = wheelAngle - (turns * twoPi + delta);
+              }
+              spinDuration = Math.max(4800, Number(d.spinDurationMs || 9000));
+              spinSuspense = d.suspenseMode || 'clean';
+              spinStartPerf = performance.now() - Math.max(0, Number(d.phaseElapsedMs || 0));
             }
-
-            // Normalize wheelAngle gently so floating-point precision never drifts
-            const twoPi = Math.PI * 2;
-            wheelAngle = ((wheelAngle % twoPi) + twoPi) % twoPi;
-            const targetAngleNorm = (((-Math.PI / 2) - (d.winIndex * segArc + segArc * innerOffset)) % twoPi + twoPi) % twoPi;
-            const turns = Math.max(4, Math.min(11, Number(d.spinExtraTurns || 6)));
-
-            spinStartAngle = wheelAngle;
-            if (spinDir === 1) {
-              let delta = (targetAngleNorm - wheelAngle + twoPi) % twoPi;
-              if (delta < 0.2) delta += twoPi;
-              spinTargetAngle = wheelAngle + turns * twoPi + delta;
-            } else {
-              let delta = (wheelAngle - targetAngleNorm + twoPi) % twoPi;
-              if (delta < 0.2) delta += twoPi;
-              spinTargetAngle = wheelAngle - (turns * twoPi + delta);
-            }
-            spinDuration = Math.max(4800, Number(d.spinDurationMs || 9000));
-            spinSuspense = d.suspenseMode || 'clean';
-            spinStartPerf = performance.now() - Math.max(0, Number(d.phaseElapsedMs || 0));
           } else if (d.phase === 'bonus') {
             playLandFanfare(true, true);
           } else if (d.phase === 'result') {
@@ -1624,7 +1628,7 @@
         bsb.classList.remove('show', 'closed');
       }
 
-      // Auto-pull bonus overlay: pulls creature/relic up from depth with realistic tugs & live x swings
+      // Clean, punchy bonus reveal (3 quick multiplier flashes -> final reveal)
       const bOv = document.getElementById('bonusOverlay');
       if (state.phase === 'bonus') {
         bOv.classList.add('open');
@@ -1632,6 +1636,8 @@
         const orb = document.getElementById('relicOrb');
         const tugTag = document.getElementById('bonusTugTag');
         const cableEl = document.getElementById('pullCable');
+        if (cableEl) cableEl.style.display = 'none';
+
         const baseM = Math.max(2, Number(state.bonusBaseMult || 3));
         const bBoost = Number(state.bonusBoostMult || 1);
         const finalM = Number(state.finalMult || baseM);
@@ -1643,59 +1649,31 @@
         bp.classList.toggle('show', bBoost > 1);
         bp.textContent = `⚡ ×${bBoost}`;
 
-        const bonusDur = 12200;
         const elapsedB = Math.max(0, Number(state.phaseElapsedMs || 0));
-        const prog = Math.min(1, elapsedB / bonusDur);
+        const prog = Math.min(1, elapsedB / 5600);
+        document.getElementById('bonusDepthPill').textContent = 'БОНУС РАУНД';
+        document.getElementById('bonusMeterFill').style.width = Math.round(prog * 100) + '%';
+        document.getElementById('tensionMeterFill').style.width = Math.round(Math.min(1, prog * 1.4) * 100) + '%';
+        orb.style.transform = 'translateY(0px)';
 
-        // Realistic pull curve with 2 tugs downward (resistance) in the middle
-        const tugWave = Math.sin(prog * Math.PI * 5.2) * (1 - prog * 0.45);
-        const pullProgress = Math.max(0, Math.min(1, prog * 1.06 + tugWave * (sec === 'red' ? 0.11 : 0.07)));
-        const isPullingDown = (prog < 0.84) && (Math.cos(prog * Math.PI * 5.2) < -0.15);
-
-        const maxDepth = sec === 'red' ? 800 : (sec === 'orange' ? 550 : 350);
-        const curDepth = Math.max(0, Math.round(maxDepth * (1 - pullProgress)));
-        document.getElementById('bonusDepthPill').textContent = curDepth > 0 ? `Глубина: ${curDepth}м` : 'На поверхности!';
-        document.getElementById('bonusMeterFill').style.width = Math.round(pullProgress * 100) + '%';
-
-        const tensionPct = prog < 0.85
-          ? Math.max(15, Math.min(100, Math.round(45 + pullProgress * 35 + Math.abs(tugWave) * 45)))
-          : 25;
-        document.getElementById('tensionMeterFill').style.width = tensionPct + '%';
-
-        // Cable length & vertical offset inside pull-arena-box
-        const verticalShift = (0.5 - pullProgress) * 42;
-        if (cableEl) {
-          cableEl.style.height = Math.max(16, Math.round((1 - pullProgress * 0.72) * 85)) + '%';
-        }
-        orb.style.transform = `translateY(${verticalShift.toFixed(1)}px)`;
-
-        if (prog < 0.85) {
+        if (prog < 0.68) {
           orb.className = 'pull-hook-target ' + sec;
-          bOv.classList.toggle('tugging', isPullingDown || tensionPct > 78);
+          bOv.classList.add('tugging');
+          tugTag.textContent = 'РАСКРЫТИЕ';
+          tugTag.classList.remove('pulling-down');
 
-          // Live fluctuating multiplier during pull so player never knows the final x until the end
-          const minM = sec === 'blue' ? 3 : (sec === 'orange' ? 4 : 10);
-          const swingFactor = 0.65 + 0.35 * Math.sin(elapsedB * 0.0085 + Number(state.roundId || 1));
-          const liveBase = Math.max(minM, Math.round(minM + (baseM - minM) * pullProgress * swingFactor));
-          document.getElementById('bonusMultVal').textContent = 'x' + liveBase;
-
-          if (isPullingDown) {
-            tugTag.textContent = 'РЫВОК ВНИЗ!';
-            tugTag.classList.add('pulling-down');
-            document.getElementById('bonusMathTxt').textContent = 'Сопротивляется в глубине...';
-            document.getElementById('bonusRelicName').textContent = 'Цепь натянута до предела!';
-          } else {
-            tugTag.textContent = 'АВТО-ТЯГА';
-            tugTag.classList.remove('pulling-down');
-            document.getElementById('bonusMathTxt').textContent = 'Множитель уточняется...';
-            document.getElementById('bonusRelicName').textContent = 'Поднимаем из Разлома...';
-          }
+          const pool = sec === 'blue'
+            ? [3, 8, 15, 25, 45, 75, 100]
+            : (sec === 'orange' ? [4, 12, 25, 50, 90, 140, 200] : [10, 25, 60, 120, 220, 350, 500]);
+          const tickSlot = Math.floor(elapsedB / 240);
+          const flashM = pool[(tickSlot + Number(state.roundId || 1)) % pool.length];
+          document.getElementById('bonusMultVal').textContent = 'x' + flashM;
+          document.getElementById('bonusMathTxt').textContent = 'Подбираем множитель...';
+          document.getElementById('bonusRelicName').textContent = 'Открываем печать Разлома...';
         } else {
-          // Final emergence from the Rift!
           orb.className = 'pull-hook-target final ' + sec;
-          orb.style.transform = 'translateY(0px)';
           bOv.classList.remove('tugging');
-          tugTag.textContent = 'ВЫТЯНУЛИ!';
+          tugTag.textContent = 'ГОТОВО';
           tugTag.classList.remove('pulling-down');
           document.getElementById('bonusMultVal').textContent = 'x' + finalM;
           document.getElementById('bonusMathTxt').textContent = bBoost > 1
@@ -1801,45 +1779,46 @@
     const wCanvas = document.getElementById('wheelCanvas');
     const wCtx = wCanvas.getContext('2d');
 
-    function computeSpinAngle(t, startA, targetA, dir, arc, mode) {
+    function computeSpinAngle(t, startA, targetA, dir, arc, mode, durMs) {
       const totalDelta = targetA - startA;
       if (mode === 'sharp_stop') {
         const eased = 1 - Math.pow(1 - t, 4.6);
         return startA + totalDelta * eased;
       }
+      const holdFrac = Math.max(0.05, Math.min(0.14, 700 / Math.max(5000, durMs || 9000)));
       if (mode === 'creep_forward') {
-        // Подходит прямо к бортику, замирает ~1 сек на грани (перекат), затем падает вперёд в свой сектор
-        const pegHold = dir * (0.22 * arc);
+        const pegHold = dir * (0.20 * arc);
         const approachDelta = totalDelta - pegHold;
-        if (t < 0.68) {
-          const u = t / 0.68;
+        const t1 = 0.76;
+        const t2 = Math.min(0.92, t1 + holdFrac);
+        if (t < t1) {
+          const u = t / t1;
           return startA + approachDelta * (1 - Math.pow(1 - u, 3.8));
         }
-        if (t < 0.84) {
-          // Заметная пауза прямо на бортике (~1.1-1.3 сек)
-          const u = (t - 0.68) / 0.16;
-          return startA + approachDelta + pegHold * (0.06 * u);
+        if (t < t2) {
+          const u = (t - t1) / Math.max(0.01, t2 - t1);
+          return startA + approachDelta + pegHold * (0.08 * u);
         }
-        const u = (t - 0.84) / 0.16;
+        const u = (t - t2) / Math.max(0.01, 1 - t2);
         const slip = u * u * (3 - 2 * u);
-        return startA + approachDelta + pegHold * (0.06 + 0.94 * slip);
+        return startA + approachDelta + pegHold * (0.08 + 0.92 * slip);
       }
       if (mode === 'bounce_back') {
-        // Заходит за бортик на 0.20 клетки, замирает ~1 сек в натяжке, затем отскакивает назад в свой сектор
-        const pushBack = dir * (0.20 * arc);
+        const pushBack = dir * (0.18 * arc);
         const overshootDelta = totalDelta + pushBack;
-        if (t < 0.70) {
-          const u = t / 0.70;
+        const t1 = 0.76;
+        const t2 = Math.min(0.92, t1 + holdFrac);
+        if (t < t1) {
+          const u = t / t1;
           return startA + overshootDelta * (1 - Math.pow(1 - u, 3.7));
         }
-        if (t < 0.85) {
-          // Пауза ~1 сек на бортике в натянутом положении
-          const u = (t - 0.70) / 0.15;
-          return startA + overshootDelta - pushBack * (0.05 * u);
+        if (t < t2) {
+          const u = (t - t1) / Math.max(0.01, t2 - t1);
+          return startA + overshootDelta - pushBack * (0.06 * u);
         }
-        const u = (t - 0.85) / 0.15;
+        const u = (t - t2) / Math.max(0.01, 1 - t2);
         const back = 1 - Math.pow(1 - u, 2.4);
-        return startA + overshootDelta - pushBack * (0.05 + 0.95 * back);
+        return startA + overshootDelta - pushBack * (0.06 + 0.94 * back);
       }
       const eased = 1 - Math.pow(1 - t, 3.8);
       return startA + totalDelta * eased;
@@ -1855,7 +1834,7 @@
         const elapsed = Math.max(0, now - spinStartPerf);
         const t = Math.min(1, elapsed / spinDuration);
         const prevAngle = wheelAngle;
-        wheelAngle = computeSpinAngle(t, spinStartAngle, spinTargetAngle, curDir, arc, spinSuspense);
+        wheelAngle = computeSpinAngle(t, spinStartAngle, spinTargetAngle, curDir, arc, spinSuspense, spinDuration);
         angularSpeed = Math.abs(wheelAngle - prevAngle);
       } else if (state.phase === 'betting' || state.phase === 'lightning') {
         wheelAngle += curDir * 0.0042;
