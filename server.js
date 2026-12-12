@@ -1150,12 +1150,42 @@ app.post('/api/miner/step', requireUser, async (req, res) => {
     rd.opened.add(cellIdx);
     rd.mult = nextMult;
     const maxSafe = 25 - rd.trapsCount;
+    if (rd.opened.size >= maxSafe) {
+      const allTraps = Array.from(rd.traps);
+      const win = +(rd.bet * rd.mult).toFixed(2);
+      const coeff = rd.mult;
+      const trapsUsed = rd.trapsCount;
+      activeMinerRounds.delete(req.user.id);
+
+      const updatedRows = await sql`
+        UPDATE users SET real_balance = real_balance + ${win}, total_won = total_won + ${win}
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      await sql`
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+        VALUES (${req.user.id}, ${req.user.username}, 'Гримуар', ${rd.bet}, ${coeff}, ${win}, 1, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
+      `;
+      await adjustCashbox(-win);
+      await recordWinToFeed(req.user.username, 'Гримуар', win, '5', req.user.id);
+
+      return res.json({
+        ok: true,
+        trap: false,
+        mult: coeff,
+        openedCount: rd.opened.size,
+        autoWin: true,
+        win,
+        traps: allTraps,
+        user: formatUserPayload(updatedRows[0])
+      });
+    }
+
     res.json({
       ok: true,
       trap: false,
       mult: rd.mult,
       openedCount: rd.opened.size,
-      autoWin: rd.opened.size >= maxSafe
+      autoWin: false
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка хода в Гримуаре' });
