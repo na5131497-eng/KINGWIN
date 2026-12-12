@@ -496,12 +496,9 @@ const activeTowerRounds = new Map(); // userId -> { bet, diff, cols, trapsCount,
 const CRASH_COUNTDOWN_MS = 12000;
 const CRASH_EXP_RATE = 0.044;
 
-const TOWER_FLOORS = 8;
-const TOWER_DIFFS = {
-  easy: { cols: 3, traps: 1, maxX: 25 },
-  med:  { cols: 2, traps: 1, maxX: 50 },
-  hard: { cols: 3, traps: 2, maxX: 100 }
-};
+const TOWER_ROW_COLS = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8];
+const TOWER_FLOORS = TOWER_ROW_COLS.length; // 13 уровней
+const ALLOWED_TOWER_TRAPS = [1, 2, 3, 6, 7];
 
 const MINER_3_MULTS = [
   1.08, 1.23, 1.40, 1.63, 1.90, 2.24, 2.67, 3.21, 3.90, 4.80, 6.00,
@@ -520,10 +517,14 @@ function calcMinerMult(openedCount, trapsCount) {
   return Math.max(1.01, +(0.95 / prob).toFixed(2));
 }
 
-function calcTowerMult(diffKey, step1Based) {
-  const cfg = TOWER_DIFFS[diffKey] || TOWER_DIFFS.easy;
-  if (step1Based >= TOWER_FLOORS) return cfg.maxX;
-  return Math.max(1.10, +(Math.pow(cfg.maxX, step1Based / TOWER_FLOORS)).toFixed(2));
+function calcTowerMult(trapsCount, step1Based) {
+  if (step1Based <= 0) return 1.0;
+  let prob = 1.0;
+  for (let i = 0; i < step1Based && i < TOWER_ROW_COLS.length; i++) {
+    const n = TOWER_ROW_COLS[i];
+    prob *= (n - trapsCount) / n;
+  }
+  return Math.max(1.0, +(0.95 / prob).toFixed(2));
 }
 
 // ===== AUTH & PROFILE =====
@@ -1235,33 +1236,94 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
   }
 });
 
-// ===== AUTHORITATIVE TOWER (БАШНЯ ТЕНЕЙ) API =====
+// ===== AUTHORITATIVE TOWER (БАШНЯ ТЕНЕЙ / ЛЕСЕНКА: 13 УРОВНЕЙ, 1/2/3/6/7 ПЕЧАТЕЙ) =====
+app.get('/api/tower/history', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!sql) return res.json({ ok: true, history: [] });
+    const rows = await sql`
+      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
+      FROM bets_log
+      WHERE game_name = 'Башня Теней'
+      ORDER BY id DESC LIMIT 20
+    `;
+    const history = rows.map(r => {
+      let traps = 1;
+      try { traps = Number(JSON.parse(r.meta || '{}').traps || 1); } catch (e) {}
+      const masked = r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username);
+      return {
+        id: r.id,
+        maskedUser: masked,
+        bet: Number(r.bet_amount || 0),
+        traps,
+        coeff: Number(r.coeff || 0),
+        win: Number(r.win_amount || 0),
+        isWin: Number(r.is_win || 0) === 1,
+        createdAt: r.created_at
+      };
+    });
+    res.json({ ok: true, history });
+  } catch (err) {
+    res.json({ ok: true, history: [] });
+  }
+});
+
+app.get('/api/tower/state', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const rd = activeTowerRounds.get(req.user.id);
+  if (!rd) return res.json({ ok: true, active: false });
+  res.json({
+    ok: true,
+    active: true,
+    bet: rd.bet,
+    trapsCount: rd.trapsCount,
+    floor: rd.floor,
+    mult: rd.mult,
+    picks: rd.picks || [],
+    revealedRows: (rd.revealedRows || [])
+  });
+});
+
 app.post('/api/tower/start', requireUser, async (req, res) => {
   try {
+    if (activeTowerRounds.has(req.user.id)) {
+      return res.status(400).json({ ok: false, error: 'У вас уже есть активный подъём — завершите его или заберите выигрыш' });
+    }
     const amt = Number((req.body && req.body.amount) || 0);
-    const diff = TOWER_DIFFS[req.body && req.body.diff] ? req.body.diff : 'easy';
-    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    const trapsCount = parseInt((req.body && req.body.trapsCount) || 1, 10);
+    if (!ALLOWED_TOWER_TRAPS.includes(trapsCount)) {
+      return res.status(400).json({ ok: false, error: 'Доступно только 1, 2, 3, 6 или 7 печатей' });
+    }
+    if (amt < 1 || amt > 100) return res.status(400).json({ ok: false, error: 'Ставка в Башне Теней от 1 ₽ до 100 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
     await adjustCashbox(amt);
-    const cfg = TOWER_DIFFS[diff];
     const layout = [];
     for (let f = 0; f < TOWER_FLOORS; f++) {
+      const cols = TOWER_ROW_COLS[f];
       const s = new Set();
-      while (s.size < cfg.traps) s.add(Math.floor(Math.random() * cfg.cols));
+      while (s.size < trapsCount) s.add(Math.floor(Math.random() * cols));
       layout.push(s);
     }
 
-    activeTowerRounds.set(req.user.id, { bet: amt, diff, cols: cfg.cols, trapsCount: cfg.traps, maxX: cfg.maxX, floor: 0, layout, mult: 1.0 });
+    activeTowerRounds.set(req.user.id, {
+      bet: amt,
+      trapsCount,
+      floor: 0,
+      layout,
+      mult: 1.0,
+      picks: [],
+      revealedRows: []
+    });
 
-    const xpGain = Math.max(10, Math.round(amt / 2));
+    const xpGain = Math.max(5, Math.round(amt / 2));
     const updatedRows = await sql`
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
       WHERE id = ${req.user.id} RETURNING *
     `;
-    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, trapsCount, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка старта Башни Теней' });
   }
@@ -1271,11 +1333,12 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
   try {
     const rd = activeTowerRounds.get(req.user.id);
     if (!rd) return res.status(400).json({ ok: false, error: 'Нет активного раунда Башни' });
+    const cols = TOWER_ROW_COLS[rd.floor];
     const col = parseInt((req.body && req.body.col), 10);
-    if (isNaN(col) || col < 0 || col >= rd.cols) return res.status(400).json({ ok: false, error: 'Некорректная плита' });
+    if (isNaN(col) || col < 0 || col >= cols) return res.status(400).json({ ok: false, error: 'Некорректная плита' });
 
     let isTrap = rd.layout[rd.floor].has(col);
-    const nextMult = calcTowerMult(rd.diff, rd.floor + 1);
+    const nextMult = calcTowerMult(rd.trapsCount, rd.floor + 1);
     if (!isTrap) {
       const cashbox = await getCashboxBalance();
       if ((cashbox - rd.bet * nextMult) < CASHBOX_MIN_LIMIT) {
@@ -1286,18 +1349,55 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
 
     if (isTrap) {
       const fullLayout = rd.layout.map(s => Array.from(s));
+      const trapsUsed = rd.trapsCount;
+      const curFloor = rd.floor;
       activeTowerRounds.delete(req.user.id);
       await sql`
-        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-        VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, 0, 0, 0, ${nowFormatted()})
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+        VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, 0, 0, 0, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
       `;
-      return res.json({ ok: true, trap: true, layout: fullLayout });
+      return res.json({ ok: true, trap: true, floor: curFloor, col, layout: fullLayout });
     }
 
     const rowTraps = Array.from(rd.layout[rd.floor]);
     rd.mult = nextMult;
+    rd.picks.push(col);
+    rd.revealedRows.push(rowTraps);
     rd.floor++;
-    res.json({ ok: true, trap: false, mult: rd.mult, floor: rd.floor, rowTraps, autoWin: rd.floor >= TOWER_FLOORS });
+
+    if (rd.floor >= TOWER_FLOORS) {
+      const fullLayout = rd.layout.map(s => Array.from(s));
+      const win = +(rd.bet * rd.mult).toFixed(2);
+      const coeff = rd.mult;
+      const trapsUsed = rd.trapsCount;
+      activeTowerRounds.delete(req.user.id);
+
+      const updatedRows = await sql`
+        UPDATE users SET real_balance = real_balance + ${win}, total_won = total_won + ${win}
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      await sql`
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+        VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, ${coeff}, ${win}, 1, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
+      `;
+      await adjustCashbox(-win);
+      await recordWinToFeed(req.user.username, 'Башня Теней', win, '6', req.user.id);
+
+      return res.json({
+        ok: true,
+        trap: false,
+        mult: coeff,
+        floor: rd.floor,
+        col,
+        rowTraps,
+        autoWin: true,
+        win,
+        layout: fullLayout,
+        user: formatUserPayload(updatedRows[0])
+      });
+    }
+
+    res.json({ ok: true, trap: false, mult: rd.mult, floor: rd.floor, col, rowTraps, autoWin: false });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка хода в Башне' });
   }
@@ -1306,10 +1406,11 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
 app.post('/api/tower/cashout', requireUser, async (req, res) => {
   try {
     const rd = activeTowerRounds.get(req.user.id);
-    if (!rd || rd.floor === 0) return res.status(400).json({ ok: false, error: 'Нет пройденных этажей' });
+    if (!rd || rd.floor === 0) return res.status(400).json({ ok: false, error: 'Нет пройденных уровней' });
     const fullLayout = rd.layout.map(s => Array.from(s));
     const win = +(rd.bet * rd.mult).toFixed(2);
     const coeff = rd.mult;
+    const trapsUsed = rd.trapsCount;
     activeTowerRounds.delete(req.user.id);
 
     const updatedRows = await sql`
@@ -1317,11 +1418,11 @@ app.post('/api/tower/cashout', requireUser, async (req, res) => {
       WHERE id = ${req.user.id} RETURNING *
     `;
     await sql`
-      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-      VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, ${coeff}, ${win}, 1, ${nowFormatted()})
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, ${coeff}, ${win}, 1, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
     `;
     await adjustCashbox(-win);
-    await recordWinToFeed(req.user.username, 'Башня Теней', win, '6');
+    await recordWinToFeed(req.user.username, 'Башня Теней', win, '6', req.user.id);
     res.json({ ok: true, win, coeff, layout: fullLayout, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Башни' });
