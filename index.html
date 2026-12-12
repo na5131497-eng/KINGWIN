@@ -3014,7 +3014,7 @@
     }
     saveState();
     closeModal();
-    showTopRightToast('Заявка отправлена', 'Заявка на пополнение отправлена в админ-панель на проверку');
+    showTopRightToast('Заявка отправлена', 'Заявка отправлена на рассмотрение');
   }
 
   function refreshDepositView() {
@@ -3550,25 +3550,22 @@
   async function claimMondayCashback() {
     if (!requireAuth('Кэшбэк')) return;
     const cbAmount = getAccumulatedCashback();
-    if (appState.sessionToken) {
-      const r = await apiCall('/api/cashback/claim', {});
-      if (r && r.ok && r.user) {
-        appState.bonusBalance = Number(r.user.bonusBalance || 0);
-        appState.wagerRequired = Number(r.user.wagerRequired || +(cbAmount * 2));
-        appState.wagerProgress = Number(r.user.wagerProgress || 0);
-        appState.lastCashbackDate = r.user.lastCashbackDate || getMskDateKey();
-        appState.activeBonuses = [{ uid: 'cb_' + Date.now(), title: 'Кэшбэк (вейджер x2)', amount: cbAmount, wager: 'x2', date: getDateNowStr() }];
-        saveState();
-        showTopRightToast('Кэшбэк начислен', `+${cbAmount.toFixed(2)} ₽ на бонус (вейджер x2)`);
-        return;
-      }
+    if (!appState.sessionToken) {
+      showTopRightToast('Требуется вход', 'Войдите в аккаунт для получения кэшбэка', true);
+      return;
     }
-    appState.bonusBalance = +(Number(appState.bonusBalance || 0) + cbAmount).toFixed(2);
-    appState.wagerRequired = +(Number(appState.wagerRequired || 0) + cbAmount * 2).toFixed(2);
-    appState.lastCashbackDate = getMskDateKey();
-    appState.activeBonuses = [{ uid: 'cb_' + Date.now(), title: 'Кэшбэк (вейджер x2)', amount: cbAmount, wager: 'x2', date: getDateNowStr() }];
+    const r = await apiCall('/api/cashback/claim', {});
+    if (!r || !r.ok || !r.user) {
+      showTopRightToast('Кэшбэк недоступен', (r && r.error) || 'Забрать кэшбэк можно только в понедельник по МСК', true);
+      return;
+    }
+    appState.bonusBalance = Number(r.user.bonusBalance || 0);
+    appState.wagerRequired = Number(r.user.wagerRequired || 0);
+    appState.wagerProgress = Number(r.user.wagerProgress || 0);
+    appState.lastCashbackDate = r.user.lastCashbackDate || getMskDateKey();
+    appState.activeBonuses = [{ uid: 'cb_' + Date.now(), title: 'Кэшбэк (вейджер x2)', amount: Number(r.amount || cbAmount), wager: 'x2', date: getDateNowStr() }];
     saveState();
-    showTopRightToast('Кэшбэк начислен', `+${cbAmount.toFixed(2)} ₽ на бонус (вейджер x2)`);
+    showTopRightToast('Кэшбэк начислен', `+${Number(r.amount || cbAmount).toFixed(2)} ₽ на бонусный баланс (вейджер x2)`);
   }
 
   // Адвент-календарь: при нажатии «Забрать» сразу перекидывает на пополнение
@@ -3643,6 +3640,7 @@
     appState.publicId = apiRes.user.publicId;
     appState.sessionToken = apiRes.user.sessionToken || '';
     appState.nickname = nickVal;
+    appState.email = emailVal;
     appState.savedEmail = emailVal;
     appState.realBalance = 0;
     appState.bonusBalance = 0;
@@ -3802,6 +3800,9 @@
       appState.usedBonuses = d.user.usedBonuses || [];
       appState.usedPromos = d.user.usedPromos || [];
       appState.lastCashbackDate = d.user.lastCashbackDate || '';
+      if (Number(appState.bonusBalance || 0) <= 0 && Number(appState.wagerRequired || 0) <= 0) {
+        appState.activeBonuses = [];
+      }
       saveState();
     }
   }
