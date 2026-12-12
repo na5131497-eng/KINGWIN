@@ -2523,31 +2523,101 @@ app.post('/api/coin/cashout', requireUser, async (req, res) => {
   }
 });
 
-// 3) Весы Бездны (Dice)
+// 3) Весы Бездны (Dice: 1-100 RUB, target 2..95, under/over, history)
+app.get('/api/dice/history', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!sql) return res.json({ ok: true, history: [] });
+    const rows = await sql`
+      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
+      FROM bets_log
+      WHERE game_name = 'Весы Бездны'
+      ORDER BY id DESC LIMIT 20
+    `;
+    const history = rows.map(r => {
+      let target = 50, mode = 'under', roll = 0;
+      try {
+        const m = JSON.parse(r.meta || '{}');
+        target = Number(m.target || 50);
+        mode = m.mode === 'over' ? 'over' : 'under';
+        roll = Number(m.roll || 0);
+      } catch (e) {}
+      const masked = r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username);
+      return {
+        id: r.id,
+        maskedUser: masked,
+        bet: Number(r.bet_amount || 0),
+        target,
+        mode,
+        roll,
+        coeff: Number(r.coeff || 0),
+        win: Number(r.win_amount || 0),
+        isWin: Number(r.is_win || 0) === 1,
+        createdAt: r.created_at
+      };
+    });
+    res.json({ ok: true, history });
+  } catch (err) {
+    res.json({ ok: true, history: [] });
+  }
+});
+
 app.post('/api/dice/play', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
-    const target = Math.max(2, Math.min(95, parseInt((req.body && req.body.target) || 48, 10)));
+    const target = Math.max(2, Math.min(95, parseInt((req.body && req.body.target) || 50, 10)));
     const mode = (req.body && req.body.mode === 'over') ? 'over' : 'under';
-    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    if (amt < 1 || amt > 100) return res.status(400).json({ ok: false, error: 'Ставка в Весах Бездны от 1 ₽ до 100 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
     const cashbox = await adjustCashbox(amt);
 
     const chance = mode === 'under' ? target : (100 - target);
-    const mult = Math.max(1.01, +(93 / Math.max(2, chance)).toFixed(2));
+    const mult = Math.max(1.01, +(95 / Math.max(2, chance)).toFixed(2));
     const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
 
     let roll = +(Math.random() * 100).toFixed(2);
     let isWin = mode === 'under' ? (roll < target) : (roll > target);
     if (isWin && Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
-      roll = mode === 'under' ? +(target + Math.random() * (100 - target)).toFixed(2) : +(Math.random() * target).toFixed(2);
+      roll = mode === 'under'
+        ? +(target + Math.random() * (100 - target)).toFixed(2)
+        : +(Math.random() * target).toFixed(2);
       isWin = false;
     }
 
-    const settled = await settleInstantMiniGame(req.user, 'Весы Бездны', 'game_dice', amt, isWin ? mult : 0);
-    res.json({ ok: true, roll, mult: isWin ? mult : 0, win: settled.winAmt, user: formatUserPayload(settled.user) });
+    let winAmt = isWin ? Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2)) : 0;
+    if (winAmt > maxPayable) {
+      winAmt = 0;
+      isWin = false;
+    }
+
+    const xpGain = Math.max(5, Math.round(amt / 2));
+    let updatedRows;
+    if (winAmt > 0) {
+      await adjustCashbox(-winAmt);
+      updatedRows = await sql`
+        UPDATE users
+        SET real_balance = real_balance + ${winAmt},
+            total_won = total_won + ${winAmt},
+            xp = xp + ${xpGain},
+            games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      await recordWinToFeed(req.user.username, 'Весы Бездны', winAmt, 'game_dice', req.user.id);
+    } else {
+      updatedRows = await sql`
+        UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+    }
+
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Весы Бездны', ${amt}, ${winAmt > 0 ? mult : 0}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${JSON.stringify({ target, mode, roll })}, ${nowFormatted()})
+    `;
+
+    res.json({ ok: true, roll, target, mode, mult: winAmt > 0 ? mult : 0, win: winAmt, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка в Весах Бездны' });
   }
