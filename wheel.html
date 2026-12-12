@@ -1158,6 +1158,125 @@
       color: #fde047;
     }
 
+  
+    /* ===== 10-CASE BONUS ROUND ===== */
+    .cases-bonus-box {
+      width: 100%;
+      max-width: 372px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 7px;
+    }
+    .cases-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10.5px;
+      font-weight: 900;
+    }
+    .cases-phase-lbl {
+      color: var(--gold-bright);
+      background: rgba(229, 184, 92, 0.15);
+      border: 1px solid rgba(255, 217, 130, 0.45);
+      padding: 2px 9px;
+      border-radius: 99px;
+    }
+    .cases-timer-lbl {
+      color: #ffffff;
+      background: rgba(15, 11, 28, 0.9);
+      border: 1px solid rgba(155, 114, 242, 0.35);
+      padding: 2px 9px;
+      border-radius: 99px;
+      font-variant-numeric: tabular-nums;
+    }
+    .cases-grid-10 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      width: 100%;
+    }
+    .cases-grid-10.shuffling .rift-case-btn {
+      animation: caseShuffleHop 0.28s infinite alternate;
+    }
+    @keyframes caseShuffleHop {
+      0% { transform: translateY(0px) scale(0.97); }
+      100% { transform: translateY(-3px) scale(1.02); }
+    }
+    .rift-case-btn {
+      border-radius: 11px;
+      border: 1.5px solid rgba(255, 217, 130, 0.42);
+      background: linear-gradient(155deg, #28194a 0%, #110b22 100%);
+      color: #ffffff;
+      min-height: 62px;
+      padding: 5px 3px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: transform 0.12s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .rift-case-btn:active:not(:disabled) { transform: scale(0.94); }
+    .rift-case-btn.preview-open {
+      border-color: #38bdf8;
+      background: linear-gradient(155deg, #163759 0%, #0d1d33 100%);
+    }
+    .rift-case-btn.picked {
+      border-color: #ffd982 !important;
+      background: linear-gradient(155deg, #4b3112 0%, #1f1408 100%) !important;
+      box-shadow: 0 0 16px rgba(255, 217, 130, 0.72);
+      transform: scale(1.04);
+    }
+    .rift-case-btn.revealed {
+      border-color: rgba(255, 255, 255, 0.28);
+      background: linear-gradient(155deg, #1d1533 0%, #0d0918 100%);
+    }
+    .rift-case-btn.picked.revealed {
+      border-color: #4ade80 !important;
+      background: linear-gradient(155deg, #16472c 0%, #0b2416 100%) !important;
+      box-shadow: 0 0 18px rgba(74, 222, 128, 0.75);
+    }
+    .rc-num {
+      font-size: 9px;
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+    .rc-val {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12.5px;
+      font-weight: 900;
+      color: #ffd982;
+      font-variant-numeric: tabular-nums;
+    }
+    .cases-footer-card {
+      width: 100%;
+      background: rgba(13, 9, 24, 0.92);
+      border: 1.5px solid rgba(255, 217, 130, 0.35);
+      border-radius: 12px;
+      padding: 7px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .cases-foot-title {
+      font-family: 'Cinzel', serif;
+      font-size: 12px;
+      font-weight: 900;
+      color: #ffffff;
+    }
+    .cases-foot-sub {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      color: #4ade80;
+    }
+
   </style>
 </head>
 <body>
@@ -1199,63 +1318,21 @@
             <canvas id="wheelCanvas" width="520" height="416"></canvas>
           </div>
 
-          <!-- Бонусный раунд: Вытягивание камня из Бездны (Рука -> Трос -> Кран -> Вертолёт -> Божья рука) -->
+          <!-- Бонусный раунд: 10 кейсов (показ -> перемешивание -> выбор 15с -> открытие выбранного и остальных) -->
           <div class="bonus-overlay" id="bonusOverlay">
-            <div class="bonus-30-wrap">
-              <div class="b30-top-bar">
-                <span class="bonus-top-title" id="bonusTitle">СИНИЙ ОСКОЛОК</span>
-                <span class="bonus-boost-pill" id="bonusBoostPill">⚡ ×3</span>
-                <span class="b30-stage-tag" id="b30StageTag">ЭТАП 1/3</span>
-                <span class="b30-sec-left" id="b30SecLeft">28.0с</span>
+            <div class="cases-bonus-box">
+              <div class="cases-meta-row">
+                <span class="bonus-top-title" id="bonusTitle">БОНУС РАУНД</span>
+                <span class="bonus-boost-pill" id="bonusBoostPill">⚡ ×2</span>
+                <span class="cases-phase-lbl" id="casesPhaseLbl">КРУТИМ КЕЙСЫ</span>
+                <span class="cases-timer-lbl" id="casesTimerLbl">15.0с</span>
               </div>
 
-              <div class="stone-stage-card">
-                <div class="stone-rig-top">
-                  <div class="stone-rig-actor">
-                    <span class="stone-rig-icon" id="stoneRigIcon">✋</span>
-                    <div>
-                      <div class="stone-rig-title" id="stoneRigTitle">Рука человека</div>
-                      <div class="stone-rig-sub" id="stoneRigSub">Не спешим, вытягиваем камень...</div>
-                    </div>
-                  </div>
-                  <span class="stone-dims-badge" id="stoneDimsBadge">1.2м × 0.8м</span>
-                </div>
+              <div class="cases-grid-10" id="casesGrid10"></div>
 
-                <div class="stone-pull-track">
-                  <div class="stone-tether-line"></div>
-                  <div class="stone-block-node" id="stoneBlockNode">
-                    <span class="stone-block-glyph" id="stoneBlockGlyph">🪨</span>
-                    <div class="stone-block-info">
-                      <span class="stone-block-x" id="stoneLiveX">x3</span>
-                      <span class="stone-block-size" id="stoneWeightTag">Лёгкий камень</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="b30-seals-row">
-                <div class="b30-seal-slot" id="sealSlot1">
-                  <span class="b30-seal-lbl">1. Подцеп</span>
-                  <span class="b30-seal-val" id="sealVal1">...</span>
-                </div>
-                <div class="b30-seal-slot" id="sealSlot2">
-                  <span class="b30-seal-lbl">2. Тяга</span>
-                  <span class="b30-seal-val" id="sealVal2">...</span>
-                </div>
-                <div class="b30-seal-slot" id="sealSlot3">
-                  <span class="b30-seal-lbl">3. Подъём</span>
-                  <span class="b30-seal-val" id="sealVal3">...</span>
-                </div>
-              </div>
-
-              <div class="b30-total-card">
-                <span class="b30-total-label" id="b30RelicLabel">Камень Бездны</span>
-                <div class="b30-total-mult" id="bonusMultVal">x3</div>
-                <div class="b30-total-win" id="b30WinSummary">Вытягиваем камень из разлома...</div>
-              </div>
-
-              <div class="bonus-meter-wrap" style="max-width:340px;">
-                <div class="bonus-meter-fill" id="bonusMeterFill"></div>
+              <div class="cases-footer-card">
+                <div class="cases-foot-title" id="casesFootTitle">Смотрим иксы внутри 10 кейсов...</div>
+                <div class="cases-foot-sub" id="casesFootSub">Кейсы скоро перемешаются — следи внимательно!</div>
               </div>
             </div>
           </div>
@@ -2051,96 +2128,142 @@
         bsb.classList.remove('show', 'closed');
       }
 
-      // Stone hauling bonus: shows live haul stages until result phase reveals the settled outcome
+      // 10-Case Bonus Round:
+      // 0..2.2s: show sample mults inside 10 cases
+      // 2.2..4.2s: shuffle cases out of sight (closed)
+      // 4.2..19.2s (15s pick window): player picks one of 10 cases
+      // 19.2..22.7s: open picked case first, then reveal all remaining cases for comparison
       const bOv = document.getElementById('bonusOverlay');
       if (state.phase === 'bonus') {
         bOv.classList.add('open');
         const sec = state.winSector || 'blue';
         const bBoost = Number(state.bonusBoostMult || 1);
-        const bonusTotalMs = 28000;
         const elapsedB = Math.max(0, Number(state.phaseElapsedMs || 0));
-        const leftB = Math.max(0, (bonusTotalMs - elapsedB) / 1000);
-        const prog = Math.min(1, elapsedB / bonusTotalMs);
+        const pickMs = Number(state.bonusPickMs || 15000);
+        const previewEndMs = 2200;
+        const shuffleEndMs = 4200;
+        const pickEndMs = shuffleEndMs + pickMs;
 
-        document.getElementById('bonusTitle').textContent = (SECTOR_NAMES[sec] || 'РАЗЛОМ').toUpperCase();
-        document.getElementById('b30SecLeft').textContent = leftB.toFixed(1) + 'с';
-        document.getElementById('bonusMeterFill').style.width = Math.round(prog * 100) + '%';
-
+        document.getElementById('bonusTitle').textContent = (SECTOR_NAMES[sec] || 'БОНУС').toUpperCase();
         const bp = document.getElementById('bonusBoostPill');
         bp.classList.toggle('show', bBoost > 1);
         bp.textContent = `⚡ ×${bBoost}`;
 
-        const stepCap = sec === 'red' ? 120 : (sec === 'orange' ? 75 : 40);
-        const curX = Math.max(2, Math.round(2 + (stepCap - 2) * Math.pow(prog, 1.15)));
+        const gridEl = document.getElementById('casesGrid10');
+        const phaseLbl = document.getElementById('casesPhaseLbl');
+        const timerLbl = document.getElementById('casesTimerLbl');
+        const footTitle = document.getElementById('casesFootTitle');
+        const footSub = document.getElementById('casesFootSub');
 
-        function getHaulTier(xVal) {
-          if (xVal <= 25) return { icon: '✋', name: 'Рука человека', sub: 'Плавно достаём камень...', tag: 'РУКА', divine: false };
-          if (xVal <= 42) return { icon: '🪢', name: 'Человек с тросом', sub: 'Натягиваем трос, идём ровно...', tag: 'ТРОС', divine: false };
-          if (xVal <= 52) return { icon: '🏗️', name: 'Подъёмный кран', sub: 'Кран подхватывает массивный камень...', tag: 'КРАН', divine: false };
-          if (xVal <= 200) return { icon: '🚁', name: 'Вертолёт Бездны', sub: 'Вертолёт тянет тяжёлый монолит...', tag: 'ВЕРТОЛЁТ', divine: false };
-          return { icon: '✨🙏', name: 'Божья рука • МАКСВИН', sub: 'Божественная сила тянет на высокой скорости!', tag: 'БОЖЬЯ РУКА', divine: true };
+        if (!window._riftPickedCaseByRound) window._riftPickedCaseByRound = {};
+        const rKey = String(state.roundId || 1);
+        const pickedIdx = window._riftPickedCaseByRound[rKey];
+
+        const minC = sec === 'blue' ? 3 : (sec === 'orange' ? 4 : 10);
+        const maxC = sec === 'blue' ? 100 : (sec === 'orange' ? 200 : 2000);
+        const previewPool = [
+          minC,
+          Math.round(minC * 1.6),
+          Math.round(minC * 2.5),
+          Math.round((minC + maxC) * 0.12),
+          Math.round((minC + maxC) * 0.25),
+          Math.round((minC + maxC) * 0.4),
+          Math.round((minC + maxC) * 0.55),
+          Math.round((minC + maxC) * 0.7),
+          Math.round((minC + maxC) * 0.85),
+          maxC
+        ];
+
+        const serverCases = Array.isArray(state.bonusCasesRevealed) ? state.bonusCasesRevealed : [];
+        const canPickNow = (elapsedB >= shuffleEndMs && elapsedB < pickEndMs);
+
+        if (elapsedB < previewEndMs) {
+          gridEl.classList.remove('shuffling');
+          phaseLbl.textContent = 'ПОКАЗ ИКСОВ';
+          timerLbl.textContent = ((previewEndMs - elapsedB) / 1000).toFixed(1) + 'с';
+          footTitle.textContent = 'В кейсах спрятаны такие множители:';
+          footSub.textContent = 'Сейчас они закроются и перемешаются';
+        } else if (elapsedB < shuffleEndMs) {
+          gridEl.classList.add('shuffling');
+          phaseLbl.textContent = 'ПЕРЕМЕШИВАЕМ';
+          timerLbl.textContent = ((shuffleEndMs - elapsedB) / 1000).toFixed(1) + 'с';
+          footTitle.textContent = 'Кейсы перемешиваются...';
+          footSub.textContent = 'Скоро начнётся выбор кейса (15 сек)';
+        } else if (elapsedB < pickEndMs) {
+          gridEl.classList.remove('shuffling');
+          phaseLbl.textContent = 'ВЫБОР КЕЙСА';
+          timerLbl.textContent = ((pickEndMs - elapsedB) / 1000).toFixed(1) + 'с';
+          if (typeof pickedIdx === 'number') {
+            footTitle.textContent = `Выбран кейс #${pickedIdx + 1}`;
+            footSub.textContent = 'Можно поменять выбор до конца таймера (15с)';
+          } else {
+            footTitle.textContent = 'Нажми на один из 10 кейсов!';
+            footSub.textContent = 'У тебя 15 секунд на выбор';
+          }
+        } else {
+          gridEl.classList.remove('shuffling');
+          const revealElapsed = elapsedB - pickEndMs;
+          const revealOthers = revealElapsed >= 1400;
+          phaseLbl.textContent = revealOthers ? 'ВСЕ КЕЙСЫ' : 'ВАШ КЕЙС';
+          timerLbl.textContent = '0.0с';
+
+          const chosenSlot = typeof pickedIdx === 'number' ? pickedIdx : 0;
+          const chosenCaseObj = serverCases[chosenSlot] || { mult: minC };
+          const playerMult = +(Number(chosenCaseObj.mult || minC) * (bBoost > 1 ? bBoost : 1)).toFixed(2);
+          const myBetObj = (state.bets || []).find(b => b.userId === myUserId);
+          const myStake = myBetObj && myBetObj.sectors ? Number(myBetObj.sectors[sec] || 0) : 0;
+
+          footTitle.textContent = `Ваш кейс #${chosenSlot + 1}: x${playerMult}`;
+          if (myStake > 0) {
+            const estWin = Math.min(5000, +(myStake * playerMult).toFixed(2));
+            footSub.textContent = revealOthers
+              ? `Выигрыш: +${estWin.toFixed(2)} ₽ • Смотри остальные кейсы`
+              : `Ваш выигрыш: +${estWin.toFixed(2)} ₽`;
+          } else {
+            footSub.textContent = revealOthers ? 'Открыты все кейсы для сравнения' : 'Открываем остальные кейсы...';
+          }
         }
 
-        const tier = getHaulTier(curX);
-        document.getElementById('stoneRigIcon').textContent = tier.icon;
-        document.getElementById('stoneRigTitle').textContent = tier.name;
-        document.getElementById('stoneRigSub').textContent = tier.sub;
-        document.getElementById('b30StageTag').textContent = tier.tag;
+        if (gridEl.children.length !== 10) {
+          gridEl.innerHTML = Array.from({ length: 10 }, (_, idx) =>
+            `<button type="button" class="rift-case-btn" id="riftCase-${idx}" onclick="pickRiftCase(${idx})">
+              <span class="rc-num">#${idx + 1}</span>
+              <span class="rc-val" id="riftCaseVal-${idx}">?</span>
+            </button>`
+          ).join('');
+        }
 
-        const lenM = (1.1 + Math.min(18, curX * 0.045)).toFixed(1);
-        const widM = (0.7 + Math.min(11, curX * 0.028)).toFixed(1);
-        document.getElementById('stoneDimsBadge').textContent = `${lenM}м × ${widM}м`;
-        document.getElementById('stoneWeightTag').textContent = curX >= 53 ? 'Массивный камень' : (curX >= 26 ? 'Тяжёлый камень' : 'Камень из бездны');
+        for (let idx = 0; idx < 10; idx++) {
+          const btn = document.getElementById('riftCase-' + idx);
+          const valEl = document.getElementById('riftCaseVal-' + idx);
+          if (!btn || !valEl) continue;
 
-        const blockEl = document.getElementById('stoneBlockNode');
-        blockEl.classList.toggle('divine', tier.divine);
-        const maxShiftPx = 155;
-        const tugWobble = Math.sin(elapsedB * 0.012) * 3.5;
-        const shiftX = Math.round(prog * maxShiftPx + tugWobble);
-        const scaleBlock = 1 + Math.min(0.28, curX * 0.0008);
-        blockEl.style.transform = `translateX(${shiftX}px) scale(${scaleBlock.toFixed(3)})`;
-        document.getElementById('stoneLiveX').textContent = 'x' + curX;
+          btn.disabled = !canPickNow;
+          const isPicked = (pickedIdx === idx);
+          btn.classList.toggle('picked', isPicked);
 
-        const slot1 = document.getElementById('sealSlot1');
-        const slot2 = document.getElementById('sealSlot2');
-        const slot3 = document.getElementById('sealSlot3');
-        const val1 = document.getElementById('sealVal1');
-        const val2 = document.getElementById('sealVal2');
-        const val3 = document.getElementById('sealVal3');
-        const winSumEl = document.getElementById('b30WinSummary');
-        const multEl = document.getElementById('bonusMultVal');
-        const relicLbl = document.getElementById('b30RelicLabel');
-
-        relicLbl.textContent = tier.name;
-        multEl.textContent = 'x' + curX;
-
-        const m1 = Math.max(2, Math.round(stepCap * 0.25));
-        const m2 = Math.max(m1 + 1, Math.round(stepCap * 0.6));
-
-        if (prog < 0.34) {
-          slot1.className = 'b30-seal-slot active';
-          slot2.className = 'b30-seal-slot';
-          slot3.className = 'b30-seal-slot';
-          val1.textContent = 'x' + m1;
-          val2.textContent = '...';
-          val3.textContent = '...';
-          winSumEl.textContent = 'Камень зацеплен в Бездне...';
-        } else if (prog < 0.68) {
-          slot1.className = 'b30-seal-slot unlocked';
-          slot2.className = 'b30-seal-slot active';
-          slot3.className = 'b30-seal-slot';
-          val1.textContent = 'x' + m1;
-          val2.textContent = 'x' + m2;
-          val3.textContent = '...';
-          winSumEl.textContent = 'Тяга растёт, камень выходит на свет...';
-        } else {
-          slot1.className = 'b30-seal-slot unlocked';
-          slot2.className = 'b30-seal-slot unlocked';
-          slot3.className = 'b30-seal-slot active';
-          val1.textContent = 'x' + m1;
-          val2.textContent = 'x' + m2;
-          val3.textContent = 'x' + curX;
-          winSumEl.textContent = 'Поднимаем камень к поверхности...';
+          if (elapsedB < previewEndMs) {
+            btn.classList.remove('revealed');
+            btn.classList.add('preview-open');
+            valEl.textContent = 'x' + previewPool[idx % previewPool.length];
+          } else if (elapsedB < pickEndMs) {
+            btn.classList.remove('revealed', 'preview-open');
+            valEl.textContent = isPicked ? '★' : '?';
+          } else {
+            btn.classList.remove('preview-open');
+            const revealElapsed = elapsedB - pickEndMs;
+            const revealOthers = revealElapsed >= 1400;
+            const effectivePick = typeof pickedIdx === 'number' ? pickedIdx : 0;
+            if (idx === effectivePick || revealOthers) {
+              btn.classList.add('revealed');
+              const cObj = serverCases[idx] || { mult: previewPool[idx % previewPool.length] };
+              const shownM = +(Number(cObj.mult || minC) * (bBoost > 1 ? bBoost : 1)).toFixed(2);
+              valEl.textContent = 'x' + shownM;
+            } else {
+              btn.classList.remove('revealed');
+              valEl.textContent = '?';
+            }
+          }
         }
       } else {
         bOv.classList.remove('open', 'tugging');
@@ -2616,6 +2739,25 @@
       wCtx.restore();
 
       requestAnimationFrame(drawWheel);
+    }
+
+    async function pickRiftCase(caseIndex) {
+      if (state.phase !== 'bonus') return;
+      if (!window._riftPickedCaseByRound) window._riftPickedCaseByRound = {};
+      const rKey = String(state.roundId || 1);
+      window._riftPickedCaseByRound[rKey] = caseIndex;
+      playChipClick(240);
+      renderStaticUI();
+
+      const tok = getSessionToken();
+      if (!tok) return;
+      try {
+        await fetch('/api/rift/bonus-pick', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-session-token': tok },
+          body: JSON.stringify({ caseIndex })
+        });
+      } catch (e) {}
     }
 
     async function sendRiftChat(ev) {
