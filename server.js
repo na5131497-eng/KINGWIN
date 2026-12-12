@@ -2912,8 +2912,11 @@ const RIFT_ALLOWED_SECTORS = ['shard1', 'shard2', 'blue', 'orange', 'red'];
 const RIFT_MAX_BET = { shard1: 500, shard2: 500, blue: 100, orange: 100, red: 100 };
 const RIFT_BET_MS = 10000;
 const RIFT_LIGHTNING_MS = 3400;
-const RIFT_BONUS_MS = 6500;
-const RIFT_RESULT_MS = 3200;
+const RIFT_BONUS_MS = 28000;
+const RIFT_RESULT_MS = 3400;
+
+const RIFT_CHAT_MAX_MSGS = 60;
+const RIFT_24H_MS = 24 * 3600 * 1000;
 
 const GLOBAL_RIFT = {
   roundId: 1,
@@ -2939,30 +2942,115 @@ const GLOBAL_RIFT = {
     { sector: 'shard1', boost: 0 },
     { sector: 'red', boost: 0 }
   ],
+  multEvents24h: [
+    { sector: 'red', mult: 65, ts: Date.now() - 3600 * 1000 },
+    { sector: 'orange', mult: 28, ts: Date.now() - 7200 * 1000 },
+    { sector: 'blue', mult: 14, ts: Date.now() - 10800 * 1000 }
+  ],
+  chatMessages: [
+    {
+      id: 1,
+      sender: 'mod',
+      author: 'Хранитель Бездны',
+      text: 'Чат Разлома открыт! Каждые 2 минуты я публикую последние выпавшие осколки и рекордный x за 24 часа.',
+      time: nowFormatted().slice(-5)
+    }
+  ],
+  nextChatId: 2,
+  lastModReportMs: Date.now(),
   bets: new Map()
 };
 
+function pushRiftChat(sender, author, text) {
+  const clean = String(text || '').trim().slice(0, 260);
+  if (!clean) return;
+  GLOBAL_RIFT.chatMessages.push({
+    id: GLOBAL_RIFT.nextChatId++,
+    sender,
+    author,
+    text: clean,
+    time: nowFormatted().slice(-5)
+  });
+  if (GLOBAL_RIFT.chatMessages.length > RIFT_CHAT_MAX_MSGS) {
+    GLOBAL_RIFT.chatMessages.shift();
+  }
+}
+
+function getRift24hStats() {
+  const cutoff = Date.now() - RIFT_24H_MS;
+  GLOBAL_RIFT.multEvents24h = (GLOBAL_RIFT.multEvents24h || []).filter(e => Number(e.ts || 0) >= cutoff);
+  let maxMult = 2;
+  let maxSector = 'shard1';
+  for (const e of GLOBAL_RIFT.multEvents24h) {
+    const m = Number(e.mult || 0);
+    if (m > maxMult) {
+      maxMult = m;
+      maxSector = e.sector || 'shard1';
+    }
+  }
+  const latestBySector = { shard1: null, shard2: null, blue: null, orange: null, red: null };
+  for (const h of (GLOBAL_RIFT.history || [])) {
+    if (h && h.sector && latestBySector[h.sector] === null) {
+      latestBySector[h.sector] = h;
+    }
+  }
+  return { maxMult, maxSector, latestBySector };
+}
+
+async function tickRiftModeratorDigest() {
+  const now = Date.now();
+  if (now - GLOBAL_RIFT.lastModReportMs < 120000) return; // every 2 minutes
+  GLOBAL_RIFT.lastModReportMs = now;
+
+  const { maxMult, maxSector, latestBySector } = getRift24hStats();
+  const secLabel = {
+    shard1: 'Осколок I',
+    shard2: 'Осколок II',
+    blue: 'Синий Осколок',
+    orange: 'Оранжевый Осколок',
+    red: 'Красный Осколок'
+  };
+
+  const parts = ['blue', 'orange', 'red', 'shard1', 'shard2'].map(s => {
+    const item = latestBySector[s];
+    if (!item) return `${secLabel[s]}: —`;
+    const bTxt = Number(item.boost || 0) > 0 ? ` (молния x${item.boost})` : '';
+    return `${secLabel[s]}${bTxt}`;
+  });
+
+  const digest = `Сводка за 2 мин — Последние осколки: ${parts.join(' • ')}. Макс. x за 24ч: x${maxMult} (${secLabel[maxSector] || 'Разлом'})`;
+  pushRiftChat('mod', 'Хранитель Бездны', digest);
+}
+
 function rollRiftBonus(sector) {
   const r = Math.random();
+  let mult = 5;
   if (sector === 'blue') {
-    // min 3x, max 100x
-    if (r < 0.55) return { mult: 3 + Math.floor(Math.random() * 8), relic: 'Осколок Глубин' };
-    if (r < 0.85) return { mult: 12 + Math.floor(Math.random() * 19), relic: 'Синий Страж' };
-    if (r < 0.96) return { mult: 32 + Math.floor(Math.random() * 34), relic: 'Ледяной Голем' };
-    return { mult: 68 + Math.floor(Math.random() * 33), relic: 'Владыка Синей Бездны' };
+    if (r < 0.55) mult = 3 + Math.floor(Math.random() * 23);       // 3..25 (рука человека)
+    else if (r < 0.85) mult = 26 + Math.floor(Math.random() * 17); // 26..42 (человек с тросом)
+    else if (r < 0.96) mult = 43 + Math.floor(Math.random() * 10); // 43..52 (кран)
+    else mult = 53 + Math.floor(Math.random() * 48);              // 53..100 (вертолёт)
+  } else if (sector === 'orange') {
+    if (r < 0.35) mult = 5 + Math.floor(Math.random() * 21);       // 5..25
+    else if (r < 0.68) mult = 26 + Math.floor(Math.random() * 17); // 26..42
+    else if (r < 0.88) mult = 43 + Math.floor(Math.random() * 10); // 43..52
+    else mult = 53 + Math.floor(Math.random() * 148);             // 53..200
+  } else {
+    // red: can reach up to 2000x (Divine Hand)
+    if (r < 0.25) mult = 10 + Math.floor(Math.random() * 16);      // 10..25
+    else if (r < 0.52) mult = 26 + Math.floor(Math.random() * 17); // 26..42
+    else if (r < 0.74) mult = 43 + Math.floor(Math.random() * 10); // 43..52
+    else if (r < 0.94) mult = 53 + Math.floor(Math.random() * 148); // 53..200
+    else mult = 201 + Math.floor(Math.random() * 1800);           // 201..2000 (Божья рука!)
   }
-  if (sector === 'orange') {
-    // min 4x, max 200x
-    if (r < 0.52) return { mult: 4 + Math.floor(Math.random() * 12), relic: 'Янтарный Бес' };
-    if (r < 0.84) return { mult: 18 + Math.floor(Math.random() * 33), relic: 'Огненный Страж' };
-    if (r < 0.95) return { mult: 55 + Math.floor(Math.random() * 66), relic: 'Демон Пламени' };
-    return { mult: 125 + Math.floor(Math.random() * 76), relic: 'Солнечный Архонт' };
-  }
-  // red: min 10x, max 500x
-  if (r < 0.50) return { mult: 10 + Math.floor(Math.random() * 21), relic: 'Багровый Жнец' };
-  if (r < 0.82) return { mult: 35 + Math.floor(Math.random() * 66), relic: 'Кровавый Титан' };
-  if (r < 0.95) return { mult: 110 + Math.floor(Math.random() * 141), relic: 'Пожиратель Звёзд' };
-  return { mult: 260 + Math.floor(Math.random() * 241), relic: 'Повелитель Разлома' };
+
+  let relic = 'Рука Человека';
+  if (mult >= 201) relic = 'Божья Рука • МАКСВИН';
+  else if (mult >= 53) relic = 'Вертолёт Бездны';
+  else if (mult >= 43) relic = 'Подъёмный Кран';
+  else if (mult >= 26) relic = 'Тяга на Тросе';
+
+  return { mult, relic };
 }
 
 async function settleGlobalRiftRound() {
@@ -2981,6 +3069,7 @@ async function settleGlobalRiftRound() {
   }
   GLOBAL_RIFT.history.unshift({ sector: winSec, boost: histBoost });
   if (GLOBAL_RIFT.history.length > 20) GLOBAL_RIFT.history.pop();
+  GLOBAL_RIFT.multEvents24h.push({ sector: winSec, mult: Number(finalM || 2), ts: Date.now() });
 
   for (const b of GLOBAL_RIFT.bets.values()) {
     const stakeOnWin = Number((b.sectors && b.sectors[winSec]) || 0);
@@ -3159,7 +3248,10 @@ async function tickGlobalRift() {
   }
 }
 
-setInterval(() => { tickGlobalRift().catch(() => {}); }, 100);
+setInterval(() => {
+  tickGlobalRift().catch(() => {});
+  tickRiftModeratorDigest().catch(() => {});
+}, 100);
 
 app.get('/api/rift/state', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -3190,8 +3282,22 @@ app.get('/api/rift/state', (req, res) => {
     bonusRelic: GLOBAL_RIFT.bonusRelic,
     finalMult: GLOBAL_RIFT.finalMult,
     history: GLOBAL_RIFT.history,
-    bets: betsArr
+    bets: betsArr,
+    chatMessages: GLOBAL_RIFT.chatMessages,
+    stats24h: getRift24hStats()
   });
+});
+
+app.post('/api/rift/chat', requireUser, async (req, res) => {
+  try {
+    const rawMsg = String((req.body && req.body.message) || '').trim();
+    if (!rawMsg) return res.status(400).json({ ok: false, error: 'Введите сообщение' });
+    const pubAuthor = 'Игрок #' + makeDistinctPublicId(req.user.id);
+    pushRiftChat('user', pubAuthor, rawMsg);
+    res.json({ ok: true, messages: GLOBAL_RIFT.chatMessages });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка отправки сообщения' });
+  }
 });
 
 app.post('/api/rift/bet', requireUser, async (req, res) => {
