@@ -1,198 +1,862 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#09080e">
-<title>Весы Бездны — ONEX</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800&display=swap');
-  :root {
-    --bg-abyss: #09080e; --bg-card: #13111c; --bg-elevated: #1c182a;
-    --border-rune: rgba(212, 168, 83, 0.3); --border-subtle: rgba(155, 114, 242, 0.18);
-    --gold: #e5b85c; --gold-bright: #ffd982; --crimson: #be123c; --arcane: #8b5cf6;
-    --emerald: #22c55e; --text-main: #f3effa; --text-muted: #968eab;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html, body { width: 100%; min-height: 100%; background: #050408; color: var(--text-main); font-family: 'Inter', sans-serif; display: flex; justify-content: center; }
-  .shell { width: 100%; max-width: 440px; min-height: 100dvh; background: radial-gradient(circle at 50% 0%, #1a122e 0%, #09080e 60%); padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-rune); }
-  .back-btn { background: var(--bg-elevated); border: 1px solid var(--border-rune); color: var(--gold-bright); font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
-  .game-title { font-family: 'Cinzel', serif; font-size: 15px; font-weight: 900; color: var(--gold-bright); text-align: center; }
-  .bal-pill { background: var(--bg-elevated); border: 1px solid var(--border-rune); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; font-weight: 800; color: #fff; white-space: nowrap; }
-  .panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 13px; }
-  .dice-readout { font-family: 'Cinzel', serif; font-size: 42px; font-weight: 900; text-align: center; color: var(--gold-bright); padding: 8px 0 4px; }
-  .dice-readout.win { color: #4ade80; }
-  .dice-readout.loss { color: #fb7185; }
-  .scale-track { position: relative; height: 22px; border-radius: 99px; background: #1d182e; border: 1px solid var(--border-rune); overflow: visible; margin: 18px 0 8px; }
-  .scale-zone { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: rgba(34, 197, 94, 0.35); border: 1px solid rgba(74, 222, 128, 0.7); transition: all 0.2s ease; }
-  .scale-roll-pin { position: absolute; top: -8px; width: 16px; height: 38px; margin-left: -8px; border-radius: 6px; background: #ffd982; border: 2px solid #09080e; box-shadow: 0 0 14px rgba(255, 217, 130, 0.95); transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s; left: 50%; }
-  .scale-roll-pin.win { background: #4ade80; }
-  .scale-roll-pin.loss { background: #fb7185; }
-  .scale-labels { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-muted); margin-bottom: 10px; }
-  .dice-slider { width: 100%; accent-color: #e5b85c; height: 8px; cursor: pointer; margin: 4px 0 12px; }
-  .seg-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-  .seg-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--text-muted); padding: 10px 8px; border-radius: 11px; font-size: 12.5px; font-weight: 800; cursor: pointer; transition: all 0.16s ease; }
-  .seg-btn.active { border-color: var(--gold); color: #140d02; background: linear-gradient(135deg, #ffd982, #d97706); }
-  .dice-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .d-box { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 8px; text-align: center; }
-  .d-box span { display: block; font-size: 10px; color: var(--text-muted); }
-  .d-box strong { font-size: 14px; color: var(--gold-bright); }
-  .status-bar { text-align: center; font-size: 13px; font-weight: 700; min-height: 22px; color: var(--gold-bright); padding: 4px 0; }
-  .status-bar.win { color: #4ade80; }
-  .status-bar.loss { color: #fb7185; }
-  .bet-row { display: flex; gap: 7px; margin-bottom: 8px; }
-  .bet-input-wrap { flex: 1; background: #0b0912; border: 1px solid var(--border-rune); border-radius: 11px; padding: 8px 11px; display: flex; align-items: center; }
-  .bet-input-wrap input { width: 100%; background: none; border: none; color: #fff; font-size: 16px; font-weight: 800; outline: none; }
-  .mod-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--gold-bright); font-size: 12px; font-weight: 800; padding: 0 11px; border-radius: 10px; cursor: pointer; }
-  .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
-  .q-btn { background: #1f1a30; border: 1px solid var(--border-subtle); border-radius: 9px; padding: 7px 4px; color: #e2daf0; font-size: 11.5px; font-weight: 700; cursor: pointer; }
-  .action-btn { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(255, 224, 150, 0.45); background: linear-gradient(135deg, #b45309 0%, #d97706 55%, #92400e 100%); color: #fff7e6; font-weight: 800; font-size: 14.5px; cursor: pointer; box-shadow: 0 4px 16px rgba(217, 119, 6, 0.4); }
-  .action-btn:disabled { opacity: 0.55; cursor: default; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08060e" />
+  <title>ONEX — Весы Бездны</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Montserrat:wght@600;700;800;900&family=Inter:wght@500;600;700;800&display=swap');
+
+    :root {
+      --bg-deep: #07050c;
+      --bg-panel: #13101e;
+      --bg-card: #191529;
+      --bg-input: #0c0914;
+      --bg-btn: #211b36;
+      --border-rune: rgba(212, 168, 83, 0.32);
+      --border-subtle: rgba(155, 114, 242, 0.18);
+      --gold: #e5b85c;
+      --gold-bright: #ffd982;
+      --arcane: #8b5cf6;
+      --emerald: #22c55e;
+      --crimson: #ef4444;
+      --text-main: #f3effa;
+      --text-muted: #9289ab;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 0%, #1c1036 0%, #07050c 68%);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: clip;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      padding: calc(10px + var(--safe-top)) 12px calc(28px + var(--safe-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ===== TOPBAR ===== */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(19, 16, 30, 0.94);
+      border: 1px solid var(--border-rune);
+      border-radius: 14px;
+      padding: 10px 12px;
+      backdrop-filter: blur(10px);
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 8px; }
+    .back-btn, .icon-btn {
+      text-decoration: none;
+      color: var(--gold-bright);
+      font-weight: 800;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(212, 168, 83, 0.12);
+      border: 1px solid var(--border-rune);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .back-btn:hover, .icon-btn:hover { background: rgba(212, 168, 83, 0.22); }
+    .game-title {
+      font-family: 'Cinzel', serif;
+      font-size: 14.5px;
+      font-weight: 900;
+      color: var(--gold-bright);
+      letter-spacing: 0.7px;
+    }
+    .bal-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-rune);
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-weight: 800;
+      font-size: 13.5px;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== MAIN LAYOUT ===== */
+    .main-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+    .left-col, .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    /* ===== DICE ARENA ===== */
+    .arena-card {
+      position: relative;
+      background: radial-gradient(circle at 50% 32%, #231645 0%, #0d0a18 76%);
+      border: 1px solid var(--border-rune);
+      border-radius: 18px;
+      padding: 18px 14px 16px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 0 40px rgba(139, 92, 246, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .roll-display {
+      text-align: center;
+      padding: 10px 0 4px;
+    }
+    .roll-label {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .roll-number {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 52px;
+      font-weight: 900;
+      line-height: 1;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.85), 0 0 18px rgba(139, 92, 246, 0.35);
+      transition: color 0.18s ease, text-shadow 0.18s ease;
+    }
+    .roll-number.win {
+      color: #4ade80;
+      text-shadow: 0 0 24px rgba(34, 197, 94, 0.55);
+    }
+    .roll-number.loss {
+      color: #f87171;
+      text-shadow: 0 0 22px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Scale & Slider */
+    .scale-wrap {
+      position: relative;
+      padding: 26px 4px 10px;
+    }
+    .roll-pin {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: #1f1a33;
+      border: 1.5px solid var(--gold-bright);
+      color: #fff;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      opacity: 0;
+      transition: left 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 5;
+    }
+    .roll-pin.show { opacity: 1; }
+    .roll-pin.win { border-color: #4ade80; background: #143624; color: #4ade80; }
+    .roll-pin.loss { border-color: #f87171; background: #3b131b; color: #f87171; }
+
+    .bar-track {
+      position: relative;
+      height: 14px;
+      border-radius: 99px;
+      overflow: hidden;
+      background: #231b3a;
+      border: 1px solid rgba(212, 168, 83, 0.35);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.7);
+    }
+    .bar-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      transition: left 0.1s ease, width 0.1s ease;
+    }
+    .bar-win { background: linear-gradient(90deg, #16a34a, #4ade80); }
+    .bar-loss { background: linear-gradient(90deg, #dc2626, #f87171); }
+
+    .range-input {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 22px;
+      width: 100%;
+      height: 22px;
+      appearance: none;
+      -webkit-appearance: none;
+      background: transparent;
+      cursor: pointer;
+      z-index: 6;
+    }
+    .range-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff6d6, #e5b85c 65%, #92400e 100%);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 14px rgba(229, 184, 92, 0.75);
+      cursor: grab;
+    }
+    .range-input::-moz-range-thumb {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #fff6d6, #e5b85c 65%, #92400e 100%);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 14px rgba(229, 184, 92, 0.75);
+      cursor: grab;
+    }
+
+    .scale-ticks {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 3-stat HUD */
+    .hud-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .hud-box {
+      background: rgba(12, 9, 20, 0.78);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 9px 6px;
+      text-align: center;
+    }
+    .hud-box span {
+      display: block;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+    .hud-box strong {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 14.5px;
+      font-weight: 900;
+      color: var(--gold-bright);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== CONTROLS CARD ===== */
+    .controls-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mode-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .mode-btn {
+      padding: 12px 10px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: #d6cee8;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-btn.active {
+      border-color: var(--gold);
+      background: linear-gradient(155deg, rgba(229, 184, 92, 0.22), rgba(24, 18, 40, 0.96));
+      color: var(--gold-bright);
+      box-shadow: 0 0 12px rgba(229, 184, 92, 0.25);
+    }
+
+    .ctrl-top-row {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .bet-input-wrap {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      min-height: 52px;
+    }
+    .bet-input-wrap input {
+      width: 100%;
+      background: none;
+      border: none;
+      color: #fff;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 18px;
+      font-weight: 800;
+      outline: none;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .act-btn {
+      width: 100%;
+      min-height: 52px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 217, 130, 0.5);
+      background: linear-gradient(135deg, #c26a0c 0%, #e59a24 55%, #a14c08 100%);
+      color: #ffffff;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(217, 119, 6, 0.35);
+    }
+    .act-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .q-btn {
+      background: var(--bg-btn);
+      border: 1px solid rgba(155, 114, 242, 0.16);
+      color: #d6cef0;
+      border-radius: 9px;
+      padding: 8px 2px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .q-btn:hover { background: #2b2345; border-color: var(--border-rune); color: var(--gold-bright); }
+
+    .brand-foot {
+      text-align: center;
+      font-family: 'Cinzel', serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      color: rgba(212, 168, 83, 0.55);
+    }
+
+    /* ===== HISTORY TABLE ===== */
+    .hist-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hist-head-row, .hist-row {
+      display: grid;
+      grid-template-columns: 1.2fr 0.8fr 0.75fr 0.7fr 0.95fr;
+      align-items: center;
+      gap: 6px;
+    }
+    .hist-head-row {
+      padding: 0 10px 4px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .hist-head-row span:nth-child(3), .hist-head-row span:nth-child(4) { text-align: center; }
+    .hist-head-row span:nth-child(5) { text-align: right; }
+
+    .hist-list { display: flex; flex-direction: column; gap: 7px; }
+    .hist-row {
+      background: rgba(12, 9, 20, 0.72);
+      border: 1px solid rgba(155, 114, 242, 0.14);
+      border-radius: 12px;
+      padding: 9px 10px;
+      font-size: 12.5px;
+    }
+    .hist-row.win { border-color: rgba(34, 197, 94, 0.35); background: rgba(20, 42, 32, 0.42); }
+    .h-user { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .h-ava { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-rune); flex-shrink: 0; }
+    .h-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .h-name { font-weight: 700; color: #d6cee8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .h-bet { font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+    .h-roll { text-align: center; font-weight: 800; color: #d6cee8; font-variant-numeric: tabular-nums; }
+    .h-coeff { text-align: center; font-weight: 800; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+    .h-win { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: #f87171; }
+    .hist-row.win .h-win { color: #4ade80; }
+
+    /* ===== RULES MODAL & TOASTS ===== */
+    .rules-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      background: rgba(5, 4, 10, 0.8);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .rules-backdrop.open { display: flex; }
+    .rules-box {
+      width: 100%;
+      max-width: 390px;
+      background: linear-gradient(180deg, #171326 0%, #0f0c18 100%);
+      border: 1.5px solid var(--border-rune);
+      border-radius: 18px;
+      padding: 18px 16px;
+    }
+    .rules-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .rules-head h3 { font-family: 'Cinzel', serif; font-size: 16px; color: var(--gold-bright); }
+    .rules-body { font-size: 12.5px; line-height: 1.55; color: #dcd3ec; display: flex; flex-direction: column; gap: 8px; }
+    .rules-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+
+    .toast-stack {
+      position: fixed;
+      top: calc(14px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: calc(100% - 24px);
+      max-width: 380px;
+      pointer-events: none;
+    }
+    .onex-toast {
+      padding: 11px 14px;
+      border-radius: 13px;
+      background: rgba(19, 16, 30, 0.96);
+      border: 1px solid var(--border-rune);
+      color: #f3effa;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      transform: translateY(-10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .onex-toast.show { opacity: 1; transform: translateY(0); }
+    .onex-toast.ok { border-color: rgba(34, 197, 94, 0.65); }
+    .onex-toast.err { border-color: rgba(239, 68, 68, 0.65); }
+
+    /* ===== PC ADAPTATION (>= 860px) ===== */
+    @media (min-width: 860px) {
+      .app { max-width: 1120px; padding: 18px 24px 36px; gap: 16px; }
+      .main-grid { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 18px; align-items: start; }
+      .roll-number { font-size: 64px; }
+      .hist-list { max-height: 580px; overflow-y: auto; padding-right: 4px; }
+    }
+  </style>
 </head>
 <body>
-<div class="shell">
-  <div class="topbar">
-    <a class="back-btn" href="index.html">‹ Главная</a>
-    <div class="game-title">Весы Бездны</div>
-    <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
+  <div class="toast-stack" id="toastStack"></div>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="top-left">
+        <a href="index.html" class="back-btn">‹ Назад</a>
+        <div class="game-title">ВЕСЫ БЕЗДНЫ</div>
+      </div>
+      <div class="top-right">
+        <button class="icon-btn" title="Правила игры" onclick="openRules()">?</button>
+        <button id="soundBtn" class="icon-btn" title="Звук" onclick="toggleSound()">🔊</button>
+        <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <div class="left-col">
+        <section class="arena-card">
+          <div class="roll-display">
+            <div class="roll-label" id="rollLabel">ВЫПАВШЕЕ ЧИСЛО</div>
+            <div class="roll-number" id="rollNum">50.00</div>
+          </div>
+
+          <div class="scale-wrap">
+            <div class="roll-pin" id="rollPin">50.00</div>
+            <div class="bar-track">
+              <div class="bar-fill bar-win" id="barWin"></div>
+              <div class="bar-fill bar-loss" id="barLoss"></div>
+            </div>
+            <input type="range" class="range-input" id="targetRange" min="2" max="95" value="50" oninput="onSliderChange()" />
+            <div class="scale-ticks">
+              <span>0</span>
+              <span>25</span>
+              <span>50</span>
+              <span>75</span>
+              <span>100</span>
+            </div>
+          </div>
+
+          <div class="hud-grid-3">
+            <div class="hud-box">
+              <span>Шанс победы</span>
+              <strong id="chanceVal">50%</strong>
+            </div>
+            <div class="hud-box">
+              <span>Множитель</span>
+              <strong id="multVal">x1.90</strong>
+            </div>
+            <div class="hud-box">
+              <span>Выигрыш</span>
+              <strong id="potWinVal">19.00 ₽</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="controls-card">
+          <div class="mode-row">
+            <button id="modeUnderBtn" class="mode-btn active" onclick="setMode('under')">МЕНЬШЕ <span id="underLbl">50</span></button>
+            <button id="modeOverBtn" class="mode-btn" onclick="setMode('over')">БОЛЬШЕ <span id="overLbl">50</span></button>
+          </div>
+
+          <div class="ctrl-top-row">
+            <div class="bet-input-wrap">
+              <input type="number" id="betInput" min="1" max="100" step="1" value="10" oninput="clampBetLive()" />
+            </div>
+            <button id="actBtn" class="act-btn" onclick="playDice()">ИГРАТЬ</button>
+          </div>
+
+          <div class="quick-grid">
+            <button class="q-btn" onclick="setBet(1)">Мин</button>
+            <button class="q-btn" onclick="addBet(5)">+5 ₽</button>
+            <button class="q-btn" onclick="addBet(10)">+10 ₽</button>
+            <button class="q-btn" onclick="addBet(25)">+25 ₽</button>
+            <button class="q-btn" onclick="addBet(50)">+50 ₽</button>
+
+            <button class="q-btn" onclick="setBet(100)">Макс</button>
+            <button class="q-btn" onclick="mulBet(2)">x2</button>
+            <button class="q-btn" onclick="mulBet(0.5)">1/2</button>
+            <button class="q-btn" onclick="setAllIn()">На все</button>
+            <button class="q-btn" onclick="setBet(10)">Сброс</button>
+          </div>
+
+          <div class="brand-foot">ONEX ABYSS DICE • RTP 95%</div>
+        </section>
+      </div>
+
+      <div class="right-col">
+        <section class="hist-card">
+          <div class="hist-head-row">
+            <span>Игрок</span>
+            <span>Ставка</span>
+            <span>Выпало</span>
+            <span>Кэф</span>
+            <span>Выигрыш</span>
+          </div>
+          <div class="hist-list" id="diceHistoryList">
+            <div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">Загрузка истории...</div>
+          </div>
+        </section>
+      </div>
+    </div>
   </div>
 
-  <div class="panel">
-    <div class="dice-readout" id="rollVal">50.00</div>
-    <div class="status-bar" id="statusBar">Выберите условие и бросьте число на шкале 0–100</div>
-
-    <div class="scale-track">
-      <div class="scale-zone" id="scaleZone"></div>
-      <div class="scale-roll-pin" id="rollPin"></div>
-    </div>
-    <div class="scale-labels"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
-
-    <input type="range" min="2" max="95" value="48" class="dice-slider" id="targetSlider" oninput="recalcDice()">
-    <div class="seg-row">
-      <button class="seg-btn active" id="modeUnder" onclick="setMode('under')">⬇ Меньше <span id="lblUnder">48</span></button>
-      <button class="seg-btn" id="modeOver" onclick="setMode('over')">⬆ Больше <span id="lblOver">48</span></button>
-    </div>
-    <div class="dice-stats">
-      <div class="d-box"><span>Шанс</span><strong id="chanceVal">48%</strong></div>
-      <div class="d-box"><span>Множитель</span><strong id="multVal">1.94x</strong></div>
-      <div class="d-box"><span>Выплата</span><strong id="payoutVal">19.40 ₽</strong></div>
+  <div class="rules-backdrop" id="rulesModal" onclick="closeRules()">
+    <div class="rules-box" onclick="event.stopPropagation()">
+      <div class="rules-head">
+        <h3>Правила «Весы Бездны»</h3>
+        <button class="icon-btn" style="padding:4px 10px;" onclick="closeRules()">×</button>
+      </div>
+      <div class="rules-body">
+        <p>Выбери число на шкале от <b>2 до 95</b> и режим <b>«Меньше»</b> или <b>«Больше»</b>.</p>
+        <ul>
+          <li><b>Ставка:</b> от 1 ₽ до 100 ₽.</li>
+          <li>Чем меньше зелёная зона победы, тем выше множитель (до <b>x47.50</b>).</li>
+          <li>При нажатии «Играть» выпадает случайное число от 0.00 до 99.99 — если оно попадает в зелёную зону, ставка умножается на кэф.</li>
+        </ul>
+      </div>
     </div>
   </div>
-  <div class="panel">
-    <div class="bet-row">
-      <div class="bet-input-wrap"><input type="number" id="betInput" min="1" max="100000" value="10" oninput="recalcDice()"><span style="color:var(--gold);font-weight:800;">₽</span></div>
-      <button class="mod-btn" onclick="modBet(0.5);recalcDice()">/2</button>
-      <button class="mod-btn" onclick="modBet(2);recalcDice()">x2</button>
-    </div>
-    <div class="quick-row">
-      <button class="q-btn" onclick="setBet(10);recalcDice()">10 ₽</button>
-      <button class="q-btn" onclick="setBet(50);recalcDice()">50 ₽</button>
-      <button class="q-btn" onclick="setBet(100);recalcDice()">100 ₽</button>
-      <button class="q-btn" onclick="setBet(500);recalcDice()">500 ₽</button>
-    </div>
-    <button class="action-btn" id="rollBtn" onclick="playDice()">Взвесить судьбу</button>
-  </div>
-</div>
-<script>
-  function getToken() {
-    try {
-      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-      return localStorage.getItem('onex_session_token') || st.sessionToken || '';
-    } catch (e) { return ''; }
-  }
-  function syncBalanceUI(user) {
-    if (!user) return;
-    const total = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
-    document.getElementById('balVal').textContent = total.toFixed(2);
-    try {
-      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-      st.realBalance = Number(user.realBalance || 0);
-      st.bonusBalance = Number(user.bonusBalance || 0);
-      st.xp = Number(user.xp || st.xp || 0);
-      localStorage.setItem('onex_state_v3', JSON.stringify(st));
-    } catch (e) {}
-  }
-  async function apiPost(url, body) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-session-token': getToken() },
-      body: JSON.stringify(body || {})
-    });
-    return await res.json();
-  }
-  async function loadMe() {
-    const tok = getToken();
-    if (!tok) return;
-    try {
-      const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
-      const d = await res.json();
-      if (d && d.ok && d.user) syncBalanceUI(d.user);
-    } catch (e) {}
-  }
-  function setBet(v) { document.getElementById('betInput').value = v; }
-  function modBet(f) {
-    const el = document.getElementById('betInput');
-    let v = Math.max(1, Math.min(100000, Math.round((Number(el.value) || 10) * f)));
-    el.value = v;
-  }
-  loadMe();
 
-  let mode = 'under', busy = false;
-  function setMode(m) {
-    mode = m;
-    document.getElementById('modeUnder').classList.toggle('active', m === 'under');
-    document.getElementById('modeOver').classList.toggle('active', m === 'over');
-    recalcDice();
-  }
-  function recalcDice() {
-    const t = Number(document.getElementById('targetSlider').value || 48);
-    const bet = Number(document.getElementById('betInput').value || 10);
-    document.getElementById('lblUnder').textContent = t;
-    document.getElementById('lblOver').textContent = t;
-    const zone = document.getElementById('scaleZone');
-    if (mode === 'under') {
-      zone.style.left = '0%';
-      zone.style.width = t + '%';
-    } else {
-      zone.style.left = t + '%';
-      zone.style.width = (100 - t) + '%';
-    }
-    const chance = mode === 'under' ? t : (100 - t);
-    const mult = Math.max(1.01, +(93 / Math.max(2, chance)).toFixed(2));
-    document.getElementById('chanceVal').textContent = chance + '%';
-    document.getElementById('multVal').textContent = mult.toFixed(2) + 'x';
-    document.getElementById('payoutVal').textContent = (bet * mult).toFixed(2) + ' ₽';
-  }
-  async function playDice() {
-    if (busy) return;
-    const amt = Number(document.getElementById('betInput').value || 0);
-    const target = Number(document.getElementById('targetSlider').value || 48);
-    if (amt < 1) return;
-    busy = true; document.getElementById('rollBtn').disabled = true;
-    try {
-      const d = await apiPost('/api/dice/play', { amount: amt, target, mode });
-      const rv = document.getElementById('rollVal');
-      const pin = document.getElementById('rollPin');
-      const st = document.getElementById('statusBar');
-      if (!d || !d.ok) { st.className = 'status-bar loss'; st.textContent = (d && d.error) || 'Ошибка'; return; }
-      const rollNum = Number(d.roll);
-      rv.textContent = rollNum.toFixed(2);
-      pin.style.left = Math.max(0, Math.min(100, rollNum)) + '%';
-      const won = d.win > 0;
-      rv.className = 'dice-readout ' + (won ? 'win' : 'loss');
-      pin.className = 'scale-roll-pin ' + (won ? 'win' : 'loss');
-      syncBalanceUI(d.user);
-      if (won) {
-        st.className = 'status-bar win';
-        st.textContent = `Упало ${rollNum.toFixed(2)} • Победа +${Number(d.win).toFixed(2)} ₽ (${d.mult}x)`;
-      } else {
-        st.className = 'status-bar loss';
-        st.textContent = `Упало ${rollNum.toFixed(2)} • Вне зоны`;
+  <script>
+    function getSessionToken() {
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        return localStorage.getItem('onex_session_token') || st.sessionToken || '';
+      } catch (e) {
+        return localStorage.getItem('onex_session_token') || '';
       }
-    } finally { busy = false; document.getElementById('rollBtn').disabled = false; }
-  }
-  recalcDice();
-</script>
-</body></html>
+    }
+
+    let currentBalance = 0;
+    let mode = 'under'; // 'under' | 'over'
+    let target = 50;
+    let rolling = false;
+
+    let soundMuted = localStorage.getItem('onex_dice_muted') === '1';
+    let audioCtx = null;
+
+    function updateSoundUI() {
+      const btn = document.getElementById('soundBtn');
+      if (btn) btn.textContent = soundMuted ? '🔇' : '🔊';
+    }
+    updateSoundUI();
+
+    function toggleSound() {
+      soundMuted = !soundMuted;
+      localStorage.setItem('onex_dice_muted', soundMuted ? '1' : '0');
+      updateSoundUI();
+    }
+
+    function playTone(f1, f2, dur, type = 'sine', vol = 0.07) {
+      if (soundMuted) return;
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (!audioCtx) return;
+        const t = audioCtx.currentTime;
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f1, t);
+        o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start(t);
+        o.stop(t + dur);
+      } catch (e) {}
+    }
+
+    function showToast(msg, type = 'info') {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const el = document.createElement('div');
+      el.className = `onex-toast ${type}`;
+      el.textContent = msg;
+      stack.appendChild(el);
+      requestAnimationFrame(() => el.classList.add('show'));
+      setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 220); }, 2300);
+    }
+
+    function openRules() { document.getElementById('rulesModal').classList.add('open'); }
+    function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
+
+    function syncUserBalance(user) {
+      if (!user) return;
+      currentBalance = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
+      document.getElementById('balVal').textContent = currentBalance.toFixed(2);
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        st.realBalance = Number(user.realBalance || 0);
+        st.bonusBalance = Number(user.bonusBalance || 0);
+        localStorage.setItem('onex_state_v3', JSON.stringify(st));
+      } catch (e) {}
+    }
+
+    try {
+      const cached = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      if (cached && cached.loggedIn) {
+        currentBalance = Number(cached.realBalance || 0) + Number(cached.bonusBalance || 0);
+        document.getElementById('balVal').textContent = currentBalance.toFixed(2);
+      }
+    } catch (e) {}
+
+    function updateScaleUI() {
+      const chance = mode === 'under' ? target : (100 - target);
+      const mult = Math.max(1.01, +(95 / Math.max(2, chance)).toFixed(2));
+      const bet = Math.max(1, Math.min(100, Number(document.getElementById('betInput').value || 10)));
+
+      document.getElementById('chanceVal').textContent = chance + '%';
+      document.getElementById('multVal').textContent = 'x' + mult.toFixed(2);
+      document.getElementById('potWinVal').textContent = (bet * mult).toFixed(2) + ' ₽';
+      document.getElementById('underLbl').textContent = String(target);
+      document.getElementById('overLbl').textContent = String(target);
+
+      const barWin = document.getElementById('barWin');
+      const barLoss = document.getElementById('barLoss');
+      if (mode === 'under') {
+        barWin.style.left = '0%';
+        barWin.style.width = target + '%';
+        barLoss.style.left = target + '%';
+        barLoss.style.width = (100 - target) + '%';
+      } else {
+        barLoss.style.left = '0%';
+        barLoss.style.width = target + '%';
+        barWin.style.left = target + '%';
+        barWin.style.width = (100 - target) + '%';
+      }
+    }
+
+    function onSliderChange() {
+      target = Math.max(2, Math.min(95, parseInt(document.getElementById('targetRange').value || '50', 10)));
+      updateScaleUI();
+    }
+
+    function setMode(m) {
+      if (rolling) return;
+      mode = m === 'over' ? 'over' : 'under';
+      document.getElementById('modeUnderBtn').classList.toggle('active', mode === 'under');
+      document.getElementById('modeOverBtn').classList.toggle('active', mode === 'over');
+      updateScaleUI();
+    }
+
+    function setBet(v) {
+      if (rolling) return;
+      document.getElementById('betInput').value = Math.max(1, Math.min(100, Math.floor(v)));
+      updateScaleUI();
+    }
+    function clampBetLive() {
+      const inp = document.getElementById('betInput');
+      if (Number(inp.value || 0) > 100) inp.value = 100;
+      updateScaleUI();
+    }
+    function addBet(d) { if (!rolling) setBet(Number(document.getElementById('betInput').value || 0) + d); }
+    function mulBet(f) { if (!rolling) setBet(Math.round(Number(document.getElementById('betInput').value || 1) * f)); }
+    function setAllIn() { if (!rolling) setBet(Math.max(1, Math.min(100, Math.floor(currentBalance)))); }
+
+    async function playDice() {
+      if (rolling) return;
+      const tok = getSessionToken();
+      if (!tok) { showToast('Сначала войдите в аккаунт на главной странице', 'err'); return; }
+
+      const amt = Number(document.getElementById('betInput').value || 0);
+      if (amt < 1 || amt > 100) {
+        showToast('Ставка в Весах Бездны от 1 ₽ до 100 ₽', 'err');
+        return;
+      }
+
+      rolling = true;
+      document.getElementById('actBtn').disabled = true;
+      playTone(380, 520, 0.07, 'triangle', 0.06);
+
+      try {
+        const res = await fetch('/api/dice/play', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-session-token': tok },
+          body: JSON.stringify({ amount: amt, target, mode })
+        });
+        const r = await res.json();
+        if (!r || !r.ok) {
+          rolling = false;
+          document.getElementById('actBtn').disabled = false;
+          showToast((r && r.error) || 'Ошибка игры', 'err');
+          return;
+        }
+
+        const finalRoll = Number(r.roll || 0);
+        const isWin = Number(r.win || 0) > 0;
+        const numEl = document.getElementById('rollNum');
+        const pinEl = document.getElementById('rollPin');
+
+        // Короткая плавная прокрутка цифр
+        let step = 0;
+        const animTimer = setInterval(() => {
+          step++;
+          numEl.className = 'roll-number';
+          numEl.textContent = (Math.random() * 100).toFixed(2);
+          if (step >= 7) {
+            clearInterval(animTimer);
+            numEl.textContent = finalRoll.toFixed(2);
+            numEl.className = 'roll-number ' + (isWin ? 'win' : 'loss');
+
+            pinEl.textContent = finalRoll.toFixed(2);
+            pinEl.style.left = Math.max(4, Math.min(96, finalRoll)) + '%';
+            pinEl.className = 'roll-pin show ' + (isWin ? 'win' : 'loss');
+
+            if (r.user) syncUserBalance(r.user);
+            if (isWin) {
+              playTone(620, 960, 0.16, 'sine', 0.08);
+              showToast(`Победа! +${Number(r.win).toFixed(2)} ₽ (x${Number(r.mult).toFixed(2)})`, 'ok');
+            } else {
+              playTone(150, 55, 0.2, 'sine', 0.08);
+            }
+
+            rolling = false;
+            document.getElementById('actBtn').disabled = false;
+            loadDiceHistory();
+          }
+        }, 38);
+      } catch (e) {
+        rolling = false;
+        document.getElementById('actBtn').disabled = false;
+        showToast('Ошибка соединения с сервером', 'err');
+      }
+    }
+
+    async function loadDiceHistory() {
+      try {
+        const res = await fetch('/api/dice/history?t=' + Date.now(), { cache: 'no-store' });
+        const d = await res.json();
+        const box = document.getElementById('diceHistoryList');
+        if (!box) return;
+        if (!d || !d.ok || !Array.isArray(d.history) || !d.history.length) {
+          box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">История игр в Весах Бездны пока пуста</div>';
+          return;
+        }
+        box.innerHTML = d.history.map(item => `
+          <div class="hist-row ${item.isWin ? 'win' : ''}">
+            <div class="h-user">
+              <span class="h-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
+              <span class="h-name">${item.maskedUser}</span>
+            </div>
+            <div class="h-bet">${Number(item.bet).toFixed(2)} ₽</div>
+            <div class="h-roll">${Number(item.roll).toFixed(2)}</div>
+            <div class="h-coeff">${item.isWin ? 'x' + Number(item.coeff || 0).toFixed(2) : 'x0'}</div>
+            <div class="h-win">${item.isWin ? '+' : ''}${Number(item.win).toFixed(2)} ₽</div>
+          </div>
+        `).join('');
+      } catch (e) {}
+    }
+
+    async function loadMe() {
+      const tok = getSessionToken();
+      if (!tok) return;
+      try {
+        const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
+        const d = await res.json();
+        if (d && d.ok && d.user) syncUserBalance(d.user);
+      } catch (e) {}
+    }
+
+    updateScaleUI();
+    loadMe();
+    loadDiceHistory();
+    setInterval(loadDiceHistory, 4000);
+    setInterval(loadMe, 6000);
+  </script>
+</body>
+</html>
