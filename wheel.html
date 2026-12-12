@@ -1,1478 +1,1398 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#07050c" />
-  <title>ONEX — Разлом Бездны (LIVE)</title>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Montserrat:wght@600;700;800;900&family=Inter:wght@500;600;700;800&display=swap');
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ONEX LIVE — РАЗЛОМ БЕЗДНЫ</title>
+    <style>
+        :root {
+            --bg-dark: #0a0814;
+            --panel-bg: rgba(20, 15, 38, 0.85);
+            --border-purple: #4a287a;
+            --neon-blue: #00d2ff;
+            --neon-orange: #ff7700;
+            --neon-red: #ff2a4b;
+            --neon-gold: #ffd700;
+        }
 
-    :root {
-      --bg-deep: #07050c;
-      --bg-panel: #13101e;
-      --bg-card: #191529;
-      --bg-input: #0c0914;
-      --border-rune: rgba(212, 168, 83, 0.36);
-      --border-subtle: rgba(155, 114, 242, 0.2);
-      --gold: #e5b85c;
-      --gold-bright: #ffd982;
-      --arcane: #8b5cf6;
-      --text-main: #f3effa;
-      --text-muted: #9289ab;
-      --safe-top: env(safe-area-inset-top, 0px);
-      --safe-bottom: env(safe-area-inset-bottom, 0px);
-    }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+        }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body {
+            background-color: var(--bg-dark);
+            color: #fff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+            background-image: radial-gradient(circle at 50% 30%, #1a103c 0%, #06040d 100%);
+        }
 
-    html, body {
-      width: 100%;
-      min-height: 100%;
-      background: radial-gradient(circle at 50% 0%, #221242 0%, #07050c 68%);
-      color: var(--text-main);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      overflow-x: clip;
-    }
+        /* Контейнер приложения в пропорции 9:16 (мобильный формат) */
+        .game-wrapper {
+            width: 100%;
+            max-width: 440px;
+            height: 100vh;
+            max-height: 920px;
+            background: radial-gradient(circle at 50% 20%, #161036 0%, #070511 100%);
+            border: 2px solid #2e1c52;
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.8);
+            overflow: hidden;
+        }
 
-    .app {
-      width: 100%;
-      max-width: 500px;
-      margin: 0 auto;
-      min-height: 100dvh;
-      padding: calc(8px + var(--safe-top)) 10px calc(18px + var(--safe-bottom));
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-    }
+        /* Шапка игры */
+        header {
+            padding: 10px 14px 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(74, 40, 122, 0.4);
+            background: rgba(12, 8, 26, 0.9);
+            z-index: 10;
+        }
 
-    /* ===== TOPBAR ===== */
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: rgba(19, 16, 30, 0.94);
-      border: 1px solid var(--border-rune);
-      border-radius: 13px;
-      padding: 8px 11px;
-      backdrop-filter: blur(10px);
-    }
-    .top-left, .top-right { display: flex; align-items: center; gap: 7px; }
-    .back-btn, .icon-btn {
-      text-decoration: none;
-      color: var(--gold-bright);
-      font-weight: 800;
-      font-size: 13px;
-      padding: 5px 10px;
-      border-radius: 9px;
-      background: rgba(212, 168, 83, 0.12);
-      border: 1px solid var(--border-rune);
-      cursor: pointer;
-    }
-    .game-title {
-      font-family: 'Cinzel', serif;
-      font-size: 13.5px;
-      font-weight: 900;
-      color: var(--gold-bright);
-      letter-spacing: 0.6px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .live-badge {
-      background: rgba(239, 68, 68, 0.24);
-      border: 1px solid rgba(239, 68, 68, 0.65);
-      color: #f87171;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 9px;
-      font-weight: 900;
-      padding: 2px 6px;
-      border-radius: 99px;
-    }
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
 
-    /* ===== MAIN LAYOUT ===== */
-    .main-grid {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      flex: 1;
-    }
-    .left-col, .right-col {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      min-width: 0;
-    }
+        .logo-main {
+            font-size: 18px;
+            font-weight: 900;
+            letter-spacing: 1px;
+            background: linear-gradient(180deg, #fff 30%, #ffd700 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
 
-    /* ===== HISTORY BAR WITH MINI STICKERS ===== */
-    .hist-row {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      padding: 2px 1px;
-    }
-    .hist-row::-webkit-scrollbar { display: none; }
-    .h-sticker {
-      flex: 0 0 auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 4px 8px;
-      border-radius: 10px;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 11px;
-      font-weight: 900;
-      font-variant-numeric: tabular-nums;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-    }
-    .h-sticker svg { width: 14px; height: 14px; flex-shrink: 0; }
-    .hs-shard1 { background: linear-gradient(135deg, #2d1e54, #1b1336); border: 1px solid rgba(167, 139, 250, 0.55); color: #e9d5ff; }
-    .hs-shard2 { background: linear-gradient(135deg, #134039, #0c2622); border: 1px solid rgba(52, 211, 153, 0.55); color: #a7f3d0; }
-    .hs-blue   { background: linear-gradient(135deg, #0369a1, #0c4a6e); border: 1px solid #38bdf8; color: #e0f2fe; }
-    .hs-orange { background: linear-gradient(135deg, #c2410c, #7c2d12); border: 1px solid #fb923c; color: #ffedd5; }
-    .hs-red    { background: linear-gradient(135deg, #dc2626, #7f1d1d); border: 1px solid #fca5a5; color: #fee2e2; box-shadow: 0 0 10px rgba(239, 68, 68, 0.45); }
+        .live-tag {
+            background: #ff2a4b;
+            color: #fff;
+            font-size: 9px;
+            font-weight: bold;
+            padding: 2px 6px;
+            border-radius: 4px;
+            text-shadow: 0 0 4px #000;
+            box-shadow: 0 0 8px rgba(255, 42, 75, 0.6);
+            animation: pulse 1.5s infinite alternate;
+        }
 
-    /* ===== WHEEL ARENA ===== */
-    .arena-card {
-      position: relative;
-      background: radial-gradient(circle at 50% 60%, #26154a 0%, #0a0714 80%);
-      border: 1.5px solid var(--border-rune);
-      border-radius: 18px;
-      padding: 10px 8px 8px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78), inset 0 0 42px rgba(139, 92, 246, 0.18);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      overflow: hidden;
-    }
+        @keyframes pulse {
+            from { opacity: 0.8; }
+            to { opacity: 1; box-shadow: 0 0 12px rgba(255, 42, 75, 0.9); }
+        }
 
-    .phase-banner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      width: 100%;
-      padding: 0 6px 4px;
-      z-index: 5;
-    }
-    .phase-text {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 11.5px;
-      font-weight: 900;
-      letter-spacing: 0.7px;
-      text-transform: uppercase;
-      color: var(--gold-bright);
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-    }
-    .phase-timer {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 12.5px;
-      font-weight: 900;
-      color: #fff;
-      background: rgba(10, 7, 18, 0.86);
-      border: 1px solid var(--border-rune);
-      padding: 3px 10px;
-      border-radius: 99px;
-      font-variant-numeric: tabular-nums;
-    }
+        .header-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #d1c8f0;
+            letter-spacing: 0.5px;
+        }
 
-    .wheel-stage {
-      position: relative;
-      width: 100%;
-      max-width: 390px;
-      aspect-ratio: 1 / 0.82;
-      display: flex;
-      align-items: flex-start;
-      justify-content: center;
-      overflow: hidden;
-    }
-    #wheelCanvas {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
+        .top-btns {
+            display: flex;
+            gap: 8px;
+        }
 
-    .lightning-flash {
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(circle at 50% 35%, rgba(255, 244, 170, 0.62), rgba(139, 92, 246, 0.25), transparent 72%);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 15;
-      transition: opacity 0.2s ease;
-    }
-    .lightning-flash.strike { opacity: 1; }
+        .btn-top {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #fff;
+            border-radius: 50%;
+            width: 26px;
+            height: 26px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            cursor: pointer;
+        }
 
-    /* ===== CLEAR 3-STAGE BONUS MINI-GAME OVERLAY ===== */
-    .bonus-overlay {
-      position: absolute;
-      inset: 0;
-      z-index: 22;
-      background: radial-gradient(circle at 50% 45%, #261047 0%, #090612 86%);
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      padding: 14px 14px 12px;
-      text-align: center;
-    }
-    .bonus-overlay.open { display: flex; }
-    .bonus-overlay.shaking { animation: riftShake 0.13s infinite; }
-    @keyframes riftShake {
-      0%, 100% { transform: translate(0, 0); }
-      25% { transform: translate(-2px, 1px); }
-      75% { transform: translate(2px, -1px); }
-    }
+        /* История раундов */
+        .history-bar {
+            padding: 6px 12px;
+            background: rgba(10, 7, 21, 0.8);
+            border-bottom: 1px solid rgba(74, 40, 122, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow-x: auto;
+            white-space: nowrap;
+            scrollbar-width: none;
+            z-index: 9;
+        }
+        .history-bar::-webkit-scrollbar { display: none; }
 
-    .bonus-top-title {
-      font-family: 'Cinzel', serif;
-      font-size: 16px;
-      font-weight: 900;
-      letter-spacing: 1px;
-      color: var(--gold-bright);
-      text-shadow: 0 0 14px rgba(255, 217, 130, 0.5);
-    }
-    .bonus-boost-pill {
-      display: none;
-      margin-top: 3px;
-      background: linear-gradient(135deg, #fde047, #f59e0b);
-      color: #1f1103;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 11px;
-      font-weight: 900;
-      padding: 3px 10px;
-      border-radius: 99px;
-      box-shadow: 0 0 14px rgba(250, 204, 21, 0.75);
-    }
-    .bonus-boost-pill.show { display: inline-block; }
+        .hist-label {
+            font-size: 9px;
+            color: #8c7ea8;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
 
-    .relic-orb {
-      width: 154px;
-      height: 154px;
-      border-radius: 50%;
-      border: 3px solid var(--gold-bright);
-      background: radial-gradient(circle at 50% 40%, #2a1854 0%, #0d081c 80%);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      position: relative;
-      box-shadow: 0 0 38px rgba(139, 92, 246, 0.65), inset 0 0 24px rgba(0, 0, 0, 0.85);
-      transition: transform 0.25s ease;
-    }
-    .relic-orb.blue   { border-color: #38bdf8; box-shadow: 0 0 42px rgba(56, 189, 248, 0.7), inset 0 0 24px rgba(0, 0, 0, 0.85); }
-    .relic-orb.orange { border-color: #fb923c; box-shadow: 0 0 42px rgba(251, 146, 60, 0.72), inset 0 0 24px rgba(0, 0, 0, 0.85); }
-    .relic-orb.red    { border-color: #ef4444; box-shadow: 0 0 48px rgba(239, 68, 68, 0.82), inset 0 0 24px rgba(0, 0, 0, 0.85); }
-    .relic-orb.burst  { transform: scale(1.08); }
+        .hist-items {
+            display: flex;
+            gap: 5px;
+        }
 
-    .relic-orb svg { width: 42px; height: 42px; }
-    .relic-mult-val {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 32px;
-      font-weight: 900;
-      color: #ffffff;
-      font-variant-numeric: tabular-nums;
-      text-shadow: 0 0 20px rgba(255, 217, 130, 0.9);
-      line-height: 1;
-    }
-    .relic-math {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 11px;
-      font-weight: 800;
-      color: #fde047;
-      min-height: 14px;
-    }
+        .hist-badge {
+            font-size: 10px;
+            font-weight: bold;
+            padding: 2px 8px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.2);
+            text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+        }
+        .hist-blue { background: linear-gradient(135deg, #024b7a, #0088cc); color: #fff; }
+        .hist-orange { background: linear-gradient(135deg, #7a3502, #cc5500); color: #fff; }
+        .hist-red { background: linear-gradient(135deg, #7a0210, #cc0022); color: #fff; }
+        .hist-num-1 { background: #321f57; color: #a491e0; }
+        .hist-num-2 { background: #1f3b57; color: #72b2e8; }
+        .hist-num-5 { background: #1f5735; color: #72e897; }
+        .hist-num-10 { background: #571f49; color: #e872d1; }
 
-    .bonus-stages {
-      width: 100%;
-      max-width: 340px;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-    }
-    .bs-step {
-      background: rgba(15, 11, 28, 0.88);
-      border: 1px solid rgba(155, 114, 242, 0.25);
-      border-radius: 9px;
-      padding: 6px 4px;
-      font-size: 10px;
-      font-weight: 800;
-      color: var(--text-muted);
-      transition: all 0.2s ease;
-    }
-    .bs-step.active {
-      border-color: var(--gold-bright);
-      color: var(--gold-bright);
-      background: rgba(229, 184, 92, 0.16);
-      box-shadow: 0 0 12px rgba(229, 184, 92, 0.3);
-    }
+        /* Информационный баннер состояния */
+        .status-banner {
+            background: rgba(14, 10, 32, 0.7);
+            padding: 6px;
+            text-align: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+            color: var(--neon-gold);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+        }
 
-    /* ===== 1-TO-1 BETTING CARDS ROW (MATCHING ICE FISHING LAYOUT IN ONEX STYLE) ===== */
-    .bet-dock {
-      background: var(--bg-panel);
-      border: 1px solid var(--border-rune);
-      border-radius: 16px;
-      padding: 9px 8px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-    }
+        .status-timer {
+            color: #fff;
+            background: rgba(255, 215, 0, 0.15);
+            padding: 1px 6px;
+            border-radius: 4px;
+            border: 1px solid var(--neon-gold);
+        }
 
-    .cards-1to1 {
-      display: grid;
-      grid-template-columns: 0.72fr 1fr 1fr 1fr 0.62fr;
-      gap: 6px;
-      align-items: stretch;
-    }
+        /* Игровое поле с колесом (Canvas) */
+        .wheel-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 4px;
+            overflow: hidden;
+        }
 
-    .shards-stack {
-      display: grid;
-      grid-template-rows: 1fr 1fr;
-      gap: 5px;
-    }
+        canvas#wheelCanvas {
+            width: 100%;
+            max-width: 390px;
+            height: auto;
+            aspect-ratio: 1;
+            display: block;
+        }
 
-    .bet-card {
-      position: relative;
-      border-radius: 11px;
-      border: 1.5px solid rgba(255, 255, 255, 0.18);
-      color: #ffffff;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: space-between;
-      padding: 6px 4px 5px;
-      overflow: visible;
-      transition: transform 0.1s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-      min-height: 92px;
-    }
-    .bet-card.half-card {
-      min-height: 43px;
-      flex-direction: row;
-      justify-content: center;
-      gap: 4px;
-      padding: 4px 5px;
-    }
-    .bet-card:active:not(:disabled) { transform: scale(0.95); }
-    .bet-card:disabled { opacity: 0.65; cursor: not-allowed; }
+        /* Панель ставок */
+        .betting-section {
+            background: rgba(15, 10, 32, 0.95);
+            border-top: 2px solid #28194a;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 5;
+        }
 
-    .bc-shard1 {
-      background: linear-gradient(155deg, #3c2a6b 0%, #1d1438 100%);
-      border-color: rgba(167, 139, 250, 0.6);
-    }
-    .bc-shard2 {
-      background: linear-gradient(155deg, #165248 0%, #0d2b26 100%);
-      border-color: rgba(52, 211, 153, 0.6);
-    }
-    .bc-blue {
-      background: linear-gradient(160deg, #0284c7 0%, #0369a1 52%, #0c3559 100%);
-      border-color: #7dd3fc;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-    }
-    .bc-orange {
-      background: linear-gradient(160deg, #ea580c 0%, #c2410c 52%, #6c2208 100%);
-      border-color: #fdba74;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
-    }
-    .bc-red {
-      background: linear-gradient(160deg, #dc2626 0%, #991b1b 55%, #450a0a 100%);
-      border-color: #fca5a5;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 14px rgba(239, 68, 68, 0.3);
-    }
-    .bc-all {
-      background: linear-gradient(160deg, #2d204f 0%, #151026 100%);
-      border-color: var(--border-rune);
-      justify-content: center;
-      gap: 4px;
-    }
+        /* Сетка карт ставок */
+        .bet-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
 
-    .bet-card.winner {
-      border-color: #4ade80 !important;
-      box-shadow: 0 0 22px rgba(74, 222, 128, 0.85) !important;
-    }
+        .bet-card {
+            background: rgba(26, 18, 51, 0.8);
+            border: 1px solid #3c246b;
+            border-radius: 8px;
+            padding: 5px 3px;
+            text-align: center;
+            cursor: pointer;
+            position: relative;
+            transition: transform 0.1s, border-color 0.2s, background-color 0.2s;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            min-height: 66px;
+        }
 
-    .bc-art { width: 34px; height: 34px; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55)); }
-    .bc-art-sm { width: 17px; height: 17px; }
-    .bc-title {
-      font-family: 'Cinzel', serif;
-      font-size: 9.5px;
-      font-weight: 900;
-      letter-spacing: 0.3px;
-      line-height: 1.05;
-      text-align: center;
-      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
-    }
-    .bc-range {
-      font-family: 'Montserrat', sans-serif;
-      font-size: 8.5px;
-      font-weight: 800;
-      opacity: 0.92;
-      color: #fef08a;
-    }
+        .bet-card:active {
+            transform: scale(0.96);
+        }
 
-    .card-chip-badge {
-      position: absolute;
-      bottom: 4px;
-      right: 4px;
-      background: radial-gradient(circle at 35% 30%, #fff4c2, #e5b85c 65%, #92400e 100%);
-      color: #1c1002;
-      border: 1.5px solid #ffffff;
-      border-radius: 99px;
-      padding: 1px 5px;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 9px;
-      font-weight: 900;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
-      display: none;
-      z-index: 4;
-    }
-    .bet-card.has-bet .card-chip-badge { display: inline-block; }
+        .bet-card.active {
+            border-color: var(--neon-gold);
+            background: linear-gradient(180deg, rgba(50, 35, 94, 0.8) 0%, rgba(94, 65, 179, 0.4) 100%);
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+        }
 
-    .card-boost-badge {
-      position: absolute;
-      top: -8px;
-      right: -3px;
-      background: linear-gradient(135deg, #fef08a, #f59e0b);
-      color: #1f1103;
-      border: 1.5px solid #ffffff;
-      border-radius: 8px;
-      padding: 1px 5px;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 10px;
-      font-weight: 900;
-      box-shadow: 0 0 12px rgba(250, 204, 21, 0.9);
-      display: none;
-      z-index: 6;
-    }
-    .bet-card.boosted .card-boost-badge { display: inline-block; }
+        .card-icon {
+            font-size: 18px;
+            margin-bottom: 2px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
 
-    /* ===== QUICK CHIPS (1, 10, 50, 100, 200, 500) ===== */
-    .chips-row {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 6px;
-      padding: 2px 2px;
-    }
-    .chip-btn {
-      aspect-ratio: 1 / 1;
-      max-width: 52px;
-      width: 100%;
-      margin: 0 auto;
-      border-radius: 50%;
-      border: 2.5px dashed rgba(255, 255, 255, 0.72);
-      color: #ffffff;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 11px;
-      font-weight: 900;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6), inset 0 0 0 3px rgba(0, 0, 0, 0.35);
-      transition: transform 0.14s ease, box-shadow 0.14s ease;
-    }
-    .chip-btn.active {
-      transform: translateY(-4px) scale(1.08);
-      border-style: solid;
-      border-color: #ffd982;
-      box-shadow: 0 0 18px rgba(255, 217, 130, 0.85), inset 0 0 0 2px rgba(0, 0, 0, 0.3);
-    }
-    .ch-1   { background: radial-gradient(circle at 35% 30%, #94a3b8, #475569); }
-    .ch-10  { background: radial-gradient(circle at 35% 30%, #38bdf8, #0369a1); }
-    .ch-50  { background: radial-gradient(circle at 35% 30%, #4ade80, #15803d); }
-    .ch-100 { background: radial-gradient(circle at 35% 30%, #a78bfa, #6d28d9); }
-    .ch-200 { background: radial-gradient(circle at 35% 30%, #fb923c, #c2410c); }
-    .ch-500 { background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c); }
+        .card-title {
+            font-size: 11px;
+            font-weight: 800;
+            line-height: 1.1;
+        }
 
-    /* ===== BOTTOM HUD BAR (BALANCE IN BOTTOM-LEFT CORNER) ===== */
-    .bottom-hud {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      background: rgba(11, 8, 20, 0.94);
-      border: 1px solid var(--border-rune);
-      border-radius: 13px;
-      padding: 8px 12px;
-    }
-    .hud-stat { display: flex; flex-direction: column; gap: 1px; }
-    .hud-stat.right { text-align: right; }
-    .hud-stat span { font-size: 9.5px; font-weight: 800; color: var(--text-muted); letter-spacing: 0.6px; text-transform: uppercase; }
-    .hud-stat strong { font-family: 'Montserrat', sans-serif; font-size: 14.5px; font-weight: 900; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
-    .hud-stat.right strong { color: #ffffff; }
+        .card-limits {
+            font-size: 7px;
+            color: #8c7ea8;
+            margin-top: 2px;
+        }
 
-    /* ===== LIVE PLAYERS ===== */
-    .players-card {
-      background: var(--bg-panel);
-      border: 1px solid var(--border-subtle);
-      border-radius: 15px;
-      padding: 11px;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-    .pl-hdr {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11.5px;
-      font-weight: 800;
-      color: var(--text-muted);
-    }
-    .pl-hdr strong { color: var(--gold-bright); }
-    .pl-list { display: flex; flex-direction: column; gap: 6px; }
-    .pl-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: rgba(12, 9, 20, 0.72);
-      border: 1px solid rgba(155, 114, 242, 0.14);
-      border-radius: 10px;
-      padding: 7px 10px;
-      font-size: 12px;
-    }
-    .pl-row.won { border-color: rgba(34, 197, 94, 0.45); background: rgba(20, 48, 34, 0.45); }
-    .pl-left { display: flex; align-items: center; gap: 8px; }
-    .pl-ava { width: 24px; height: 24px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-rune); }
-    .pl-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .pl-name { font-weight: 700; color: #d6cee8; }
-    .pl-right { text-align: right; font-variant-numeric: tabular-nums; font-weight: 800; }
-    .pl-win { color: #4ade80; font-size: 11px; }
+        .chip-on-card {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            background: radial-gradient(circle, #fff 20%, #ffbb00 80%);
+            color: #000;
+            font-size: 7px;
+            font-weight: 900;
+            border: 1px dashed #000;
+            border-radius: 50%;
+            width: 14px;
+            height: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        }
 
-    /* ===== RULES MODAL & TOASTS ===== */
-    .rules-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 9998;
-      background: rgba(5, 4, 10, 0.82);
-      backdrop-filter: blur(6px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-    .rules-backdrop.open { display: flex; }
-    .rules-box {
-      width: 100%;
-      max-width: 390px;
-      background: linear-gradient(180deg, #171326 0%, #0f0c18 100%);
-      border: 1.5px solid var(--border-rune);
-      border-radius: 18px;
-      padding: 18px 16px;
-    }
-    .rules-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
-    .rules-head h3 { font-family: 'Cinzel', serif; font-size: 15.5px; color: var(--gold-bright); }
-    .rules-body { font-size: 12.5px; line-height: 1.55; color: #dcd3ec; display: flex; flex-direction: column; gap: 7px; }
-    .rules-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+        /* Цвета карт */
+        .card-blue { border-color: rgba(0, 180, 255, 0.4); }
+        .card-blue .card-title { color: #5ad2ff; }
+        .card-blue.active { border-color: var(--neon-blue); box-shadow: 0 0 12px rgba(0, 180, 255, 0.4); }
 
-    .toast-stack {
-      position: fixed;
-      top: calc(12px + var(--safe-top));
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 9999;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      width: calc(100% - 24px);
-      max-width: 380px;
-      pointer-events: none;
-    }
-    .onex-toast {
-      padding: 10px 14px;
-      border-radius: 12px;
-      background: rgba(19, 16, 30, 0.96);
-      border: 1px solid var(--border-rune);
-      color: #f3effa;
-      font-size: 12.5px;
-      font-weight: 700;
-      opacity: 0;
-      transform: translateY(-10px);
-      transition: opacity 0.2s ease, transform 0.2s ease;
-    }
-    .onex-toast.show { opacity: 1; transform: translateY(0); }
-    .onex-toast.ok { border-color: rgba(34, 197, 94, 0.68); }
-    .onex-toast.err { border-color: rgba(239, 68, 68, 0.68); }
+        .card-orange { border-color: rgba(255, 120, 0, 0.4); }
+        .card-orange .card-title { color: #ffa24a; }
+        .card-orange.active { border-color: var(--neon-orange); box-shadow: 0 0 12px rgba(255, 120, 0, 0.4); }
 
-    /* ===== PC ADAPTATION (>= 860px) ===== */
-    @media (min-width: 860px) {
-      .app { max-width: 1160px; padding: 16px 24px 30px; gap: 14px; }
-      .main-grid { display: grid; grid-template-columns: 1.4fr 0.85fr; gap: 18px; align-items: start; }
-      .wheel-stage { max-width: 480px; }
-      .bet-card { min-height: 104px; }
-      .bet-card.half-card { min-height: 49px; }
-      .pl-list { max-height: 580px; overflow-y: auto; padding-right: 4px; }
-    }
-  </style>
+        .card-red { border-color: rgba(255, 40, 70, 0.4); }
+        .card-red .card-title { color: #ff576f; }
+        .card-red.active { border-color: var(--neon-red); box-shadow: 0 0 12px rgba(255, 40, 70, 0.4); }
+
+        .card-all { border-color: rgba(255, 215, 0, 0.4); background: linear-gradient(180deg, #1d1233 0%, #291a45 100%); }
+        .card-all .card-title { color: #ffe054; }
+        .card-all.active { border-color: var(--neon-gold); box-shadow: 0 0 12px rgba(255, 215, 0, 0.5); }
+
+        /* Линейка фишек */
+        .chips-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 0;
+            gap: 4px;
+        }
+
+        .chip {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 900;
+            color: #fff;
+            cursor: pointer;
+            position: relative;
+            border: 3px dashed rgba(255, 255, 255, 0.6);
+            box-shadow: 0 3px 6px rgba(0,0,0,0.5);
+            transition: transform 0.15s, border-color 0.15s;
+        }
+
+        .chip::after {
+            content: '';
+            position: absolute;
+            inset: 3px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .chip-val { text-shadow: 0 1px 2px #000; }
+        .chip-curr { font-size: 7px; font-weight: bold; }
+
+        .chip-1 { background: radial-gradient(circle, #7d8894 0%, #3e4752 100%); }
+        .chip-10 { background: radial-gradient(circle, #1ea3ff 0%, #0051a8 100%); }
+        .chip-50 { background: radial-gradient(circle, #10b853 0%, #065e26 100%); }
+        .chip-100 { background: radial-gradient(circle, #8334bd 0%, #44116b 100%); }
+        .chip-200 { background: radial-gradient(circle, #e67600 0%, #853e00 100%); }
+        .chip-500 { background: radial-gradient(circle, #d91838 0%, #780516 100%); }
+
+        .chip.selected {
+            transform: scale(1.15) translateY(-3px);
+            border: 3px solid #ffd700;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.8), 0 4px 10px rgba(0,0,0,0.6);
+        }
+
+        /* Нижний HUD-бар */
+        .hud-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(10, 6, 21, 0.95);
+            padding: 8px 12px;
+            border-top: 1px solid rgba(74, 40, 122, 0.4);
+        }
+
+        .hud-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .hud-label {
+            font-size: 8px;
+            text-transform: uppercase;
+            color: #8c7ea8;
+            font-weight: bold;
+            margin-bottom: 2px;
+        }
+
+        .hud-val {
+            font-size: 13px;
+            font-weight: 800;
+            color: #fff;
+        }
+        .hud-val.gold { color: var(--neon-gold); }
+
+        .hud-center {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .bet-control-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid #4a287a;
+            color: #fff;
+            width: 26px;
+            height: 26px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: bold;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .bet-control-btn:active {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-clear {
+            background: #2a153d;
+            border: 1px solid #ff4500;
+            color: #ffaa66;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 9px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+        }
+
+        /* Всплывающее окно выигрыша */
+        .win-modal {
+            position: absolute;
+            inset: 0;
+            background: rgba(5, 3, 13, 0.85);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .win-modal.show {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .win-box {
+            background: linear-gradient(135deg, #1d123d 0%, #0d081f 100%);
+            border: 2px solid #ffd700;
+            border-radius: 16px;
+            width: 85%;
+            padding: 24px 16px;
+            text-align: center;
+            box-shadow: 0 0 40px rgba(255, 215, 0, 0.4), inset 0 0 20px rgba(255, 215, 0, 0.2);
+            transform: scale(0.8);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .win-modal.show .win-box {
+            transform: scale(1);
+        }
+
+        .win-stars {
+            font-size: 28px;
+            color: #ffd700;
+            margin-bottom: 6px;
+            animation: bounceStars 1s infinite alternate;
+        }
+
+        @keyframes bounceStars {
+            0% { transform: scale(1); }
+            100% { transform: scale(1.15); }
+        }
+
+        .win-title {
+            font-size: 20px;
+            font-weight: 900;
+            color: #fff;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            background: linear-gradient(180deg, #fff 0%, #ffd700 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 4px;
+            text-shadow: 0 2px 8px rgba(255,215,0,0.4);
+        }
+
+        .win-amount {
+            font-size: 32px;
+            font-weight: 900;
+            color: #ffd700;
+            margin: 10px 0;
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.7);
+        }
+
+        .win-desc {
+            font-size: 13px;
+            color: #c9bcf0;
+            margin-bottom: 14px;
+        }
+
+        .win-close-btn {
+            background: linear-gradient(180deg, #ffd700 0%, #b88600 100%);
+            border: none;
+            color: #000;
+            padding: 8px 24px;
+            font-size: 13px;
+            font-weight: 800;
+            border-radius: 20px;
+            cursor: pointer;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.4);
+            text-transform: uppercase;
+        }
+
+        /* Небольшой плавающий тост-уведомление (если выпал осколок без ставки) */
+        .toast {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            background: linear-gradient(135deg, #140d2d 0%, #291452 100%);
+            border: 1px solid var(--neon-blue);
+            border-radius: 12px;
+            padding: 12px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.8), 0 0 15px rgba(0, 210, 255, 0.3);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 90;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+        .toast-icon { font-size: 28px; }
+        .toast-title { font-size: 14px; font-weight: 800; color: #fff; text-transform: uppercase; }
+        .toast-sub { font-size: 11px; color: #a496d6; }
+    </style>
 </head>
 <body>
-  <div class="toast-stack" id="toastStack"></div>
 
-  <div class="app">
-    <header class="topbar">
-      <div class="top-left">
-        <a href="index.html" class="back-btn">‹ Назад</a>
-        <div class="game-title">РАЗЛОМ БЕЗДНЫ <span class="live-badge">LIVE</span></div>
-      </div>
-      <div class="top-right">
-        <button class="icon-btn" title="Правила игры" onclick="openRules()">?</button>
-        <button id="soundBtn" class="icon-btn" title="Звук" onclick="toggleSound()">🔊</button>
-      </div>
-    </header>
-
-    <div class="main-grid">
-      <div class="left-col">
-        <!-- История выпадений с мини-стикерами -->
-        <div class="hist-row" id="histRow"></div>
-
-        <!-- Колесо с бортиками, стрелкой и бонусной сценой -->
-        <section class="arena-card">
-          <div class="lightning-flash" id="lightningFlash"></div>
-
-          <div class="phase-banner">
-            <span class="phase-text" id="phaseText">ПРИЁМ СТАВОК</span>
-            <span class="phase-timer" id="phaseTimer">12.0с</span>
-          </div>
-
-          <div class="wheel-stage">
-            <canvas id="wheelCanvas" width="520" height="426"></canvas>
-          </div>
-
-          <!-- Понятная 3-этапная бонусная игра: Срыв Печати Разлома -->
-          <div class="bonus-overlay" id="bonusOverlay">
-            <div>
-              <div class="bonus-top-title" id="bonusTitle">СИНИЙ РАЗЛОМ</div>
-              <div class="bonus-boost-pill" id="bonusBoostPill">⚡ УСИЛЕНИЕ ×3</div>
+    <div class="game-wrapper">
+        <!-- Шапка -->
+        <header>
+            <div class="logo-area">
+                <span class="logo-main">ONEX</span>
+                <span class="live-tag">LIVE</span>
             </div>
-
-            <div class="relic-orb" id="relicOrb">
-              <div id="relicIconWrap"></div>
-              <div class="relic-mult-val" id="bonusMultVal">x3</div>
-              <div class="relic-math" id="bonusMathTxt"></div>
+            <span class="header-title">РАЗЛОМ БЕЗДНЫ</span>
+            <div class="top-btns">
+                <div class="btn-top" onclick="toggleSound()" id="soundBtn">🔊</div>
+                <div class="btn-top">?</div>
             </div>
+        </header>
 
-            <div style="width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;">
-              <div id="bonusRelicName" style="font-family:'Cinzel',serif;font-size:13.5px;font-weight:900;color:#e9d5ff;">Пробуждение печати...</div>
-              <div class="bonus-stages">
-                <div class="bs-step" id="bs-1">1. ПРОБУЖДЕНИЕ</div>
-                <div class="bs-step" id="bs-2">2. РАЗЛОМ</div>
-                <div class="bs-step" id="bs-3">3. СРЫВ ПЕЧАТИ</div>
-              </div>
+        <!-- История -->
+        <div class="history-bar">
+            <span class="hist-label">ИСТОРИЯ:</span>
+            <div class="hist-items" id="historyContainer">
+                <span class="hist-badge hist-num-1">1</span>
+                <span class="hist-badge hist-blue">СИНИЙ x3</span>
+                <span class="hist-badge hist-num-2">2</span>
+                <span class="hist-badge hist-num-5">5</span>
+                <span class="hist-badge hist-orange">ОРАНЖ x5</span>
+                <span class="hist-badge hist-num-10">10</span>
+                <span class="hist-badge hist-red">КРАСНЫЙ x12</span>
+                <span class="hist-badge hist-num-1">1</span>
             </div>
-          </div>
-        </section>
-
-        <!-- Нижняя панель ставок 1 в 1 по пропорциям -->
-        <section class="bet-dock">
-          <div class="cards-1to1">
-            <!-- Слева 2 обычных сектора (макс 500 ₽) -->
-            <div class="shards-stack">
-              <button class="bet-card half-card bc-shard1" id="card-shard1" onclick="placeRiftBet('shard1')">
-                <svg class="bc-art-sm" viewBox="0 0 32 32" fill="none">
-                  <polygon points="16,2 26,16 16,30 6,16" fill="#c4b5fd" stroke="#fff" stroke-width="1.5"/>
-                  <polygon points="16,6 22,16 16,26 10,16" fill="#7c3aed"/>
-                </svg>
-                <span class="bc-title">I<br><span class="bc-range">x2</span></span>
-                <span class="card-chip-badge" id="my-shard1">0</span>
-              </button>
-              <button class="bet-card half-card bc-shard2" id="card-shard2" onclick="placeRiftBet('shard2')">
-                <svg class="bc-art-sm" viewBox="0 0 32 32" fill="none">
-                  <polygon points="16,2 26,16 16,30 6,16" fill="#6ee7b7" stroke="#fff" stroke-width="1.5"/>
-                  <polygon points="16,6 22,16 16,26 10,16" fill="#059669"/>
-                </svg>
-                <span class="bc-title">II<br><span class="bc-range">x2</span></span>
-                <span class="card-chip-badge" id="my-shard2">0</span>
-              </button>
-            </div>
-
-            <!-- Синий осколок (x3-x100, макс 100 ₽) -->
-            <button class="bet-card bc-blue" id="card-blue" onclick="placeRiftBet('blue')">
-              <span class="card-boost-badge" id="boost-blue">⚡2x</span>
-              <svg class="bc-art" viewBox="0 0 48 48" fill="none">
-                <polygon points="24,3 37,17 31,44 17,44 11,17" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>
-                <polygon points="24,9 32,19 28,39 20,39 16,19" fill="#0284c7"/>
-                <polygon points="24,3 24,44 31,44 37,17" fill="rgba(255,255,255,0.22)"/>
-              </svg>
-              <span class="bc-title">СИНИЙ<br>ОСКОЛОК</span>
-              <span class="bc-range">x3–x100</span>
-              <span class="card-chip-badge" id="my-blue">0</span>
-            </button>
-
-            <!-- Оранжевый осколок (x4-x200, макс 100 ₽) -->
-            <button class="bet-card bc-orange" id="card-orange" onclick="placeRiftBet('orange')">
-              <span class="card-boost-badge" id="boost-orange">⚡2x</span>
-              <svg class="bc-art" viewBox="0 0 48 48" fill="none">
-                <path d="M24 3 C33 14 40 21 36 34 C33 42 28 45 24 45 C20 45 15 42 12 34 C8 21 15 14 24 3 Z" fill="#fb923c" stroke="#ffedd5" stroke-width="2"/>
-                <path d="M24 13 C29 20 32 26 30 34 C28 39 26 41 24 41 C22 41 20 39 18 34 C16 26 19 20 24 13 Z" fill="#fef08a"/>
-              </svg>
-              <span class="bc-title">ОРАНЖЕВЫЙ<br>ОСКОЛОК</span>
-              <span class="bc-range">x4–x200</span>
-              <span class="card-chip-badge" id="my-orange">0</span>
-            </button>
-
-            <!-- Красный осколок (x10-x500, макс 100 ₽) -->
-            <button class="bet-card bc-red" id="card-red" onclick="placeRiftBet('red')">
-              <span class="card-boost-badge" id="boost-red">⚡3x</span>
-              <svg class="bc-art" viewBox="0 0 48 48" fill="none">
-                <polygon points="24,2 40,14 35,44 13,44 8,14" fill="#ef4444" stroke="#fee2e2" stroke-width="2"/>
-                <polygon points="24,10 34,18 30,38 18,38 14,18" fill="#991b1b"/>
-                <polygon points="24,15 29,22 24,33 19,22" fill="#ffd982"/>
-              </svg>
-              <span class="bc-title">КРАСНЫЙ<br>ОСКОЛОК</span>
-              <span class="bc-range">x10–x500</span>
-              <span class="card-chip-badge" id="my-red">0</span>
-            </button>
-
-            <!-- Все бонусы -->
-            <button class="bet-card bc-all" id="card-all" onclick="placeAllBonuses()">
-              <svg width="22" height="22" viewBox="0 0 32 32" fill="none">
-                <polygon points="10,4 16,14 10,24 4,14" fill="#38bdf8"/>
-                <polygon points="22,4 28,14 22,24 16,14" fill="#fb923c"/>
-                <polygon points="16,9 22,19 16,29 10,19" fill="#ef4444" stroke="#ffd982" stroke-width="1.2"/>
-              </svg>
-              <span class="bc-title" style="color:var(--gold-bright);">ВСЕ<br>БОНУСЫ</span>
-            </button>
-          </div>
-
-          <!-- Быстрые фишки 1, 10, 50, 100, 200, 500 -->
-          <div class="chips-row">
-            <button class="chip-btn ch-1" id="chip-1" onclick="selectChip(1)">1</button>
-            <button class="chip-btn ch-10 active" id="chip-10" onclick="selectChip(10)">10</button>
-            <button class="chip-btn ch-50" id="chip-50" onclick="selectChip(50)">50</button>
-            <button class="chip-btn ch-100" id="chip-100" onclick="selectChip(100)">100</button>
-            <button class="chip-btn ch-200" id="chip-200" onclick="selectChip(200)">200</button>
-            <button class="chip-btn ch-500" id="chip-500" onclick="selectChip(500)">500</button>
-          </div>
-        </section>
-
-        <!-- Нижний HUD: Баланс в левом нижнем углу + Общая ставка -->
-        <div class="bottom-hud">
-          <div class="hud-stat">
-            <span>БАЛАНС</span>
-            <strong><span id="balVal">0.00</span> ₽</strong>
-          </div>
-          <div class="hud-stat right">
-            <span>МОЯ СТАВКА</span>
-            <strong><span id="myTotalBetVal">0</span> ₽</strong>
-          </div>
         </div>
-      </div>
 
-      <div class="right-col">
-        <section class="players-card">
-          <div class="pl-hdr">
-            <span>Игроки в раунде #<span id="roundNum">1</span></span>
-            <strong id="playersTotalBank">0 ₽</strong>
-          </div>
-          <div class="pl-list" id="playersList">
-            <div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">Пока нет ставок в этом раунде</div>
-          </div>
-        </section>
-      </div>
-    </div>
-  </div>
+        <!-- Статус -->
+        <div class="status-banner">
+            <span id="statusText">ПРИЕМ СТАВОК</span>
+            <span class="status-timer" id="statusTimer">8s</span>
+        </div>
 
-  <div class="rules-backdrop" id="rulesModal" onclick="closeRules()">
-    <div class="rules-box" onclick="event.stopPropagation()">
-      <div class="rules-head">
-        <h3>Правила «Разлом Бездны» (LIVE)</h3>
-        <button class="icon-btn" style="padding:4px 10px;" onclick="closeRules()">×</button>
-      </div>
-      <div class="rules-body">
-        <p>Выбери номинал фишки снизу (1, 10, 50, 100, 200, 500 ₽) и нажимай на нужные сектора, пока идёт отсчёт:</p>
-        <ul>
-          <li><b>Осколок I / II:</b> база <b>x2</b>, макс. ставка <b>500 ₽</b>. Если молния выпадает на обычный сектор, она усиливает <b>только этот конкретный клин</b> на колесе (до x10).</li>
-          <li><b>Синий осколок (4 на колесе):</b> бонус <b>x3 – x100</b>, макс. ставка <b>100 ₽</b>.</li>
-          <li><b>Оранжевый осколок (2 на колесе):</b> бонус <b>x4 – x200</b>, макс. ставка <b>100 ₽</b>.</li>
-          <li><b>Красный осколок (1 на колесе):</b> бонус <b>x10 – x500</b>, макс. ставка <b>100 ₽</b>.</li>
-          <li>Если молния попадает на бонусный осколок, она умножает <b>все сектора этого бонуса</b>. В некоторых раундах молний может не быть.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
+        <!-- Колесо на Canvas -->
+        <div class="wheel-container">
+            <canvas id="wheelCanvas"></canvas>
+        </div>
 
-  <script>
-    const WHEEL_SEGMENTS = [
-      'red',
-      'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
-      'blue',
-      'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
-      'orange',
-      'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
-      'blue',
-      'shard2', 'shard1', 'shard2', 'shard1',
-      'blue',
-      'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
-      'orange',
-      'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
-      'blue',
-      'shard2', 'shard1', 'shard2', 'shard1', 'shard2'
-    ]; // 41 segments: 1 red, 2 orange, 4 blue, 17 shard1, 17 shard2
-
-    const SECTOR_NAMES = {
-      shard1: 'Осколок I',
-      shard2: 'Осколок II',
-      blue: 'Синий Осколок',
-      orange: 'Оранжевый Осколок',
-      red: 'Красный Осколок'
-    };
-
-    function getSessionToken() {
-      try {
-        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-        return localStorage.getItem('onex_session_token') || st.sessionToken || '';
-      } catch (e) {
-        return localStorage.getItem('onex_session_token') || '';
-      }
-    }
-
-    let myUserId = null;
-    let currentBalance = 0;
-    let selectedChip = 10;
-
-    let state = {
-      roundId: 1,
-      phase: 'betting',
-      phaseElapsedMs: 0,
-      betLeftMs: 12000,
-      segmentBoosts: {},
-      bonusBoosts: {},
-      spinDurationMs: 9000,
-      spinExtraTurns: 6,
-      suspenseMode: 'clean',
-      winIndex: 1,
-      winSector: 'shard1',
-      bonusBaseMult: 2,
-      bonusBoostMult: 1,
-      bonusRelic: '',
-      finalMult: 2,
-      history: [],
-      bets: []
-    };
-
-    let lastPhase = '';
-    let lastRoundId = -1;
-    let wheelAngle = 0;
-    let spinStartAngle = 0;
-    let spinTargetAngle = 0;
-    let spinStartPerf = 0;
-    let spinDuration = 9000;
-    let spinSuspense = 'clean';
-    let lastPegIdx = -1;
-    let flapperAngle = 0;
-    let flapperVel = 0;
-
-    let soundMuted = localStorage.getItem('onex_rift_muted') === '1';
-    let audioCtx = null;
-
-    function updateSoundUI() {
-      const btn = document.getElementById('soundBtn');
-      if (btn) btn.textContent = soundMuted ? '🔇' : '🔊';
-    }
-    updateSoundUI();
-
-    function toggleSound() {
-      soundMuted = !soundMuted;
-      localStorage.setItem('onex_rift_muted', soundMuted ? '1' : '0');
-      updateSoundUI();
-    }
-
-    function ensureAudio() {
-      if (soundMuted) return null;
-      if (!audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) audioCtx = new AC();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      return audioCtx;
-    }
-
-    function playPegTick(speedRatio = 0.5) {
-      const ctx = ensureAudio();
-      if (!ctx) return;
-      try {
-        const t = ctx.currentTime;
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = 'triangle';
-        const baseFreq = 520 + Math.min(480, speedRatio * 550);
-        o.frequency.setValueAtTime(baseFreq, t);
-        o.frequency.exponentialRampToValueAtTime(140, t + 0.032);
-        g.gain.setValueAtTime(0.065, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.035);
-        o.connect(g);
-        g.connect(ctx.destination);
-        o.start(t);
-        o.stop(t + 0.038);
-      } catch (e) {}
-    }
-
-    function playTone(f1, f2, dur, type = 'sine', vol = 0.07) {
-      const ctx = ensureAudio();
-      if (!ctx) return;
-      try {
-        const t = ctx.currentTime;
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = type;
-        o.frequency.setValueAtTime(f1, t);
-        o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-        g.gain.setValueAtTime(vol, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(g);
-        g.connect(ctx.destination);
-        o.start(t);
-        o.stop(t + dur);
-      } catch (e) {}
-    }
-
-    function playLandFanfare(isBonus, isWin) {
-      if (isBonus) {
-        playTone(320, 640, 0.22, 'sawtooth', 0.06);
-        setTimeout(() => playTone(480, 960, 0.32, 'triangle', 0.08), 160);
-      } else if (isWin) {
-        playTone(540, 810, 0.16, 'sine', 0.08);
-        setTimeout(() => playTone(720, 1080, 0.22, 'sine', 0.08), 120);
-      } else {
-        playTone(280, 180, 0.14, 'triangle', 0.05);
-      }
-    }
-
-    function showToast(msg, type = 'info') {
-      const stack = document.getElementById('toastStack');
-      if (!stack) return;
-      const el = document.createElement('div');
-      el.className = `onex-toast ${type}`;
-      el.textContent = msg;
-      stack.appendChild(el);
-      requestAnimationFrame(() => el.classList.add('show'));
-      setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 220); }, 2400);
-    }
-
-    function openRules() { document.getElementById('rulesModal').classList.add('open'); }
-    function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
-
-    function selectChip(val) {
-      selectedChip = val;
-      [1, 10, 50, 100, 200, 500].forEach(v => {
-        const el = document.getElementById('chip-' + v);
-        if (el) el.classList.toggle('active', v === val);
-      });
-      playTone(460, 580, 0.04, 'triangle', 0.04);
-    }
-
-    function syncUserBalance(user) {
-      if (!user) return;
-      if (user.id) myUserId = user.id;
-      currentBalance = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
-      document.getElementById('balVal').textContent = currentBalance.toFixed(2);
-      try {
-        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-        st.realBalance = Number(user.realBalance || 0);
-        st.bonusBalance = Number(user.bonusBalance || 0);
-        localStorage.setItem('onex_state_v3', JSON.stringify(st));
-      } catch (e) {}
-    }
-
-    try {
-      const cached = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-      if (cached && cached.loggedIn) {
-        currentBalance = Number(cached.realBalance || 0) + Number(cached.bonusBalance || 0);
-        document.getElementById('balVal').textContent = currentBalance.toFixed(2);
-        if (cached.serverId) myUserId = cached.serverId;
-      }
-    } catch (e) {}
-
-    async function placeRiftBet(sector) {
-      if (state.phase !== 'betting') {
-        showToast('Ставки принимаются только во время отсчёта', 'err');
-        return;
-      }
-      const tok = getSessionToken();
-      if (!tok) { showToast('Сначала войдите в аккаунт на главной странице', 'err'); return; }
-      const maxLim = (sector === 'shard1' || sector === 'shard2') ? 500 : 100;
-      const amt = Math.min(selectedChip, maxLim);
-
-      try {
-        const res = await fetch('/api/rift/bet', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-session-token': tok },
-          body: JSON.stringify({ sector, amount: amt })
-        });
-        const r = await res.json();
-        if (!r || !r.ok) {
-          showToast((r && r.error) || 'Ошибка ставки', 'err');
-          return;
-        }
-        playTone(460, 680, 0.06, 'triangle', 0.06);
-        syncUserBalance(r.user);
-        await pollRift();
-      } catch (e) {}
-    }
-
-    async function placeAllBonuses() {
-      if (state.phase !== 'betting') {
-        showToast('Ставки принимаются только во время отсчёта', 'err');
-        return;
-      }
-      const tok = getSessionToken();
-      if (!tok) { showToast('Сначала войдите в аккаунт на главной странице', 'err'); return; }
-      const amt = Math.min(selectedChip, 100);
-
-      try {
-        const res = await fetch('/api/rift/bet-all-bonuses', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-session-token': tok },
-          body: JSON.stringify({ amount: amt })
-        });
-        const r = await res.json();
-        if (!r || !r.ok) {
-          showToast((r && r.error) || 'Ошибка ставки', 'err');
-          return;
-        }
-        playTone(500, 760, 0.08, 'triangle', 0.06);
-        syncUserBalance(r.user);
-        await pollRift();
-      } catch (e) {}
-    }
-
-    function stickerSvg(sector) {
-      if (sector === 'blue') return '<svg viewBox="0 0 24 24" fill="none"><polygon points="12,2 19,9 16,22 8,22 5,9" fill="#38bdf8" stroke="#fff" stroke-width="1.4"/></svg>';
-      if (sector === 'orange') return '<svg viewBox="0 0 24 24" fill="none"><path d="M12 2 C17 8 20 12 18 18 C16 21 14 22 12 22 C10 22 8 21 6 18 C4 12 7 8 12 2 Z" fill="#fb923c" stroke="#fff" stroke-width="1.3"/></svg>';
-      if (sector === 'red') return '<svg viewBox="0 0 24 24" fill="none"><polygon points="12,2 20,8 17,22 7,22 4,8" fill="#ef4444" stroke="#ffd982" stroke-width="1.5"/></svg>';
-      if (sector === 'shard1') return '<svg viewBox="0 0 24 24" fill="none"><polygon points="12,3 19,12 12,21 5,12" fill="#a78bfa" stroke="#fff" stroke-width="1.2"/></svg>';
-      return '<svg viewBox="0 0 24 24" fill="none"><polygon points="12,3 19,12 12,21 5,12" fill="#34d399" stroke="#fff" stroke-width="1.2"/></svg>';
-    }
-
-    async function pollRift() {
-      try {
-        const res = await fetch('/api/rift/state?t=' + Date.now(), { cache: 'no-store' });
-        const d = await res.json();
-        if (!d || !d.ok) return;
-
-        const phaseChanged = (d.phase !== lastPhase || d.roundId !== lastRoundId);
-        state = d;
-
-        if (phaseChanged) {
-          lastPhase = d.phase;
-          lastRoundId = d.roundId;
-
-          if (d.phase === 'lightning') {
-            const hasB = Object.keys(d.segmentBoosts || {}).length > 0 || Object.keys(d.bonusBoosts || {}).length > 0;
-            if (hasB) {
-              playTone(170, 62, 0.28, 'sawtooth', 0.055);
-              const fl = document.getElementById('lightningFlash');
-              if (fl) {
-                fl.classList.add('strike');
-                setTimeout(() => fl.classList.remove('strike'), 340);
-              }
-            }
-          } else if (d.phase === 'spinning') {
-            const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
-            // Pointer is at -PI/2 (top). Choose exact landing angle inside winIndex
-            // For suspenseMode, slightly offset target near peg edge while still strictly inside winIndex!
-            let innerOffset = 0.5;
-            if (d.suspenseMode === 'creep_forward') innerOffset = 0.22;
-            else if (d.suspenseMode === 'bounce_back') innerOffset = 0.78;
-            else innerOffset = 0.35 + Math.random() * 0.3;
-
-            const rawTargetMod = ((-Math.PI / 2) - (d.winIndex * segArc + segArc * innerOffset)) % (Math.PI * 2);
-            const normTarget = (rawTargetMod + Math.PI * 4) % (Math.PI * 2);
-            const curTurns = Math.floor(wheelAngle / (Math.PI * 2));
-            const turns = Number(d.spinExtraTurns || 6);
-
-            spinStartAngle = wheelAngle;
-            spinTargetAngle = (curTurns + turns) * (Math.PI * 2) + normTarget;
-            if (spinTargetAngle <= spinStartAngle + Math.PI * 4) spinTargetAngle += Math.PI * 2;
-            spinDuration = Math.max(4800, Number(d.spinDurationMs || 9000));
-            spinSuspense = d.suspenseMode || 'clean';
-            spinStartPerf = performance.now() - Number(d.phaseElapsedMs || 0);
-          } else if (d.phase === 'bonus') {
-            playLandFanfare(true, true);
-          } else if (d.phase === 'result') {
-            loadMe();
-            const myRow = (d.bets || []).find(b => b.userId === myUserId);
-            const won = Boolean(myRow && myRow.win > 0);
-            const wasBonus = (d.winSector === 'blue' || d.winSector === 'orange' || d.winSector === 'red');
-            if (!wasBonus) playLandFanfare(false, won);
-            if (won) {
-              showToast(`Выигрыш +${Number(myRow.win).toFixed(2)} ₽ (x${d.finalMult})`, 'ok');
-            }
-          }
-        }
-
-        renderStaticUI();
-      } catch (e) {}
-    }
-
-    function renderStaticUI() {
-      document.getElementById('roundNum').textContent = String(state.roundId);
-
-      // Phase banner
-      const pTxt = document.getElementById('phaseText');
-      const pTim = document.getElementById('phaseTimer');
-      if (state.phase === 'betting') {
-        pTxt.textContent = 'ПРИЁМ СТАВОК';
-        pTim.textContent = (Number(state.betLeftMs || 0) / 1000).toFixed(1) + 'с';
-      } else if (state.phase === 'lightning') {
-        const hasB = Object.keys(state.segmentBoosts || {}).length > 0 || Object.keys(state.bonusBoosts || {}).length > 0;
-        pTxt.textContent = hasB ? '⚡ УДАР БЕЗДНЫ! МНОЖИТЕЛИ!' : 'СТАВКИ ЗАКРЫТЫ';
-        pTim.textContent = hasB ? '⚡' : 'LIVE';
-      } else if (state.phase === 'spinning') {
-        pTxt.textContent = 'КОЛЕСО КРУТИТСЯ...';
-        pTim.textContent = 'LIVE';
-      } else if (state.phase === 'bonus') {
-        pTxt.textContent = `БОНУС: ${(SECTOR_NAMES[state.winSector] || '').toUpperCase()}`;
-        pTim.textContent = 'БОНУС';
-      } else {
-        pTxt.textContent = `ВЫПАЛ: ${SECTOR_NAMES[state.winSector] || ''} (x${state.finalMult})`;
-        pTim.textContent = 'ИТОГ';
-      }
-
-      // Bonus 3-stage overlay
-      const bOv = document.getElementById('bonusOverlay');
-      if (state.phase === 'bonus') {
-        bOv.classList.add('open');
-        const sec = state.winSector;
-        const orb = document.getElementById('relicOrb');
-        orb.className = 'relic-orb ' + sec;
-        document.getElementById('bonusTitle').textContent = (SECTOR_NAMES[sec] || 'РАЗЛОМ').toUpperCase();
-        document.getElementById('relicIconWrap').innerHTML = stickerSvg(sec);
-
-        const bBoost = Number(state.bonusBoostMult || 1);
-        const bp = document.getElementById('bonusBoostPill');
-        bp.classList.toggle('show', bBoost > 1);
-        bp.textContent = `⚡ УСИЛЕНИЕ БОНУСА ×${bBoost}`;
-
-        const prog = Math.min(1, Number(state.phaseElapsedMs || 0) / 5100);
-        const s1 = document.getElementById('bs-1');
-        const s2 = document.getElementById('bs-2');
-        const s3 = document.getElementById('bs-3');
-        s1.classList.toggle('active', prog >= 0.05);
-        s2.classList.toggle('active', prog >= 0.36);
-        s3.classList.toggle('active', prog >= 0.72);
-
-        const baseM = Number(state.bonusBaseMult || 3);
-        const finalM = Number(state.finalMult || baseM);
-        const minM = sec === 'blue' ? 3 : (sec === 'orange' ? 4 : 10);
-
-        if (prog < 0.72) {
-          bOv.classList.add('shaking');
-          orb.classList.remove('burst');
-          const curM = Math.max(minM, Math.round(minM + (baseM - minM) * (prog / 0.72)));
-          document.getElementById('bonusMultVal').textContent = 'x' + curM;
-          document.getElementById('bonusMathTxt').textContent = prog < 0.36 ? 'Сила разлома растёт...' : 'Печать почти сорвана!';
-          document.getElementById('bonusRelicName').textContent = prog < 0.36 ? 'Пробуждение реликвии...' : 'Напряжение на пределе!';
-        } else {
-          bOv.classList.remove('shaking');
-          orb.classList.add('burst');
-          document.getElementById('bonusMultVal').textContent = 'x' + finalM;
-          document.getElementById('bonusMathTxt').textContent = bBoost > 1 ? `База x${baseM} × ⚡${bBoost} = x${finalM}` : `Итоговый множитель x${finalM}`;
-          document.getElementById('bonusRelicName').textContent = state.bonusRelic || 'Реликвия Бездны';
-        }
-      } else {
-        bOv.classList.remove('open', 'shaking');
-      }
-
-      // History bar with mini-stickers
-      document.getElementById('histRow').innerHTML = (state.history || []).map(h =>
-        `<div class="h-sticker hs-${h.sector}">${stickerSvg(h.sector)}<span>x${h.mult}</span></div>`
-      ).join('');
-
-      // Betting cards
-      const myBetObj = (state.bets || []).find(b => b.userId === myUserId);
-      const myTotal = myBetObj ? Number(myBetObj.totalBet || 0) : 0;
-      document.getElementById('myTotalBetVal').textContent = Math.round(myTotal);
-
-      const isBetOpen = state.phase === 'betting';
-      document.getElementById('card-all').disabled = !isBetOpen;
-
-      ['shard1', 'shard2', 'blue', 'orange', 'red'].forEach(sec => {
-        const card = document.getElementById('card-' + sec);
-        const myEl = document.getElementById('my-' + sec);
-        if (!card) return;
-        card.disabled = !isBetOpen;
-        const myAmt = myBetObj && myBetObj.sectors ? Number(myBetObj.sectors[sec] || 0) : 0;
-        card.classList.toggle('has-bet', myAmt > 0);
-        if (myEl) myEl.textContent = Math.round(myAmt) + ' ₽';
-
-        if (sec === 'blue' || sec === 'orange' || sec === 'red') {
-          const bBoost = Number((state.bonusBoosts && state.bonusBoosts[sec]) || 0);
-          const bTag = document.getElementById('boost-' + sec);
-          card.classList.toggle('boosted', bBoost > 1);
-          if (bTag && bBoost > 1) bTag.textContent = '⚡' + bBoost + 'x';
-        }
-
-        card.classList.toggle('winner', state.phase === 'result' && state.winSector === sec);
-      });
-
-      // Live players list
-      const betsArr = state.bets || [];
-      const totalBank = betsArr.reduce((s, x) => s + Number(x.totalBet || 0), 0);
-      document.getElementById('playersTotalBank').textContent = Math.round(totalBank) + ' ₽';
-      const pList = document.getElementById('playersList');
-      if (!betsArr.length) {
-        pList.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:14px 0;">Пока нет ставок в этом раунде</div>';
-      } else {
-        pList.innerHTML = betsArr.map(b => {
-          const pub = String(b.publicId || (100000 + Number(b.userId || 0)));
-          const masked = pub.slice(0, 3) + '****';
-          const isMe = myUserId && b.userId === myUserId;
-          return `
-            <div class="pl-row ${b.win > 0 ? 'won' : ''}">
-              <div class="pl-left">
-                <span class="pl-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
-                <span class="pl-name">${masked}${isMe ? ' (Вы)' : ''}</span>
-              </div>
-              <div class="pl-right">
-                <div>${Number(b.totalBet).toFixed(0)} ₽</div>
-                ${b.win > 0 ? `<div class="pl-win">+${Number(b.win).toFixed(2)} ₽</div>` : ''}
-              </div>
+        <!-- Панель ставок -->
+        <div class="betting-section">
+            <div class="bet-grid">
+                <!-- Карта I -->
+                <div class="bet-card" data-bet-type="I" onclick="placeBet('I')">
+                    <span class="card-icon">💎</span>
+                    <span class="card-title">I (x2)</span>
+                    <span class="card-limits">МАКС. 500 ₽</span>
+                    <div class="chip-on-card" style="display:none">0</div>
+                </div>
+                <!-- Карта II -->
+                <div class="bet-card" data-bet-type="II" onclick="placeBet('II')">
+                    <span class="card-icon">🍀</span>
+                    <span class="card-title">II (x2)</span>
+                    <span class="card-limits">МАКС. 500 ₽</span>
+                    <div class="chip-on-card" style="display:none">0</div>
+                </div>
+                <!-- Карта СИНИЙ -->
+                <div class="bet-card card-blue" data-bet-type="BLUE" onclick="placeBet('BLUE')">
+                    <span class="card-icon">❄️</span>
+                    <span class="card-title">СИНИЙ<br>ОСКОЛОК</span>
+                    <span class="card-limits">x3–x100 • МАКС 100 ₽</span>
+                    <div class="chip-on-card" style="display:none">0</div>
+                </div>
+                <!-- Карта ОРАНЖЕВЫЙ -->
+                <div class="bet-card card-orange" data-bet-type="ORANGE" onclick="placeBet('ORANGE')">
+                    <span class="card-icon">🔥</span>
+                    <span class="card-title">ОРАНЖЕВЫЙ<br>ОСКОЛОК</span>
+                    <span class="card-limits">x4–x200 • МАКС 100 ₽</span>
+                    <div class="chip-on-card" style="display:none">0</div>
+                </div>
             </div>
-          `;
-        }).join('');
-      }
-    }
 
-    // ===== HIGH-THRILL WHEEL CANVAS WITH PEGS, FLEXIBLE FLAPPER & SUSPENSE EASING =====
-    const wCanvas = document.getElementById('wheelCanvas');
-    const wCtx = wCanvas.getContext('2d');
+            <div class="bet-grid">
+                <!-- Карта КРАСНЫЙ -->
+                <div class="bet-card card-red" data-bet-type="RED" onclick="placeBet('RED')">
+                    <span class="card-icon">🩸</span>
+                    <span class="card-title">КРАСНЫЙ<br>ОСКОЛОК</span>
+                    <span class="card-limits">x10–x500 • МАКС 100 ₽</span>
+                    <div class="chip-on-card" style="display:none">0</div>
+                </div>
+                <!-- Карта ВСЕ БОНУСЫ -->
+                <div class="bet-card card-all" data-bet-type="ALL" onclick="placeBet('ALL')">
+                    <span class="card-icon">👑</span>
+                    <span class="card-title">ВСЕ<br>БОНУСЫ</span>
+                    <span class="card-limits">МАКС 100 ₽</span>
+                    <div class="chip-on-card" style="display:none">0</div>
+                </div>
+                <!-- Заглушка-карта 1 -->
+                <div class="bet-card" style="opacity:0.4; cursor:default;">
+                    <span class="card-icon">⚡</span>
+                    <span class="card-title">1 (x2)</span>
+                    <span class="card-limits">МАКС. 500 ₽</span>
+                </div>
+                <!-- Заглушка-карта 2 -->
+                <div class="bet-card" style="opacity:0.4; cursor:default;">
+                    <span class="card-icon">🌟</span>
+                    <span class="card-title">2 (x2)</span>
+                    <span class="card-limits">МАКС. 500 ₽</span>
+                </div>
+            </div>
 
-    function evalSuspenseProgress(t, mode) {
-      // Base smooth deceleration
-      const base = 1 - Math.pow(1 - t, 3.6);
-      if (mode === 'creep_forward') {
-        // Slows down right before the peg (around t=0.80..0.92), then barely creeps over into target!
-        if (t < 0.78) return base * 0.985;
-        const u = (t - 0.78) / 0.22;
-        const creep = 0.985 + 0.015 * (u * u * (3 - 2 * u));
-        return creep;
-      }
-      if (mode === 'bounce_back') {
-        // Slightly overshoots toward the next peg around t=0.86, then gently rocks back!
-        if (t < 0.84) return (1 - Math.pow(1 - t / 0.84, 3.2)) * 1.0045;
-        const u = (t - 0.84) / 0.16;
-        return 1.0045 - 0.0045 * (u * u * (3 - 2 * u));
-      }
-      return base;
-    }
+            <!-- Фишки -->
+            <div class="chips-container">
+                <div class="chip chip-1 selected" onclick="selectChip(1)"><span class="chip-val">1</span><span class="chip-curr">₽</span></div>
+                <div class="chip chip-10" onclick="selectChip(10)"><span class="chip-val">10</span><span class="chip-curr">₽</span></div>
+                <div class="chip chip-50" onclick="selectChip(50)"><span class="chip-val">50</span><span class="chip-curr">₽</span></div>
+                <div class="chip chip-100" onclick="selectChip(100)"><span class="chip-val">100</span><span class="chip-curr">₽</span></div>
+                <div class="chip chip-200" onclick="selectChip(200)"><span class="chip-val">200</span><span class="chip-curr">₽</span></div>
+                <div class="chip chip-500" onclick="selectChip(500)"><span class="chip-val">500</span><span class="chip-curr">₽</span></div>
+            </div>
+        </div>
 
-    function drawWheel(now) {
-      const n = WHEEL_SEGMENTS.length;
-      const arc = (Math.PI * 2) / n;
-      let angularSpeed = 0;
+        <!-- Нижний бар HUD -->
+        <div class="hud-bar">
+            <div class="hud-item">
+                <span class="hud-label">БАЛАНС</span>
+                <span class="hud-val gold" id="balanceVal">12 500 ₽</span>
+            </div>
+            <div class="hud-center">
+                <button class="btn-clear" onclick="clearBets()">Сбросить</button>
+            </div>
+            <div class="hud-item" style="align-items: flex-end;">
+                <span class="hud-label">МОЯ СТАВКА</span>
+                <span class="hud-val" id="totalBetVal">0 ₽</span>
+            </div>
+        </div>
 
-      if (state.phase === 'spinning') {
-        const elapsed = Math.max(0, now - spinStartPerf);
-        const t = Math.min(1, elapsed / spinDuration);
-        const prevAngle = wheelAngle;
-        const eased = evalSuspenseProgress(t, spinSuspense);
-        wheelAngle = spinStartAngle + (spinTargetAngle - spinStartAngle) * eased;
-        angularSpeed = Math.abs(wheelAngle - prevAngle);
-      } else if (state.phase === 'betting') {
-        wheelAngle += 0.0018;
-      }
+        <!-- Модалка Выигрыша -->
+        <div class="win-modal" id="winModal">
+            <div class="win-box">
+                <div class="win-stars">🎉 🏆 🎉</div>
+                <div class="win-title">ВЫ ВЫИГРАЛИ!</div>
+                <div class="win-amount" id="winAmountText">+2 400 ₽</div>
+                <div class="win-desc" id="winDescText">ВЫПАЛ: СИНИЙ ОСКОЛОК (x12)</div>
+                <button class="win-close-btn" onclick="closeWinModal()">ОТЛИЧНО!</button>
+            </div>
+        </div>
 
-      // Peg hit detection at top pointer (-PI/2)
-      const relTop = (((-Math.PI / 2 - wheelAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      const curPegIdx = Math.floor(relTop / arc);
-      if (state.phase === 'spinning' && lastPegIdx !== -1 && curPegIdx !== lastPegIdx) {
-        flapperAngle = -0.52;
-        flapperVel = 0;
-        playPegTick(Math.min(1, angularSpeed * 14));
-      }
-      lastPegIdx = curPegIdx;
+        <!-- Уведомление-тост -->
+        <div class="toast" id="toastBox">
+            <div class="toast-icon" id="toastIcon">❄️</div>
+            <div class="toast-title" id="toastTitle">ВЫПАЛ ОСКОЛОК!</div>
+            <div class="toast-sub" id="toastSub">СИНИЙ ОСКОЛОК (x8)</div>
+        </div>
+    </div>
 
-      // Spring-damper physics for flexible flapper
-      flapperVel += (-flapperAngle * 0.26);
-      flapperVel *= 0.74;
-      flapperAngle += flapperVel;
+    <script>
+        // --- АУДИОСИСТЕМА (Web Audio API) ---
+        let audioCtx = null;
+        let isSoundOn = true;
 
-      const W = wCanvas.width;
-      const H = wCanvas.height;
-      // Zoomed camera framing like Ice Fishing: center pushed slightly down so top arc & pegs are HUGE
-      const cx = W / 2;
-      const cy = H * 0.64;
-      const R = W * 0.46;
-
-      wCtx.clearRect(0, 0, W, H);
-
-      // Outer dark rune ring + metallic rim
-      wCtx.beginPath();
-      wCtx.arc(cx, cy, R + 16, 0, Math.PI * 2);
-      wCtx.fillStyle = '#140f24';
-      wCtx.fill();
-      wCtx.strokeStyle = '#e5b85c';
-      wCtx.lineWidth = 3.5;
-      wCtx.stroke();
-
-      // Draw all 41 segments
-      for (let i = 0; i < n; i++) {
-        const sec = WHEEL_SEGMENTS[i];
-        const startA = wheelAngle + i * arc;
-        const endA = startA + arc;
-        const midA = startA + arc / 2;
-
-        const segBoost = (sec === 'shard1' || sec === 'shard2') ? Number((state.segmentBoosts && state.segmentBoosts[i]) || 0) : 0;
-        const bonBoost = (sec === 'blue' || sec === 'orange' || sec === 'red') ? Number((state.bonusBoosts && state.bonusBoosts[sec]) || 0) : 0;
-        const isHot = (segBoost > 0 || bonBoost > 0);
-
-        wCtx.beginPath();
-        wCtx.moveTo(cx, cy);
-        wCtx.arc(cx, cy, R, startA, endA);
-        wCtx.closePath();
-
-        if (sec === 'shard1') wCtx.fillStyle = segBoost > 0 ? '#5b21b6' : '#261a47';
-        else if (sec === 'shard2') wCtx.fillStyle = segBoost > 0 ? '#0f766e' : '#142f36';
-        else if (sec === 'blue') wCtx.fillStyle = '#0284c7';
-        else if (sec === 'orange') wCtx.fillStyle = '#ea580c';
-        else wCtx.fillStyle = '#dc2626';
-
-        wCtx.fill();
-
-        // Highlight winning segment in result phase
-        if (state.phase === 'result' && i === state.winIndex) {
-          wCtx.fillStyle = 'rgba(255, 217, 130, 0.25)';
-          wCtx.fill();
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
         }
 
-        // Segment divider border
-        wCtx.strokeStyle = isHot ? '#fde047' : 'rgba(255, 255, 255, 0.16)';
-        wCtx.lineWidth = isHot ? 2.2 : 1;
-        wCtx.stroke();
-
-        // Radial label / icon inside wedge
-        wCtx.save();
-        wCtx.translate(cx, cy);
-        wCtx.rotate(midA);
-
-        if (sec === 'blue' || sec === 'orange' || sec === 'red') {
-          const titleTxt = sec === 'blue' ? 'СИНИЙ' : (sec === 'orange' ? 'ОРАНЖ' : 'КРАСНЫЙ');
-          wCtx.fillStyle = '#ffffff';
-          wCtx.font = '900 12px Montserrat, sans-serif';
-          wCtx.textAlign = 'right';
-          wCtx.textBaseline = 'middle';
-          wCtx.fillText(titleTxt, R - 26, 0);
-
-          // Glowing crystal icon near rim
-          wCtx.beginPath();
-          wCtx.moveTo(R - 10, 0);
-          wCtx.lineTo(R - 16, -5);
-          wCtx.lineTo(R - 22, 0);
-          wCtx.lineTo(R - 16, 5);
-          wCtx.closePath();
-          wCtx.fillStyle = '#fef08a';
-          wCtx.fill();
-
-          // Bonus multiplier badge if boosted
-          if (bonBoost > 1) {
-            wCtx.fillStyle = '#fef08a';
-            wCtx.font = '900 13px Montserrat, sans-serif';
-            wCtx.textAlign = 'left';
-            wCtx.fillText(`⚡${bonBoost}x`, R * 0.44, 0);
-          }
-        } else {
-          // Normal shard diamond emblem near rim
-          wCtx.beginPath();
-          wCtx.moveTo(R - 10, 0);
-          wCtx.lineTo(R - 17, -4.5);
-          wCtx.lineTo(R - 24, 0);
-          wCtx.lineTo(R - 17, 4.5);
-          wCtx.closePath();
-          wCtx.fillStyle = segBoost > 0 ? '#fde047' : (sec === 'shard1' ? '#a78bfa' : '#34d399');
-          wCtx.fill();
-
-          // Per-segment multiplier ONLY on this exact boosted index!
-          if (segBoost > 0) {
-            wCtx.fillStyle = '#fde047';
-            wCtx.font = '900 13.5px Montserrat, sans-serif';
-            wCtx.textAlign = 'right';
-            wCtx.textBaseline = 'middle';
-            wCtx.fillText(`${segBoost}x`, R - 30, 0);
-          }
+        function playTickSound(frequency = 800, duration = 0.03) {
+            if (!isSoundOn) return;
+            initAudio();
+            try {
+                let osc = audioCtx.createOscillator();
+                let gain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(150, audioCtx.currentTime + duration);
+                gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch(e){}
         }
-        wCtx.restore();
-      }
 
-      // Draw physical metallic pegs (бортики) on the rim between every sector
-      for (let i = 0; i < n; i++) {
-        const pegA = wheelAngle + i * arc;
-        const px = cx + Math.cos(pegA) * (R + 4);
-        const py = cy + Math.sin(pegA) * (R + 4);
-        wCtx.beginPath();
-        wCtx.arc(px, py, 3.6, 0, Math.PI * 2);
-        wCtx.fillStyle = '#ffd982';
-        wCtx.fill();
-        wCtx.strokeStyle = '#1c1002';
-        wCtx.lineWidth = 1.2;
-        wCtx.stroke();
-      }
+        function playLightningSound() {
+            if (!isSoundOn) return;
+            initAudio();
+            try {
+                let bufferSize = audioCtx.sampleRate * 0.25;
+                let buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                let data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                let noise = audioCtx.createBufferSource();
+                noise.buffer = buffer;
+                let filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1000, audioCtx.currentTime);
+                filter.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.25);
+                let gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(audioCtx.destination);
+                noise.start();
+            } catch(e){}
+        }
 
-      // Center ONEX medallion hub
-      wCtx.beginPath();
-      wCtx.arc(cx, cy, 52, 0, Math.PI * 2);
-      const hubGrad = wCtx.createRadialGradient(cx, cy - 10, 6, cx, cy, 52);
-      hubGrad.addColorStop(0, '#2c1d54');
-      hubGrad.addColorStop(1, '#0d081c');
-      wCtx.fillStyle = hubGrad;
-      wCtx.fill();
-      wCtx.strokeStyle = '#ffd982';
-      wCtx.lineWidth = 3.5;
-      wCtx.stroke();
+        function playWinSound() {
+            if (!isSoundOn) return;
+            initAudio();
+            try {
+                let notes = [523.25, 659.25, 783.99, 1046.50];
+                notes.forEach((freq, idx) => {
+                    let osc = audioCtx.createOscillator();
+                    let gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, audioCtx.currentTime + idx * 0.1);
+                    gain.gain.setValueAtTime(0.15, audioCtx.currentTime + idx * 0.1);
+                    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + idx * 0.1 + 0.4);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start(audioCtx.currentTime + idx * 0.1);
+                    osc.stop(audioCtx.currentTime + idx * 0.1 + 0.4);
+                });
+            } catch(e){}
+        }
 
-      wCtx.fillStyle = '#ffd982';
-      wCtx.font = '900 16px Cinzel, serif';
-      wCtx.textAlign = 'center';
-      wCtx.textBaseline = 'middle';
-      wCtx.fillText('ONEX', cx, cy - 5);
-      wCtx.fillStyle = '#a78bfa';
-      wCtx.font = '800 8.5px Montserrat, sans-serif';
-      wCtx.fillText('RIFT LIVE', cx, cy + 12);
+        function toggleSound() {
+            isSoundOn = !isSoundOn;
+            document.getElementById('soundBtn').innerText = isSoundOn ? '🔊' : '🔇';
+        }
 
-      // Draw flexible top flapper (стрелка) that bends on pegs
-      const flX = cx;
-      const flY = cy - R - 20;
-      wCtx.save();
-      wCtx.translate(flX, flY);
-      wCtx.rotate(flapperAngle);
+        // --- ДАННЫЕ СЕКТОРОВ КОЛЕСА ---
+        // Спецификация 24 секторов колеса:
+        const SECTORS = [
+            { id: 0,  type: 'I',       label: 'I (x2)',      color: '#41227a', textCol: '#c8b4f2', symbol: '💎' },
+            { id: 1,  type: 'BLUE',    label: 'СИНИЙ',       color: '#005b94', textCol: '#8ce2ff', symbol: '❄️', bonus: true, range: 'x3–x100' },
+            { id: 2,  type: 'II',      label: 'II (x2)',     color: '#1a5433', textCol: '#8effb1', symbol: '🍀' },
+            { id: 3,  type: 'I',       label: 'I (x2)',      color: '#41227a', textCol: '#c8b4f2', symbol: '💎' },
+            { id: 4,  type: 'ORANGE',  label: 'ОРАНЖ',       color: '#9e4300', textCol: '#ffaf61', symbol: '🔥', bonus: true, range: 'x4–x200' },
+            { id: 5,  type: 'II',      label: 'II (x2)',     color: '#1a5433', textCol: '#8effb1', symbol: '🍀' },
+            { id: 6,  type: 'I',       label: 'I (x2)',      color: '#41227a', textCol: '#c8b4f2', symbol: '💎' },
+            { id: 7,  type: 'RED',     label: 'КРАСНЫЙ',     color: '#9c091f', textCol: '#ff8598', symbol: '🩸', bonus: true, range: 'x10–x500' },
+            { id: 8,  type: 'II',      label: 'II (x2)',     color: '#1a5433', textCol: '#8effb1', symbol: '🍀' },
+            { id: 9,  type: 'I',       label: 'I (x2)',      color: '#41227a', textCol: '#c8b4f2', symbol: '💎' },
+            { id: 10, type: 'BLUE',    label: 'СИНИЙ',       color: '#005b94', textCol: '#8ce2ff', symbol: '❄️', bonus: true, range: 'x3–x100' },
+            { id: 11, type: 'II',      label: 'II (x2)',     color: '#1a5433', textCol: '#8effb1', symbol: '🍀' },
+            { id: 12, type: 'I',       label: 'I (x2)',      color: '#41227a', textCol: '#c8b4f2', symbol: '💎' },
+            { id: 13, type: 'ORANGE',  label: 'ОРАНЖ',       color: '#9e4300', textCol: '#ffaf61', symbol: '🔥', bonus: true, range: 'x4–x200' },
+            { id: 14, type: 'II',      label: 'II (x2)',     color: '#1a5433', textCol: '#8effb1', symbol: '🍀' },
+            { id: 15, type: 'I',       label: 'I (x2)',      color: '#41227a', textCol: '#c8b4f2', symbol: '💎' },
+            { id: 16, type: 'RED',     label: 'КРАСНЫЙ',     color: '#9c091f', textCol: '#ff8598', symbol: '🩸', bonus: true, range: 'x10–x500' },
+            { id: 17, type: 'II',      label: 'II (x2)',     color: '#1a5433', textCol: '#8effb1', symbol: '🍀' },
+            { id: 18, type: 'I',       label: 'I (x2)',      color: '#41227a', textCol: '#c8b4f2', symbol: '💎' },
+            { id: 19, type: 'BLUE',    label: 'СИНИЙ',       color: '#005b94', textCol: '#8ce2ff', symbol: '❄️', bonus: true, range: 'x3–x100' },
+            { id: 20, type: 'II',      label: 'II (x2)',     color: '#1a5433', textCol: '#8effb1', symbol: '🍀' },
+            { id: 21, type: 'I',       label: 'I (x2)',      color: '#41227a', textCol: '#c8b4f2', symbol: '💎' },
+            { id: 22, type: 'ORANGE',  label: 'ОРАНЖ',       color: '#9e4300', textCol: '#ffaf61', symbol: '🔥', bonus: true, range: 'x4–x200' },
+            { id: 23, type: 'II',      label: 'II (x2)',     color: '#1a5433', textCol: '#8effb1', symbol: '🍀' }
+        ];
 
-      wCtx.beginPath();
-      wCtx.moveTo(-11, 0);
-      wCtx.lineTo(11, 0);
-      wCtx.lineTo(0, 34);
-      wCtx.closePath();
-      wCtx.fillStyle = '#ef4444';
-      wCtx.fill();
-      wCtx.strokeStyle = '#ffd982';
-      wCtx.lineWidth = 2.2;
-      wCtx.stroke();
+        const NUM_SECTORS = SECTORS.length;
+        const ANGLE_PER_SECTOR = (Math.PI * 2) / NUM_SECTORS;
 
-      wCtx.beginPath();
-      wCtx.arc(0, 2, 7, 0, Math.PI * 2);
-      wCtx.fillStyle = '#ffd982';
-      wCtx.fill();
-      wCtx.restore();
+        // --- ИГРОВОЙ ЦИКЛ И СОСТОЯНИЯ ---
+        const STATES = {
+            BETTING: 'BETTING',           // Прием ставок, колесо крутится равномерно, тикает
+            MULTIPLIERS: 'MULTIPLIERS',   // Молнии бьют по секторам, колесо продолжает крутиться!
+            SPINNING: 'SPINNING',         // Сильный разгон в выбранную сторону
+            DECELERATING: 'DECELERATING', // Торможение до победного сектора
+            RESULT: 'RESULT',             // Выпал результат, модалка / анимация
+            COOLDOWN: 'COOLDOWN'          // Пауза перед новым раундом
+        };
 
-      requestAnimationFrame(drawWheel);
-    }
+        let gameState = STATES.BETTING;
+        let stateTimer = 8; // Секунд на ставки
+        let lastTime = 0;
 
-    async function loadMe() {
-      const tok = getSessionToken();
-      if (!tok) return;
-      try {
-        const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
-        const d = await res.json();
-        if (d && d.ok && d.user) syncUserBalance(d.user);
-      } catch (e) {}
-    }
+        // Физика колеса
+        let wheelAngle = 0;
+        let wheelSpeed = 1.8;             // Начальная скорость на ставках (рад/с)
+        let wheelTargetSpeed = 1.8;
+        let wheelDirection = 1;           // 1 = по часовой, -1 = против часовой
+        let rotationAlternator = 1;       // Чередование раундов
 
-    loadMe();
-    pollRift();
-    setInterval(pollRift, 250);
-    setInterval(loadMe, 6000);
-    requestAnimationFrame(drawWheel);
-  </script>
+        // Стрелка (флажок) "тык-тык"
+        let needleAngle = -Math.PI / 2;   // Строго вверх
+        let needleDeflection = 0;         // Текущее отклонение от колышка
+        let lastPegPassed = -1;
+
+        // Молнии и иксы
+        let activeMultipliers = {};       // id сектора -> множитель
+        let lightningStrikes = [];        // Эффекты молний [{ sectorId, progress, points }]
+
+        // Ставки
+        let balance = 12500;
+        let selectedChipVal = 1;
+        let currentBets = {
+            I: 0, II: 0, BLUE: 0, ORANGE: 0, RED: 0, ALL: 0
+        };
+        let targetSectorId = 0;
+        let targetMultiplier = 1;
+
+        // Инициализация Canvas
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resizeCanvas() {
+            const size = Math.min(window.innerWidth * 0.95, 400) * 2;
+            canvas.width = size;
+            canvas.height = size;
+            canvas.style.width = (size / 2) + 'px';
+            canvas.style.height = (size / 2) + 'px';
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // --- УПРАВЛЕНИЕ СТАВКАМИ ---
+        function selectChip(val) {
+            selectedChipVal = val;
+            document.querySelectorAll('.chip').forEach(c => c.classList.remove('selected'));
+            event.currentTarget.classList.add('selected');
+            playTickSound(1000, 0.02);
+        }
+
+        function placeBet(type) {
+            if (gameState !== STATES.BETTING) return;
+
+            const limits = { I: 500, II: 500, BLUE: 100, ORANGE: 100, RED: 100, ALL: 100 };
+            const maxBet = limits[type];
+
+            if (currentBets[type] + selectedChipVal > maxBet) {
+                alert(`Максимальная ставка на этот сектор: ${maxBet} ₽`);
+                return;
+            }
+
+            if (balance < selectedChipVal) {
+                alert('Недостаточно баланса!');
+                return;
+            }
+
+            balance -= selectedChipVal;
+            currentBets[type] += selectedChipVal;
+            updateHUD();
+
+            // Показываем фишку на карточке
+            const card = document.querySelector(`.bet-card[data-bet-type="${type}"]`);
+            card.classList.add('active');
+            const chipBadge = card.querySelector('.chip-on-card');
+            chipBadge.innerText = currentBets[type] + '₽';
+            chipBadge.style.display = 'flex';
+
+            playTickSound(600, 0.04);
+        }
+
+        function clearBets() {
+            if (gameState !== STATES.BETTING) return;
+            for (let type in currentBets) {
+                balance += currentBets[type];
+                currentBets[type] = 0;
+            }
+            updateHUD();
+            document.querySelectorAll('.bet-card').forEach(card => {
+                card.classList.remove('active');
+                const badge = card.querySelector('.chip-on-card');
+                if (badge) badge.style.display = 'none';
+            });
+            playTickSound(400, 0.05);
+        }
+
+        function updateHUD() {
+            document.getElementById('balanceVal').innerText = balance.toLocaleString() + ' ₽';
+            const totalBet = Object.values(currentBets).reduce((a, b) => a + b, 0);
+            document.getElementById('totalBetVal').innerText = totalBet.toLocaleString() + ' ₽';
+        }
+
+        // --- ЛОГИКА ТАЙМЕРА И ИГРОВЫХ ФАЗ ---
+        let timerInterval = setInterval(() => {
+            if (gameState === STATES.BETTING) {
+                stateTimer--;
+                document.getElementById('statusTimer').innerText = stateTimer + 's';
+                if (stateTimer <= 0) {
+                    startMultipliersPhase();
+                }
+            }
+        }, 1000);
+
+        function startMultipliersPhase() {
+            gameState = STATES.MULTIPLIERS;
+            document.getElementById('statusText').innerText = 'РАЗДАЧА МНОЖИТЕЛЕЙ (МОЛНИИ)';
+            document.getElementById('statusTimer').innerText = '⚡';
+
+            activeMultipliers = {};
+            lightningStrikes = [];
+
+            // До 10 случайных множителей на числа и осколки!
+            const count = Math.floor(Math.random() * 5) + 5; // 5..10 иксов
+            const availableSectorIds = [...Array(NUM_SECTORS).keys()];
+
+            for (let i = 0; i < count; i++) {
+                if (availableSectorIds.length === 0) break;
+                const idx = Math.floor(Math.random() * availableSectorIds.length);
+                const sId = availableSectorIds.splice(idx, 1)[0];
+                const sec = SECTORS[sId];
+
+                // Генерация икса
+                let mult = 2;
+                if (sec.type === 'BLUE') mult = [3, 5, 8, 12, 15, 25, 50][Math.floor(Math.random() * 7)];
+                else if (sec.type === 'ORANGE') mult = [4, 6, 10, 15, 20, 40, 100][Math.floor(Math.random() * 7)];
+                else if (sec.type === 'RED') mult = [10, 15, 25, 50, 100, 200, 500][Math.floor(Math.random() * 7)];
+                else mult = [2, 3, 5, 7, 10][Math.floor(Math.random() * 5)];
+
+                activeMultipliers[sId] = mult;
+
+                // Эффект удара молнии
+                setTimeout(() => {
+                    playLightningSound();
+                    lightningStrikes.push({
+                        sectorId: sId,
+                        progress: 0,
+                        points: generateLightningPath()
+                    });
+                }, i * 200);
+            }
+
+            // Через 2.5 секунды - колесо ускоряется для решающего вращения
+            setTimeout(() => {
+                startSpinningPhase();
+            }, 2500);
+        }
+
+        function generateLightningPath() {
+            let pts = [{x: 0, y: 0}];
+            let segments = 10;
+            for(let j=1; j<=segments; j++) {
+                let ratio = j / segments;
+                pts.push({
+                    rRatio: ratio,
+                    offset: (Math.random() - 0.5) * 0.12
+                });
+            }
+            return pts;
+        }
+
+        function startSpinningPhase() {
+            gameState = STATES.SPINNING;
+            document.getElementById('statusText').innerText = 'КОЛЕСО КРУТИТСЯ...';
+
+            // Направление чередуется каждый раунд:
+            rotationAlternator = -rotationAlternator;
+            wheelDirection = rotationAlternator;
+
+            // Разгоняем колесо до высокой скорости (10-14 рад/с)
+            wheelSpeed = wheelDirection * (11 + Math.random() * 3);
+
+            // Выбираем победный сектор
+            targetSectorId = Math.floor(Math.random() * NUM_SECTORS);
+            targetMultiplier = activeMultipliers[targetSectorId] || (SECTORS[targetSectorId].bonus ? 1 : 2);
+
+            // Время вращения на большой скорости
+            setTimeout(() => {
+                gameState = STATES.DECELERATING;
+            }, 2500);
+        }
+
+        // --- ФИЗИКА СТРЕЛКИ "ТЫК-ТЫК" ---
+        function updateNeedlePhysics(dt) {
+            // Угол штифта прямо под стрелкой: стрелка на 12 часах (-Math.PI / 2)
+            // Положение штифтов: n * ANGLE_PER_SECTOR + wheelAngle
+            let relativeAngle = (-wheelAngle - Math.PI / 2) % (Math.PI * 2);
+            if (relativeAngle < 0) relativeAngle += Math.PI * 2;
+
+            let currentPegFloat = relativeAngle / ANGLE_PER_SECTOR;
+            let currentPeg = Math.floor(currentPegFloat);
+            let pegFraction = currentPegFloat - currentPeg; // 0..1
+
+            // Если прошли штифт — щелкаем стрелкой
+            if (currentPeg !== lastPegPassed) {
+                lastPegPassed = currentPeg;
+                // Даем импульс отклонения стрелки в сторону вращения
+                needleDeflection = -wheelDirection * 0.42;
+                playTickSound(600 + Math.abs(wheelSpeed) * 15, 0.025);
+            }
+
+            // Пружинный возврат стрелки к нулю
+            needleDeflection += (0 - needleDeflection) * 18 * dt;
+        }
+
+        // --- ОТРИСОВКА (RENDER) ---
+        function draw(time) {
+            if (!lastTime) lastTime = time;
+            let dt = (time - lastTime) / 1000;
+            if (dt > 0.1) dt = 0.1;
+            lastTime = time;
+
+            // Обновление вращения колеса в зависимости от фазы
+            if (gameState === STATES.BETTING || gameState === STATES.MULTIPLIERS) {
+                // Плавное равномерное вращение
+                wheelSpeed += (wheelDirection * 1.5 - wheelSpeed) * 2 * dt;
+                wheelAngle += wheelSpeed * dt;
+            } else if (gameState === STATES.SPINNING) {
+                wheelAngle += wheelSpeed * dt;
+            } else if (gameState === STATES.DECELERATING) {
+                // Расчет угла остановки на targetSectorId
+                // Целевой угол, когда сектор на 12 часах (-Math.PI / 2)
+                let targetAngleOnTop = -Math.PI / 2 - (targetSectorId + 0.5) * ANGLE_PER_SECTOR;
+                // Нормализация
+                let currentAngleNorm = wheelAngle;
+                let diff = targetAngleOnTop - currentAngleNorm;
+
+                if (wheelDirection > 0) {
+                    while (diff < Math.PI) diff += Math.PI * 2;
+                    wheelSpeed = Math.max(0.4, diff * 2.2);
+                    if (diff < 0.015) {
+                        wheelAngle = targetAngleOnTop;
+                        wheelSpeed = 0;
+                        triggerResult();
+                    }
+                } else {
+                    while (diff > -Math.PI) diff -= Math.PI * 2;
+                    wheelSpeed = Math.min(-0.4, diff * 2.2);
+                    if (Math.abs(diff) < 0.015) {
+                        wheelAngle = targetAngleOnTop;
+                        wheelSpeed = 0;
+                        triggerResult();
+                    }
+                }
+                wheelAngle += wheelSpeed * dt;
+            }
+
+            updateNeedlePhysics(dt);
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const radius = canvas.width * 0.44;
+
+            // 1. Внешний обод с заклепками и льдом
+            let rimGrad = ctx.createRadialGradient(cx, cy, radius * 0.95, cx, cy, radius * 1.05);
+            rimGrad.addColorStop(0, '#110b26');
+            rimGrad.addColorStop(0.5, '#2e1c54');
+            rimGrad.addColorStop(0.85, '#6a3ba8');
+            rimGrad.addColorStop(1, '#0e0821');
+            ctx.fillStyle = rimGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 1.05, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Ледяное кольцо
+            ctx.strokeStyle = '#4da6ff';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 2. Сектора колеса
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(wheelAngle);
+
+            for (let i = 0; i < NUM_SECTORS; i++) {
+                let sAngle = i * ANGLE_PER_SECTOR;
+                let eAngle = sAngle + ANGLE_PER_SECTOR;
+                let sec = SECTORS[i];
+
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.arc(0, 0, radius, sAngle, eAngle);
+                ctx.closePath();
+
+                // Градиент сектора
+                let secGrad = ctx.createRadialGradient(0, 0, radius * 0.25, 0, 0, radius);
+                secGrad.addColorStop(0, sec.color);
+                secGrad.addColorStop(1, adjustColor(sec.color, -30));
+                ctx.fillStyle = secGrad;
+                ctx.fill();
+
+                // Разделители секторов
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Отрисовка контента сектора
+                ctx.save();
+                ctx.rotate(sAngle + ANGLE_PER_SECTOR / 2);
+
+                // Осколок / Кристалл / Рыба
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                // Иконка осколка
+                ctx.font = '24px Arial';
+                ctx.fillText(sec.symbol, radius * 0.65, -8);
+
+                // Текст названия / числа
+                ctx.fillStyle = sec.textCol;
+                ctx.font = 'bold 11px Arial';
+                ctx.fillText(sec.label, radius * 0.50, 12);
+
+                // Лимиты / Множители
+                if (sec.bonus) {
+                    ctx.font = '8px Arial';
+                    ctx.fillStyle = '#ffcc00';
+                    ctx.fillText(sec.range, radius * 0.35, 22);
+                }
+
+                // Отображение икса, если он выпал молнией
+                if (activeMultipliers[i]) {
+                    ctx.save();
+                    ctx.translate(radius * 0.72, 12);
+                    ctx.rotate(-sAngle - ANGLE_PER_SECTOR / 2 - wheelAngle); // Держим горизонтально
+                    ctx.fillStyle = '#ffd700';
+                    ctx.strokeStyle = '#000';
+                    ctx.lineWidth = 3;
+                    ctx.font = 'black 14px Arial';
+                    ctx.strokeText('x' + activeMultipliers[i], 0, 0);
+                    ctx.fillText('x' + activeMultipliers[i], 0, 0);
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            // Штифты (бортики/колышки) по внешнему ободу
+            for (let i = 0; i < NUM_SECTORS; i++) {
+                let pinAngle = i * ANGLE_PER_SECTOR;
+                let px = Math.cos(pinAngle) * radius;
+                let py = Math.sin(pinAngle) * radius;
+
+                // Металлический штифт
+                ctx.beginPath();
+                ctx.arc(px, py, 4, 0, Math.PI * 2);
+                let pinGrad = ctx.createRadialGradient(px - 1, py - 1, 1, px, py, 4);
+                pinGrad.addColorStop(0, '#fff');
+                pinGrad.addColorStop(0.5, '#ffd700');
+                pinGrad.addColorStop(1, '#664400');
+                ctx.fillStyle = pinGrad;
+                ctx.fill();
+                ctx.strokeStyle = '#221100';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+            }
+
+            ctx.restore(); // Сброс вращения колеса
+
+            // 3. Эффекты молний
+            drawLightningStrikes(cx, cy, radius);
+
+            // 4. Центральная ступица ONEX
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.26, 0, Math.PI * 2);
+            let hubGrad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 0.26);
+            hubGrad.addColorStop(0, '#2b1b54');
+            hubGrad.addColorStop(0.7, '#140c2b');
+            hubGrad.addColorStop(1, '#3b2475');
+            ctx.fillStyle = hubGrad;
+            ctx.fill();
+            ctx.strokeStyle = '#ffd700';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Текст ONEX
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'black bold 18px Arial';
+            ctx.shadowColor = '#ffd700';
+            ctx.shadowBlur = 8;
+            ctx.fillText('ONEX', cx, cy - 4);
+            ctx.shadowBlur = 0;
+
+            ctx.fillStyle = '#00d2ff';
+            ctx.font = 'bold 8px Arial';
+            ctx.fillText('RIFT LIVE', cx, cy + 12);
+            ctx.restore();
+
+            // 5. Верхняя стрелка-указатель ("тык-тык")
+            ctx.save();
+            ctx.translate(cx, cy - radius);
+            ctx.rotate(needleDeflection);
+
+            // Отрисовка стрелки
+            ctx.beginPath();
+            ctx.moveTo(-14, -20);
+            ctx.lineTo(14, -20);
+            ctx.lineTo(8, 12);
+            ctx.lineTo(0, 22); // Конец указывает на колышек
+            ctx.lineTo(-8, 12);
+            ctx.closePath();
+
+            let needleGrad = ctx.createLinearGradient(0, -20, 0, 22);
+            needleGrad.addColorStop(0, '#ff4500');
+            needleGrad.addColorStop(0.5, '#ff2200');
+            needleGrad.addColorStop(1, '#ffff00');
+            ctx.fillStyle = needleGrad;
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Шарнир стрелки
+            ctx.beginPath();
+            ctx.arc(0, -14, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#330000';
+            ctx.fill();
+            ctx.strokeStyle = '#ffcc00';
+            ctx.stroke();
+
+            ctx.restore();
+
+            requestAnimationFrame(draw);
+        }
+
+        function drawLightningStrikes(cx, cy, radius) {
+            for (let i = lightningStrikes.length - 1; i >= 0; i--) {
+                let l = lightningStrikes[i];
+                l.progress += 0.05;
+                if (l.progress >= 1) {
+                    lightningStrikes.splice(i, 1);
+                    continue;
+                }
+
+                let targetAngle = wheelAngle + l.sectorId * ANGLE_PER_SECTOR + ANGLE_PER_SECTOR / 2;
+                let tx = cx + Math.cos(targetAngle) * radius * 0.72;
+                let ty = cy + Math.sin(targetAngle) * radius * 0.72;
+
+                ctx.strokeStyle = 'rgba(255, 230, 100, ' + (1 - l.progress) + ')';
+                ctx.lineWidth = 3;
+                ctx.shadowColor = '#00ffff';
+                ctx.shadowBlur = 10;
+
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+
+                for (let j = 1; j < l.points.length; j++) {
+                    let pt = l.points[j];
+                    let r = radius * 0.72 * pt.rRatio;
+                    let angleNoise = targetAngle + pt.offset;
+                    let px = cx + Math.cos(angleNoise) * r;
+                    let py = cy + Math.sin(angleNoise) * r;
+                    ctx.lineTo(px, py);
+                }
+
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+
+                // Вспышка на секторе
+                ctx.fillStyle = 'rgba(255, 255, 255, ' + (1 - l.progress) * 0.8 + ')';
+                ctx.beginPath();
+                ctx.arc(tx, ty, 18, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function adjustColor(hex, percent) {
+            let num = parseInt(hex.replace("#",""), 16),
+                amt = Math.round(2.55 * percent),
+                R = (num >> 16) + amt,
+                G = (num >> 8 & 0x00FF) + amt,
+                B = (num & 0x0000FF) + amt;
+            return "#" + (0x1000000 + (R<255?R<0?0:R:255)*0x10000 + (G<255?G<0?0:G:255)*0x100 + (B<255?B<0?0:B:255)).toString(16).slice(1);
+        }
+
+        // --- ОБРАБОТКА РЕЗУЛЬТАТА РАУНДА ---
+        function triggerResult() {
+            gameState = STATES.RESULT;
+            const winningSector = SECTORS[targetSectorId];
+            const type = winningSector.type;
+
+            // Расчет выигрыша
+            let winAmount = 0;
+            let betOnThis = currentBets[type] || 0;
+
+            if (type === 'I' || type === 'II') {
+                winAmount = betOnThis * targetMultiplier;
+            } else if (type === 'BLUE' || type === 'ORANGE' || type === 'RED') {
+                winAmount = betOnThis * targetMultiplier;
+                // Также учитываем "ВСЕ БОНУСЫ"
+                if (currentBets['ALL'] > 0) {
+                    winAmount += currentBets['ALL'] * targetMultiplier;
+                }
+            }
+
+            // Добавляем в историю
+            addHistoryBadge(winningSector, targetMultiplier);
+
+            // Обработка показа выигрыша
+            if (winAmount > 0) {
+                balance += winAmount;
+                updateHUD();
+                playWinSound();
+                showWinModal(winAmount, `${winningSector.label} (x${targetMultiplier})`);
+            } else {
+                // Если ставки не было, просто показываем тост
+                showToast(winningSector.symbol, winningSector.label, `Множитель: x${targetMultiplier}`);
+            }
+
+            // Через 5 секунд — перезапуск нового раунда
+            setTimeout(() => {
+                resetRound();
+            }, 5000);
+        }
+
+        function addHistoryBadge(sec, mult) {
+            const container = document.getElementById('historyContainer');
+            const badge = document.createElement('span');
+            badge.className = `hist-badge ${sec.type === 'BLUE' ? 'hist-blue' : sec.type === 'ORANGE' ? 'hist-orange' : sec.type === 'RED' ? 'hist-red' : 'hist-num-' + sec.type}`;
+            badge.innerText = `${sec.label} x${mult}`;
+
+            container.insertBefore(badge, container.firstChild);
+            if (container.children.length > 10) {
+                container.removeChild(container.lastChild);
+            }
+        }
+
+        function showWinModal(amount, desc) {
+            document.getElementById('winAmountText').innerText = `+${amount.toLocaleString()} ₽`;
+            document.getElementById('winDescText').innerText = `ВЫПАЛ: ${desc}`;
+            document.getElementById('winModal').classList.add('show');
+        }
+
+        function closeWinModal() {
+            document.getElementById('winModal').classList.remove('show');
+        }
+
+        function showToast(icon, title, sub) {
+            document.getElementById('toastIcon').innerText = icon;
+            document.getElementById('toastTitle').innerText = title;
+            document.getElementById('toastSub').innerText = sub;
+            const toast = document.getElementById('toastBox');
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3500);
+        }
+
+        function resetRound() {
+            closeWinModal();
+            // Сброс ставок
+            for (let type in currentBets) currentBets[type] = 0;
+            document.querySelectorAll('.bet-card').forEach(card => {
+                card.classList.remove('active');
+                const badge = card.querySelector('.chip-on-card');
+                if (badge) badge.style.display = 'none';
+            });
+            updateHUD();
+
+            gameState = STATES.BETTING;
+            stateTimer = 8;
+            document.getElementById('statusText').innerText = 'ПРИЕМ СТАВОК';
+            document.getElementById('statusTimer').innerText = '8s';
+        }
+
+        // Запуск анимации
+        requestAnimationFrame(draw);
+    </script>
 </body>
 </html>
