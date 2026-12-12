@@ -1,183 +1,1074 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#09080e">
-<title>Оракул Тьмы (Общий раунд) — ONEX</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800&display=swap');
-  :root {
-    --bg-abyss: #09080e; --bg-card: #13111c; --bg-elevated: #1c182a;
-    --border-rune: rgba(212, 168, 83, 0.3); --border-subtle: rgba(155, 114, 242, 0.18);
-    --gold: #e5b85c; --gold-bright: #ffd982; --emerald: #22c55e; --text-main: #f3effa; --text-muted: #968eab;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-  html, body { width: 100%; min-height: 100%; background: #050408; color: var(--text-main); font-family: 'Inter', sans-serif; display: flex; justify-content: center; }
-  .shell { width: 100%; max-width: 440px; min-height: 100dvh; background: radial-gradient(circle at 50% 0%, #1a122e 0%, #09080e 60%); padding: 12px 14px 28px; display: flex; flex-direction: column; gap: 12px; }
-  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--border-rune); }
-  .back-btn { background: var(--bg-elevated); border: 1px solid var(--border-rune); color: var(--gold-bright); font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: 10px; cursor: pointer; text-decoration: none; }
-  .game-title { font-family: 'Cinzel', serif; font-size: 15px; font-weight: 900; color: var(--gold-bright); text-align: center; }
-  .bal-pill { background: var(--bg-elevated); border: 1px solid var(--border-rune); border-radius: 10px; padding: 6px 10px; font-size: 12.5px; font-weight: 800; color: #fff; white-space: nowrap; }
-  .panel { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 13px; }
-  .wheel-wrap { position: relative; width: 248px; height: 248px; margin: 8px auto; }
-  #wheelCanvas { width: 248px; height: 248px; display: block; transition: transform 2.6s cubic-bezier(0.15, 0.85, 0.2, 1); }
-  .wheel-ptr { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-top: 22px solid var(--gold-bright); filter: drop-shadow(0 2px 6px #000); z-index: 4; }
-  .status-bar { text-align: center; font-size: 13px; font-weight: 700; min-height: 22px; color: var(--gold-bright); padding: 4px 0; }
-  .status-bar.win { color: #4ade80; }
-  .bet-row { display: flex; gap: 7px; margin-bottom: 8px; }
-  .bet-input-wrap { flex: 1; background: #0b0912; border: 1px solid var(--border-rune); border-radius: 11px; padding: 8px 11px; display: flex; align-items: center; }
-  .bet-input-wrap input { width: 100%; background: none; border: none; color: #fff; font-size: 16px; font-weight: 800; outline: none; }
-  .mod-btn { background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: var(--gold-bright); font-size: 12px; font-weight: 800; padding: 0 11px; border-radius: 10px; cursor: pointer; }
-  .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
-  .q-btn { background: #1f1a30; border: 1px solid var(--border-subtle); border-radius: 9px; padding: 7px 4px; color: #e2daf0; font-size: 11.5px; font-weight: 700; cursor: pointer; }
-  .action-btn { width: 100%; padding: 13px; border-radius: 12px; border: 1px solid rgba(255, 224, 150, 0.45); background: linear-gradient(135deg, #b45309 0%, #d97706 55%, #92400e 100%); color: #fff7e6; font-weight: 800; font-size: 14.5px; cursor: pointer; box-shadow: 0 4px 16px rgba(217, 119, 6, 0.4); }
-  .action-btn:disabled { opacity: 0.55; cursor: default; }
-  .bets-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-  .b-row { display: flex; justify-content: space-between; align-items: center; background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 9px; padding: 7px 10px; font-size: 12px; }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08060e" />
+  <title>ONEX — Разлом Бездны (LIVE)</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Montserrat:wght@600;700;800;900&family=Inter:wght@500;600;700;800&display=swap');
+
+    :root {
+      --bg-deep: #07050c;
+      --bg-panel: #13101e;
+      --bg-card: #191529;
+      --bg-input: #0c0914;
+      --bg-btn: #211b36;
+      --border-rune: rgba(212, 168, 83, 0.34);
+      --border-subtle: rgba(155, 114, 242, 0.18);
+      --gold: #e5b85c;
+      --gold-bright: #ffd982;
+      --arcane: #8b5cf6;
+      --blue-rift: #38bdf8;
+      --crimson: #ef4444;
+      --emerald: #22c55e;
+      --text-main: #f3effa;
+      --text-muted: #9289ab;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 0%, #1f113d 0%, #07050c 68%);
+      color: var(--text-main);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: clip;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100dvh;
+      padding: calc(10px + var(--safe-top)) 12px calc(28px + var(--safe-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    /* ===== TOPBAR ===== */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(19, 16, 30, 0.94);
+      border: 1px solid var(--border-rune);
+      border-radius: 14px;
+      padding: 10px 12px;
+      backdrop-filter: blur(10px);
+    }
+    .top-left, .top-right { display: flex; align-items: center; gap: 8px; }
+    .back-btn, .icon-btn {
+      text-decoration: none;
+      color: var(--gold-bright);
+      font-weight: 800;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(212, 168, 83, 0.12);
+      border: 1px solid var(--border-rune);
+      cursor: pointer;
+    }
+    .game-title {
+      font-family: 'Cinzel', serif;
+      font-size: 14px;
+      font-weight: 900;
+      color: var(--gold-bright);
+      letter-spacing: 0.6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .live-badge {
+      background: rgba(239, 68, 68, 0.22);
+      border: 1px solid rgba(239, 68, 68, 0.6);
+      color: #f87171;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 9px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 99px;
+    }
+    .bal-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-rune);
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-weight: 800;
+      font-size: 13.5px;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ===== MAIN GRID ===== */
+    .main-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      flex: 1;
+    }
+    .left-col, .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      min-width: 0;
+    }
+
+    /* ===== HISTORY PILLS ===== */
+    .hist-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 2px 0;
+    }
+    .hist-row::-webkit-scrollbar { display: none; }
+    .h-pill {
+      flex: 0 0 auto;
+      padding: 5px 10px;
+      border-radius: 9px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11.5px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+    }
+    .hp-shard1 { background: rgba(139, 92, 246, 0.22); border: 1px solid rgba(167, 139, 250, 0.5); color: #ddd6fe; }
+    .hp-shard2 { background: rgba(52, 211, 153, 0.18); border: 1px solid rgba(52, 211, 153, 0.5); color: #a7f3d0; }
+    .hp-blue   { background: rgba(56, 189, 248, 0.24); border: 1px solid rgba(56, 189, 248, 0.7); color: #7dd3fc; }
+    .hp-gold   { background: rgba(245, 158, 11, 0.26); border: 1px solid rgba(253, 224, 71, 0.75); color: #fde047; }
+    .hp-crimson{ background: rgba(239, 68, 68, 0.28); border: 1px solid rgba(252, 165, 165, 0.8); color: #fecaca; box-shadow: 0 0 10px rgba(239, 68, 68, 0.35); }
+
+    /* ===== ARENA (WHEEL + BONUS PORTAL) ===== */
+    .arena-card {
+      position: relative;
+      background: radial-gradient(circle at 50% 45%, #231445 0%, #0b0816 78%);
+      border: 1px solid var(--border-rune);
+      border-radius: 18px;
+      padding: 12px 10px 14px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75), inset 0 0 40px rgba(139, 92, 246, 0.18);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .phase-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 0 4px;
+    }
+    .phase-text {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: var(--gold-bright);
+    }
+    .phase-timer {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 13px;
+      font-weight: 900;
+      color: #fff;
+      background: rgba(12, 9, 20, 0.8);
+      border: 1px solid var(--border-subtle);
+      padding: 4px 10px;
+      border-radius: 99px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wheel-wrap {
+      position: relative;
+      width: 286px;
+      height: 286px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #wheelCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .wheel-pointer {
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 11px solid transparent;
+      border-right: 11px solid transparent;
+      border-top: 22px solid var(--gold-bright);
+      filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9));
+      z-index: 6;
+    }
+
+    /* Lightning Flash */
+    .lightning-flash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, rgba(255, 245, 180, 0.55), rgba(139, 92, 246, 0.25), transparent 75%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 15;
+      transition: opacity 0.22s ease;
+    }
+    .lightning-flash.strike { opacity: 1; }
+
+    /* ===== BONUS PORTAL OVERLAY (CHAIN PULL FROM THE ABYSS) ===== */
+    .bonus-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      background: radial-gradient(circle at 50% 60%, #2a104a 0%, #090612 85%);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 14px;
+      text-align: center;
+    }
+    .bonus-overlay.open { display: flex; }
+    .bonus-overlay.shaking { animation: riftShake 0.14s infinite; }
+    @keyframes riftShake {
+      0%, 100% { transform: translate(0, 0); }
+      25% { transform: translate(-2px, 1px); }
+      75% { transform: translate(2px, -1px); }
+    }
+
+    .bonus-title {
+      font-family: 'Cinzel', serif;
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--gold-bright);
+      letter-spacing: 1px;
+    }
+    .portal-pit {
+      position: relative;
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      border: 3px solid var(--arcane);
+      background: radial-gradient(circle at 50% 50%, #05030a 25%, #1e0b38 70%, #4c1d95 100%);
+      box-shadow: 0 0 40px rgba(139, 92, 246, 0.65), inset 0 0 30px #000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .portal-pit.blue { border-color: #38bdf8; box-shadow: 0 0 40px rgba(56, 189, 248, 0.65), inset 0 0 30px #000; }
+    .portal-pit.gold { border-color: #facc15; box-shadow: 0 0 44px rgba(250, 204, 21, 0.7), inset 0 0 30px #000; }
+    .portal-pit.crimson { border-color: #ef4444; box-shadow: 0 0 48px rgba(239, 68, 68, 0.8), inset 0 0 30px #000; }
+
+    .chain-line {
+      position: absolute;
+      top: 0;
+      width: 6px;
+      height: 55%;
+      background: repeating-linear-gradient(180deg, #ffd982 0px, #ffd982 8px, #523b18 8px, #523b18 14px);
+      border-radius: 4px;
+      transition: height 0.25s ease;
+    }
+    .bonus-reveal-mult {
+      position: relative;
+      z-index: 3;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 36px;
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 22px rgba(255, 217, 130, 0.9);
+      margin-top: 24px;
+    }
+    .bonus-creature {
+      font-family: 'Cinzel', serif;
+      font-size: 14px;
+      font-weight: 900;
+      color: #e9d5ff;
+    }
+    .tension-bar {
+      width: 82%;
+      height: 8px;
+      border-radius: 99px;
+      background: #1b142e;
+      overflow: hidden;
+      border: 1px solid rgba(255, 217, 130, 0.35);
+    }
+    .tension-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #facc15, #ef4444);
+      transition: width 0.1s linear;
+    }
+
+    /* ===== 5 BET SECTOR CARDS ===== */
+    .controls-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .sectors-top {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .sectors-bonus {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .sec-card {
+      position: relative;
+      border-radius: 13px;
+      padding: 11px 8px;
+      border: 1.5px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: transform 0.1s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .sec-card:active:not(:disabled) { transform: scale(0.96); }
+    .sec-card:disabled { opacity: 0.6; cursor: not-allowed; }
+    .sec-card .sc-name { font-family: 'Cinzel', serif; font-size: 11.5px; font-weight: 900; text-align: center; }
+    .sec-card .sc-pay { font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 800; opacity: 0.85; }
+    .sec-card .sc-my {
+      margin-top: 2px;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--gold-bright);
+      background: rgba(212, 168, 83, 0.16);
+      padding: 2px 7px;
+      border-radius: 99px;
+      display: none;
+    }
+    .sec-card.has-bet .sc-my { display: inline-block; }
+
+    .sec-card.s-shard1 { border-color: rgba(167, 139, 250, 0.5); background: linear-gradient(155deg, rgba(139, 92, 246, 0.2), #120d22); }
+    .sec-card.s-shard2 { border-color: rgba(52, 211, 153, 0.5); background: linear-gradient(155deg, rgba(16, 185, 129, 0.18), #0d1c19); }
+    .sec-card.s-blue   { border-color: rgba(56, 189, 248, 0.65); background: linear-gradient(155deg, rgba(14, 165, 233, 0.24), #0c1829); }
+    .sec-card.s-gold   { border-color: rgba(250, 204, 21, 0.7); background: linear-gradient(155deg, rgba(217, 119, 6, 0.28), #211608); }
+    .sec-card.s-crimson{ border-color: rgba(239, 68, 68, 0.75); background: linear-gradient(155deg, rgba(220, 38, 38, 0.3), #240a10); }
+
+    .sec-card.winner {
+      box-shadow: 0 0 22px rgba(74, 222, 128, 0.75) !important;
+      border-color: #4ade80 !important;
+    }
+
+    .boost-tag {
+      position: absolute;
+      top: -8px;
+      right: 6px;
+      background: linear-gradient(135deg, #fde047, #f59e0b);
+      color: #1c1002;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 99px;
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.85);
+      display: none;
+    }
+    .sec-card.boosted .boost-tag { display: inline-block; }
+
+    /* Bet input & quick buttons */
+    .bet-box-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 12px;
+      padding: 6px 12px;
+      min-height: 46px;
+    }
+    .bet-box-row span { font-weight: 900; color: var(--gold-bright); font-size: 16px; }
+    .bet-box-row input {
+      flex: 1;
+      background: none;
+      border: none;
+      color: #fff;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 17px;
+      font-weight: 800;
+      outline: none;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .q-btn {
+      background: var(--bg-btn);
+      border: 1px solid rgba(155, 114, 242, 0.16);
+      color: #d6cef0;
+      border-radius: 9px;
+      padding: 8px 2px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .q-btn:hover { background: #2b2345; border-color: var(--border-rune); color: var(--gold-bright); }
+
+    /* ===== LIVE PLAYERS ===== */
+    .players-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pl-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+    .pl-hdr strong { color: var(--gold-bright); }
+    .pl-list { display: flex; flex-direction: column; gap: 6px; }
+    .pl-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(12, 9, 20, 0.72);
+      border: 1px solid rgba(155, 114, 242, 0.14);
+      border-radius: 11px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .pl-row.won { border-color: rgba(34, 197, 94, 0.45); background: rgba(20, 48, 34, 0.45); }
+    .pl-left { display: flex; align-items: center; gap: 8px; }
+    .pl-ava { width: 24px; height: 24px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-rune); }
+    .pl-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .pl-name { font-weight: 700; color: #d6cee8; }
+    .pl-right { text-align: right; font-variant-numeric: tabular-nums; font-weight: 800; }
+    .pl-win { color: #4ade80; font-size: 11.5px; }
+
+    /* ===== RULES MODAL & TOASTS ===== */
+    .rules-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9998;
+      background: rgba(5, 4, 10, 0.8);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .rules-backdrop.open { display: flex; }
+    .rules-box {
+      width: 100%;
+      max-width: 390px;
+      background: linear-gradient(180deg, #171326 0%, #0f0c18 100%);
+      border: 1.5px solid var(--border-rune);
+      border-radius: 18px;
+      padding: 18px 16px;
+    }
+    .rules-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .rules-head h3 { font-family: 'Cinzel', serif; font-size: 16px; color: var(--gold-bright); }
+    .rules-body { font-size: 12.5px; line-height: 1.55; color: #dcd3ec; display: flex; flex-direction: column; gap: 8px; }
+    .rules-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+
+    .toast-stack {
+      position: fixed;
+      top: calc(14px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: calc(100% - 24px);
+      max-width: 380px;
+      pointer-events: none;
+    }
+    .onex-toast {
+      padding: 11px 14px;
+      border-radius: 13px;
+      background: rgba(19, 16, 30, 0.96);
+      border: 1px solid var(--border-rune);
+      color: #f3effa;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      transform: translateY(-10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .onex-toast.show { opacity: 1; transform: translateY(0); }
+    .onex-toast.ok { border-color: rgba(34, 197, 94, 0.65); }
+    .onex-toast.err { border-color: rgba(239, 68, 68, 0.65); }
+
+    /* ===== PC ADAPTATION (>= 860px) ===== */
+    @media (min-width: 860px) {
+      .app { max-width: 1140px; padding: 18px 24px 36px; gap: 16px; }
+      .main-grid { display: grid; grid-template-columns: 1.35fr 0.9fr; gap: 18px; align-items: start; }
+      .wheel-wrap { width: 340px; height: 340px; }
+      .pl-list { max-height: 580px; overflow-y: auto; padding-right: 4px; }
+    }
+  </style>
 </head>
 <body>
-<div class="shell">
-  <div class="topbar">
-    <a class="back-btn" href="index.html">‹ Главная</a>
-    <div class="game-title">Оракул Тьмы • Раунд #<span id="roundIdVal">1</span></div>
-    <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
-  </div>
+  <div class="toast-stack" id="toastStack"></div>
 
-  <div class="panel">
-    <div class="wheel-wrap">
-      <div class="wheel-ptr"></div>
-      <canvas id="wheelCanvas" width="248" height="248"></canvas>
+  <div class="app">
+    <header class="topbar">
+      <div class="top-left">
+        <a href="index.html" class="back-btn">‹ Назад</a>
+        <div class="game-title">РАЗЛОМ БЕЗДНЫ <span class="live-badge">LIVE</span></div>
+      </div>
+      <div class="top-right">
+        <button class="icon-btn" title="Правила игры" onclick="openRules()">?</button>
+        <button id="soundBtn" class="icon-btn" title="Звук" onclick="toggleSound()">🔊</button>
+        <div class="bal-pill"><span id="balVal">0.00</span> ₽</div>
+      </div>
+    </header>
+
+    <div class="main-grid">
+      <div class="left-col">
+        <div class="hist-row" id="histRow"></div>
+
+        <section class="arena-card">
+          <div class="lightning-flash" id="lightningFlash"></div>
+
+          <div class="phase-banner">
+            <span class="phase-text" id="phaseText">ПРИЁМ СТАВОК</span>
+            <span class="phase-timer" id="phaseTimer">12.0с</span>
+          </div>
+
+          <div class="wheel-wrap">
+            <div class="wheel-pointer"></div>
+            <canvas id="wheelCanvas" width="360" height="360"></canvas>
+          </div>
+
+          <!-- Бонусная сцена: вытяжка существа из Разлома -->
+          <div class="bonus-overlay" id="bonusOverlay">
+            <div class="bonus-title" id="bonusTitle">СИНИЙ РАЗЛОМ • ВЫТЯЖКА</div>
+            <div class="portal-pit" id="portalPit">
+              <div class="chain-line" id="chainLine"></div>
+              <div class="bonus-reveal-mult" id="bonusMultVal">...</div>
+            </div>
+            <div class="bonus-creature" id="bonusCreature">Цепь натягивается в глубине...</div>
+            <div class="tension-bar"><div class="tension-fill" id="tensionFill"></div></div>
+          </div>
+        </section>
+
+        <section class="controls-card">
+          <div class="sectors-top">
+            <button class="sec-card s-shard1" id="sec-shard1" onclick="placeRiftBet('shard1')">
+              <span class="boost-tag" id="boost-shard1">⚡ x2</span>
+              <span class="sc-name">ОСКОЛОК I</span>
+              <span class="sc-pay">x2</span>
+              <span class="sc-my" id="my-shard1">0 ₽</span>
+            </button>
+            <button class="sec-card s-shard2" id="sec-shard2" onclick="placeRiftBet('shard2')">
+              <span class="boost-tag" id="boost-shard2">⚡ x2</span>
+              <span class="sc-name">ОСКОЛОК II</span>
+              <span class="sc-pay">x2</span>
+              <span class="sc-my" id="my-shard2">0 ₽</span>
+            </button>
+          </div>
+
+          <div class="sectors-bonus">
+            <button class="sec-card s-blue" id="sec-blue" onclick="placeRiftBet('blue')">
+              <span class="boost-tag" id="boost-blue">⚡ x2</span>
+              <span class="sc-name">СИНИЙ</span>
+              <span class="sc-pay">x4–x40</span>
+              <span class="sc-my" id="my-blue">0 ₽</span>
+            </button>
+            <button class="sec-card s-gold" id="sec-gold" onclick="placeRiftBet('gold')">
+              <span class="boost-tag" id="boost-gold">⚡ x2</span>
+              <span class="sc-name">ЗОЛОТОЙ</span>
+              <span class="sc-pay">x15–x150</span>
+              <span class="sc-my" id="my-gold">0 ₽</span>
+            </button>
+            <button class="sec-card s-crimson" id="sec-crimson" onclick="placeRiftBet('crimson')">
+              <span class="boost-tag" id="boost-crimson">⚡ x2</span>
+              <span class="sc-name">БАГРОВЫЙ</span>
+              <span class="sc-pay">x40–x500</span>
+              <span class="sc-my" id="my-crimson">0 ₽</span>
+            </button>
+          </div>
+
+          <div class="bet-box-row">
+            <span>₽</span>
+            <input type="number" id="betInput" min="1" max="100" step="1" value="10" oninput="clampBetLive()" />
+          </div>
+
+          <div class="quick-grid">
+            <button class="q-btn" onclick="setBet(1)">Мин</button>
+            <button class="q-btn" onclick="addBet(5)">+5 ₽</button>
+            <button class="q-btn" onclick="addBet(10)">+10 ₽</button>
+            <button class="q-btn" onclick="addBet(25)">+25 ₽</button>
+            <button class="q-btn" onclick="addBet(50)">+50 ₽</button>
+
+            <button class="q-btn" onclick="setBet(100)">Макс</button>
+            <button class="q-btn" onclick="mulBet(2)">x2</button>
+            <button class="q-btn" onclick="mulBet(0.5)">1/2</button>
+            <button class="q-btn" onclick="setAllIn()">На все</button>
+            <button class="q-btn" onclick="setBet(10)">Сброс</button>
+          </div>
+        </section>
+      </div>
+
+      <div class="right-col">
+        <section class="players-card">
+          <div class="pl-hdr">
+            <span>Игроки в раунде #<span id="roundNum">1</span></span>
+            <strong id="playersTotalBank">0 ₽</strong>
+          </div>
+          <div class="pl-list" id="playersList">
+            <div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">Пока нет ставок в этом раунде</div>
+          </div>
+        </section>
+      </div>
     </div>
-    <div class="status-bar" id="statusBar">Общий раунд • Ставки принимаются</div>
   </div>
 
-  <div class="panel">
-    <div class="bet-row">
-      <div class="bet-input-wrap"><input type="number" id="betInput" min="1" max="100000" value="10"><span style="color:var(--gold);font-weight:800;">₽</span></div>
-      <button class="mod-btn" onclick="modBet(0.5)">/2</button>
-      <button class="mod-btn" onclick="modBet(2)">x2</button>
+  <div class="rules-backdrop" id="rulesModal" onclick="closeRules()">
+    <div class="rules-box" onclick="event.stopPropagation()">
+      <div class="rules-head">
+        <h3>Правила «Разлом Бездны» (LIVE)</h3>
+        <button class="icon-btn" style="padding:4px 10px;" onclick="closeRules()">×</button>
+      </div>
+      <div class="rules-body">
+        <p>Общий лайв-раунд для всех игроков! За 12 секунд поставь на один или несколько секторов:</p>
+        <ul>
+          <li><b>Осколок I / II:</b> частые сектора с базовой выплатой <b>x2</b>.</li>
+          <li><b>Синий / Золотой / Багровый Разлом:</b> запускают бонусную вытяжку существа из Бездны с иксами до <b>x500</b>!</li>
+          <li><b>Удар Бездны (⚡):</b> перед вращением 1–3 случайных сектора получают молнию до <b>x10</b>, которая умножает итоговый выигрыш.</li>
+          <li><b>Ставка:</b> от 1 ₽ до 100 ₽ на сектор.</li>
+        </ul>
+      </div>
     </div>
-    <div class="quick-row">
-      <button class="q-btn" onclick="setBet(10)">10 ₽</button>
-      <button class="q-btn" onclick="setBet(50)">50 ₽</button>
-      <button class="q-btn" onclick="setBet(100)">100 ₽</button>
-      <button class="q-btn" onclick="setBet(500)">500 ₽</button>
-    </div>
-    <button class="action-btn" id="betBtn" onclick="placeSharedBet()">Поставить в общий раунд</button>
   </div>
 
-  <div class="panel">
-    <div style="font-size:12px;font-weight:800;color:var(--gold-bright);">Игроки в общем раунде (<span id="playersCnt">0</span>)</div>
-    <div class="bets-list" id="betsList"></div>
-  </div>
-</div>
-<script>
-  const WHEEL_SECTORS = [0, 1.5, 0, 2.0, 0, 3.0, 0, 1.5, 0, 2.0, 0, 5.0];
-  let curDeg = 0, lastAnimatedRound = -1;
+  <script>
+    const WHEEL_SEGMENTS = [
+      'crimson',
+      'shard1', 'shard2', 'shard1', 'shard2', 'blue',
+      'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
+      'blue', 'shard2', 'shard1', 'shard2', 'shard1',
+      'gold',
+      'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
+      'blue', 'shard1', 'shard2', 'shard1', 'shard2',
+      'shard1', 'shard2', 'shard1', 'shard2', 'shard1'
+    ];
+    const SEG_COLORS = {
+      shard1:  { fill: '#4c1d95', label: 'I',  text: '#ddd6fe' },
+      shard2:  { fill: '#065f46', label: 'II', text: '#a7f3d0' },
+      blue:    { fill: '#0284c7', label: '★',  text: '#e0f2fe' },
+      gold:    { fill: '#d97706', label: '✦',  text: '#fef08a' },
+      crimson: { fill: '#dc2626', label: '♛',  text: '#fee2e2' }
+    };
+    const SECTOR_NAMES = {
+      shard1: 'Осколок I',
+      shard2: 'Осколок II',
+      blue: 'Синий Разлом',
+      gold: 'Золотой Разлом',
+      crimson: 'Багровый Разлом'
+    };
 
-  function getToken() {
-    try {
-      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-      return localStorage.getItem('onex_session_token') || st.sessionToken || '';
-    } catch (e) { return ''; }
-  }
-  function syncBalanceUI(user) {
-    if (!user) return;
-    const total = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
-    document.getElementById('balVal').textContent = total.toFixed(2);
-  }
-  function setBet(v) { document.getElementById('betInput').value = v; }
-  function modBet(f) {
-    const el = document.getElementById('betInput');
-    el.value = Math.max(1, Math.min(100000, Math.round((Number(el.value) || 10) * f)));
-  }
-  function drawWheel() {
-    const c = document.getElementById('wheelCanvas');
-    const ctx = c.getContext('2d');
-    const n = WHEEL_SECTORS.length, arc = (Math.PI * 2) / n, R = 120, cx = 124, cy = 124;
-    ctx.clearRect(0, 0, 248, 248);
-    WHEEL_SECTORS.forEach((m, i) => {
-      const a0 = -Math.PI/2 + i * arc, a1 = a0 + arc;
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a0, a1); ctx.closePath();
-      ctx.fillStyle = m === 0 ? '#181426' : m >= 5 ? '#b45309' : m >= 3 ? '#9f1239' : m >= 2 ? '#6d28d9' : '#15803d';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(229,184,92,0.55)'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a0 + arc/2);
-      ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Inter'; ctx.textAlign = 'right';
-      ctx.fillText(m + 'x', R - 12, 4);
-      ctx.restore();
-    });
-    ctx.beginPath(); ctx.arc(cx, cy, 24, 0, Math.PI * 2);
-    ctx.fillStyle = '#0d0a16'; ctx.fill(); ctx.strokeStyle = '#ffd982'; ctx.lineWidth = 2; ctx.stroke();
-  }
+    function getSessionToken() {
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        return localStorage.getItem('onex_session_token') || st.sessionToken || '';
+      } catch (e) {
+        return localStorage.getItem('onex_session_token') || '';
+      }
+    }
 
-  async function loadMe() {
-    const tok = getToken();
-    if (!tok) return;
-    try {
-      const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
-      const d = await res.json();
-      if (d && d.ok && d.user) syncBalanceUI(d.user);
-    } catch (e) {}
-  }
+    let myUserId = null;
+    let currentBalance = 0;
+    let state = {
+      roundId: 1,
+      phase: 'betting',
+      phaseElapsedMs: 0,
+      betLeftMs: 12000,
+      boosts: {},
+      winIndex: 1,
+      winSector: 'shard1',
+      bonusBaseMult: 1,
+      bonusCreature: '',
+      finalMult: 2,
+      history: [],
+      bets: []
+    };
 
-  async function placeSharedBet() {
-    if (!getToken()) { alert('Войдите в аккаунт на главной странице'); return; }
-    const amt = Number(document.getElementById('betInput').value || 0);
-    if (amt < 1) return;
-    const res = await fetch('/api/wheel/bet', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-session-token': getToken() },
-      body: JSON.stringify({ amount: amt })
-    });
-    const d = await res.json();
-    if (!d.ok) { alert(d.error || 'Ошибка ставки'); return; }
-    if (d.user) syncBalanceUI(d.user);
-    pollSharedWheel();
-  }
+    let lastPhase = '';
+    let lastRoundId = -1;
+    let wheelAngle = 0;
+    let spinStartAngle = 0;
+    let spinTargetAngle = 0;
+    let spinStartPerf = 0;
 
-  async function pollSharedWheel() {
-    try {
-      const res = await fetch('/api/wheel/state');
-      const d = await res.json();
-      if (!d || !d.ok) return;
-      document.getElementById('roundIdVal').textContent = d.roundId;
-      const st = document.getElementById('statusBar');
-      const btn = document.getElementById('betBtn');
-      if (d.phase === 'countdown') {
-        btn.disabled = false;
-        st.className = 'status-bar';
-        st.textContent = `Приём ставок: ${(d.countdownLeftMs / 1000).toFixed(1)}с`;
-      } else if (d.phase === 'spinning') {
-        btn.disabled = true;
-        st.className = 'status-bar';
-        st.textContent = 'Оракул крутится для всех игроков...';
-        if (lastAnimatedRound !== d.roundId) {
-          lastAnimatedRound = d.roundId;
-          const segDeg = 360 / WHEEL_SECTORS.length;
-          const targetAngle = 360 - (d.sector * segDeg + segDeg / 2);
-          curDeg = curDeg - (curDeg % 360) + 360 * 5 + targetAngle;
-          document.getElementById('wheelCanvas').style.transform = `rotate(${curDeg}deg)`;
+    let soundMuted = localStorage.getItem('onex_rift_muted') === '1';
+    let audioCtx = null;
+    function updateSoundUI() {
+      const btn = document.getElementById('soundBtn');
+      if (btn) btn.textContent = soundMuted ? '🔇' : '🔊';
+    }
+    updateSoundUI();
+    function toggleSound() {
+      soundMuted = !soundMuted;
+      localStorage.setItem('onex_rift_muted', soundMuted ? '1' : '0');
+      updateSoundUI();
+    }
+    function playTone(f1, f2, dur, type = 'sine', vol = 0.06) {
+      if (soundMuted) return;
+      try {
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
         }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        if (!audioCtx) return;
+        const t = audioCtx.currentTime;
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(f1, t);
+        o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start(t);
+        o.stop(t + dur);
+      } catch (e) {}
+    }
+
+    function showToast(msg, type = 'info') {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const el = document.createElement('div');
+      el.className = `onex-toast ${type}`;
+      el.textContent = msg;
+      stack.appendChild(el);
+      requestAnimationFrame(() => el.classList.add('show'));
+      setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 220); }, 2500);
+    }
+
+    function openRules() { document.getElementById('rulesModal').classList.add('open'); }
+    function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
+
+    function syncUserBalance(user) {
+      if (!user) return;
+      if (user.id) myUserId = user.id;
+      currentBalance = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
+      document.getElementById('balVal').textContent = currentBalance.toFixed(2);
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        st.realBalance = Number(user.realBalance || 0);
+        st.bonusBalance = Number(user.bonusBalance || 0);
+        localStorage.setItem('onex_state_v3', JSON.stringify(st));
+      } catch (e) {}
+    }
+
+    try {
+      const cached = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      if (cached && cached.loggedIn) {
+        currentBalance = Number(cached.realBalance || 0) + Number(cached.bonusBalance || 0);
+        document.getElementById('balVal').textContent = currentBalance.toFixed(2);
+        if (cached.serverId) myUserId = cached.serverId;
+      }
+    } catch (e) {}
+
+    function setBet(v) { document.getElementById('betInput').value = Math.max(1, Math.min(100, Math.floor(v))); }
+    function clampBetLive() {
+      const inp = document.getElementById('betInput');
+      if (Number(inp.value || 0) > 100) inp.value = 100;
+    }
+    function addBet(d) { setBet(Number(document.getElementById('betInput').value || 0) + d); }
+    function mulBet(f) { setBet(Math.round(Number(document.getElementById('betInput').value || 1) * f)); }
+    function setAllIn() { setBet(Math.max(1, Math.min(100, Math.floor(currentBalance)))); }
+
+    async function placeRiftBet(sector) {
+      if (state.phase !== 'betting') {
+        showToast('Ставки принимаются только во время отсчёта', 'err');
+        return;
+      }
+      const tok = getSessionToken();
+      if (!tok) { showToast('Сначала войдите в аккаунт на главной странице', 'err'); return; }
+      const amt = Number(document.getElementById('betInput').value || 0);
+      if (amt < 1 || amt > 100) { showToast('Ставка от 1 ₽ до 100 ₽', 'err'); return; }
+
+      try {
+        const res = await fetch('/api/rift/bet', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-session-token': tok },
+          body: JSON.stringify({ sector, amount: amt })
+        });
+        const r = await res.json();
+        if (!r || !r.ok) {
+          showToast((r && r.error) || 'Ошибка ставки', 'err');
+          return;
+        }
+        playTone(440, 620, 0.07, 'triangle', 0.06);
+        syncUserBalance(r.user);
+        await pollRift();
+      } catch (e) {}
+    }
+
+    async function pollRift() {
+      try {
+        const res = await fetch('/api/rift/state?t=' + Date.now(), { cache: 'no-store' });
+        const d = await res.json();
+        if (!d || !d.ok) return;
+
+        const phaseChanged = (d.phase !== lastPhase || d.roundId !== lastRoundId);
+        state = d;
+
+        if (phaseChanged) {
+          lastPhase = d.phase;
+          lastRoundId = d.roundId;
+
+          if (d.phase === 'lightning') {
+            playTone(180, 70, 0.25, 'sawtooth', 0.05);
+            const fl = document.getElementById('lightningFlash');
+            if (fl) {
+              fl.classList.add('strike');
+              setTimeout(() => fl.classList.remove('strike'), 340);
+            }
+          } else if (d.phase === 'spinning') {
+            const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
+            // Pointer is at -PI/2 (top). Center of winIndex is winIndex * segArc + segArc/2
+            const targetMod = ((-Math.PI / 2) - (d.winIndex * segArc + segArc / 2)) % (Math.PI * 2);
+            const normTarget = (targetMod + Math.PI * 4) % (Math.PI * 2);
+            const baseTurns = Math.floor(wheelAngle / (Math.PI * 2)) * (Math.PI * 2) + Math.PI * 2 * 5;
+            spinStartAngle = wheelAngle;
+            spinTargetAngle = baseTurns + normTarget;
+            spinStartPerf = performance.now() - Number(d.phaseElapsedMs || 0);
+          } else if (d.phase === 'result') {
+            loadMe();
+            const myRow = (d.bets || []).find(b => b.userId === myUserId);
+            if (myRow && myRow.win > 0) {
+              playTone(620, 980, 0.2, 'sine', 0.08);
+              showToast(`Выигрыш +${Number(myRow.win).toFixed(2)} ₽ (x${d.finalMult})`, 'ok');
+            }
+          }
+        }
+
+        renderStaticUI();
+      } catch (e) {}
+    }
+
+    function renderStaticUI() {
+      document.getElementById('roundNum').textContent = String(state.roundId);
+
+      // Phase banner
+      const pTxt = document.getElementById('phaseText');
+      const pTim = document.getElementById('phaseTimer');
+      if (state.phase === 'betting') {
+        pTxt.textContent = 'ПРИЁМ СТАВОК';
+        pTim.textContent = (Number(state.betLeftMs || 0) / 1000).toFixed(1) + 'с';
+      } else if (state.phase === 'lightning') {
+        pTxt.textContent = '⚡ УДАР БЕЗДНЫ!';
+        pTim.textContent = 'БУСТ';
+      } else if (state.phase === 'spinning') {
+        pTxt.textContent = 'ВРАЩЕНИЕ КОЛЕСА...';
+        pTim.textContent = 'LIVE';
+      } else if (state.phase === 'bonus') {
+        pTxt.textContent = 'ВЫТЯЖКА ИЗ РАЗЛОМА!';
+        pTim.textContent = 'БОНУС';
       } else {
-        btn.disabled = true;
-        st.className = d.mult > 0 ? 'status-bar win' : 'status-bar';
-        st.textContent = `Выпал сектор ${d.mult}x`;
+        pTxt.textContent = `ВЫПАЛ: ${SECTOR_NAMES[state.winSector] || ''} (x${state.finalMult})`;
+        pTim.textContent = 'ИТОГ';
       }
 
-      const bets = d.bets || [];
-      document.getElementById('playersCnt').textContent = bets.length;
-      document.getElementById('betsList').innerHTML = bets.map(b =>
-        `<div class="b-row"><span><b>${b.username}</b> • ${b.amount} ₽</span><span style="color:${b.win>0?'#4ade80':'var(--gold-bright)'};font-weight:800;">${d.phase==='result'?(b.win>0?`+${Number(b.win).toFixed(2)} ₽`:'0 ₽'):'...'}</span></div>`
-      ).join('');
-      loadMe();
-    } catch (e) {}
-  }
+      // Bonus overlay
+      const bOv = document.getElementById('bonusOverlay');
+      if (state.phase === 'bonus') {
+        bOv.classList.add('open');
+        const pit = document.getElementById('portalPit');
+        pit.className = 'portal-pit ' + state.winSector;
+        document.getElementById('bonusTitle').textContent = (SECTOR_NAMES[state.winSector] || 'РАЗЛОМ').toUpperCase() + ' • ВЫТЯЖКА';
+        const progress = Math.min(1, Number(state.phaseElapsedMs || 0) / 4200);
+        document.getElementById('tensionFill').style.width = Math.round(progress * 100) + '%';
+        document.getElementById('chainLine').style.height = (62 - progress * 45) + '%';
+        if (progress < 0.72) {
+          bOv.classList.add('shaking');
+          document.getElementById('bonusMultVal').textContent = '...';
+          document.getElementById('bonusCreature').textContent = 'Цепь натягивается в глубине...';
+        } else {
+          bOv.classList.remove('shaking');
+          document.getElementById('bonusMultVal').textContent = 'x' + state.finalMult;
+          document.getElementById('bonusCreature').textContent = state.bonusCreature || 'Существо Бездны';
+        }
+      } else {
+        bOv.classList.remove('open', 'shaking');
+      }
 
-  drawWheel();
-  pollSharedWheel();
-  setInterval(pollSharedWheel, 300);
-</script>
-</body></html>
+      // History pills
+      document.getElementById('histRow').innerHTML = (state.history || []).map(h =>
+        `<div class="h-pill hp-${h.sector}">x${h.mult}</div>`
+      ).join('');
+
+      // Sector cards
+      const myBetObj = (state.bets || []).find(b => b.userId === myUserId);
+      ['shard1', 'shard2', 'blue', 'gold', 'crimson'].forEach(sec => {
+        const card = document.getElementById('sec-' + sec);
+        const myEl = document.getElementById('my-' + sec);
+        const boostEl = document.getElementById('boost-' + sec);
+        if (!card) return;
+        card.disabled = (state.phase !== 'betting');
+        const myAmt = myBetObj && myBetObj.sectors ? Number(myBetObj.sectors[sec] || 0) : 0;
+        card.classList.toggle('has-bet', myAmt > 0);
+        if (myEl) myEl.textContent = myAmt + ' ₽';
+
+        const bMult = Number((state.boosts && state.boosts[sec]) || 0);
+        card.classList.toggle('boosted', bMult > 1);
+        if (boostEl && bMult > 1) boostEl.textContent = '⚡ x' + bMult;
+
+        card.classList.toggle('winner', state.phase === 'result' && state.winSector === sec);
+      });
+
+      // Live players
+      const betsArr = state.bets || [];
+      const totalBank = betsArr.reduce((s, x) => s + Number(x.totalBet || 0), 0);
+      document.getElementById('playersTotalBank').textContent = Math.round(totalBank) + ' ₽';
+      const pList = document.getElementById('playersList');
+      if (!betsArr.length) {
+        pList.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">Пока нет ставок в этом раунде</div>';
+      } else {
+        pList.innerHTML = betsArr.map(b => {
+          const pub = String(b.publicId || (100000 + Number(b.userId || 0)));
+          const masked = pub.slice(0, 3) + '****';
+          const isMe = myUserId && b.userId === myUserId;
+          return `
+            <div class="pl-row ${b.win > 0 ? 'won' : ''}">
+              <div class="pl-left">
+                <span class="pl-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
+                <span class="pl-name">${masked}${isMe ? ' (Вы)' : ''}</span>
+              </div>
+              <div class="pl-right">
+                <div>${Number(b.totalBet).toFixed(0)} ₽</div>
+                ${b.win > 0 ? `<div class="pl-win">+${Number(b.win).toFixed(2)} ₽</div>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // ===== WHEEL CANVAS RENDERER =====
+    const wCanvas = document.getElementById('wheelCanvas');
+    const wCtx = wCanvas.getContext('2d');
+
+    function drawWheel(now) {
+      if (state.phase === 'spinning') {
+        const elapsed = Math.max(0, now - spinStartPerf);
+        const t = Math.min(1, elapsed / 4500);
+        const easeOut = 1 - Math.pow(1 - t, 3.4);
+        wheelAngle = spinStartAngle + (spinTargetAngle - spinStartAngle) * easeOut;
+      } else if (state.phase === 'betting') {
+        wheelAngle += 0.002;
+      }
+
+      const cx = wCanvas.width / 2;
+      const cy = wCanvas.height / 2;
+      const R = cx - 10;
+      const n = WHEEL_SEGMENTS.length;
+      const arc = (Math.PI * 2) / n;
+
+      wCtx.clearRect(0, 0, wCanvas.width, wCanvas.height);
+
+      // Outer glowing rim
+      wCtx.beginPath();
+      wCtx.arc(cx, cy, R + 5, 0, Math.PI * 2);
+      wCtx.strokeStyle = 'rgba(229, 184, 92, 0.55)';
+      wCtx.lineWidth = 4;
+      wCtx.stroke();
+
+      for (let i = 0; i < n; i++) {
+        const sec = WHEEL_SEGMENTS[i];
+        const cfg = SEG_COLORS[sec];
+        const startA = wheelAngle + i * arc;
+        const endA = startA + arc;
+        const isBoosted = Boolean(state.boosts && state.boosts[sec]);
+
+        wCtx.beginPath();
+        wCtx.moveTo(cx, cy);
+        wCtx.arc(cx, cy, R, startA, endA);
+        wCtx.closePath();
+        wCtx.fillStyle = cfg.fill;
+        wCtx.fill();
+        wCtx.strokeStyle = isBoosted ? '#fde047' : 'rgba(10, 7, 18, 0.85)';
+        wCtx.lineWidth = isBoosted ? 2.2 : 1.2;
+        wCtx.stroke();
+
+        // Label
+        wCtx.save();
+        wCtx.translate(cx, cy);
+        wCtx.rotate(startA + arc / 2);
+        wCtx.textAlign = 'right';
+        wCtx.textBaseline = 'middle';
+        wCtx.fillStyle = isBoosted ? '#fde047' : cfg.text;
+        wCtx.font = '900 11px Montserrat, sans-serif';
+        wCtx.fillText(isBoosted ? '⚡' : cfg.label, R - 10, 0);
+        wCtx.restore();
+      }
+
+      // Center hub
+      wCtx.beginPath();
+      wCtx.arc(cx, cy, 34, 0, Math.PI * 2);
+      wCtx.fillStyle = '#120d22';
+      wCtx.fill();
+      wCtx.strokeStyle = '#ffd982';
+      wCtx.lineWidth = 3;
+      wCtx.stroke();
+
+      wCtx.fillStyle = '#ffd982';
+      wCtx.font = '900 12px Cinzel, serif';
+      wCtx.textAlign = 'center';
+      wCtx.textBaseline = 'middle';
+      wCtx.fillText('ONEX', cx, cy);
+
+      requestAnimationFrame(drawWheel);
+    }
+
+    async function loadMe() {
+      const tok = getSessionToken();
+      if (!tok) return;
+      try {
+        const res = await fetch('/api/me', { headers: { 'x-session-token': tok } });
+        const d = await res.json();
+        if (d && d.ok && d.user) syncUserBalance(d.user);
+      } catch (e) {}
+    }
+
+    loadMe();
+    pollRift();
+    setInterval(pollRift, 250);
+    setInterval(loadMe, 6000);
+    requestAnimationFrame(drawWheel);
+  </script>
+</body>
+</html>
