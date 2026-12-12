@@ -2899,20 +2899,20 @@ const RIFT_WHEEL_SEGMENTS = [
   'orange',
   'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
   'blue',
-  'shard2', 'shard1', 'shard2', 'shard1',
-  'blue',
   'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
-  'orange',
-  'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
   'blue',
-  'shard2', 'shard1', 'shard2', 'shard1', 'shard2'
-]; // 41 segments: 1 red, 2 orange, 4 blue, 17 shard1, 17 shard2
+  'shard1', 'shard2', 'shard1', 'shard2', 'shard1',
+  'orange',
+  'shard2', 'shard1', 'shard2', 'shard1', 'shard2',
+  'blue',
+  'shard1', 'shard2', 'shard1', 'shard2', 'shard1'
+]; // 42 segments: 7 bonus sectors spaced evenly (~7 sectors apart) + 35 shard1/shard2
 
 const RIFT_ALLOWED_SECTORS = ['shard1', 'shard2', 'blue', 'orange', 'red'];
 const RIFT_MAX_BET = { shard1: 500, shard2: 500, blue: 100, orange: 100, red: 100 };
 const RIFT_BET_MS = 10000;
 const RIFT_LIGHTNING_MS = 3400;
-const RIFT_BONUS_MS = 13000;
+const RIFT_BONUS_MS = 6500;
 const RIFT_RESULT_MS = 3200;
 
 const GLOBAL_RIFT = {
