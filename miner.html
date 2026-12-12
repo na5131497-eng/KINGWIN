@@ -390,11 +390,22 @@
       cursor: not-allowed;
     }
 
-    /* Seals selector row: 3 | 5 | 10 | Изменить */
+    /* Seals selector row: 2 | 3 | 5 | 10 | 24 */
     .seals-row {
       display: grid;
-      grid-template-columns: 1fr 1fr 1fr 1.6fr;
-      gap: 8px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 7px;
+    }
+    .tile.trap-hit {
+      border-color: #ff4d4d !important;
+      box-shadow: 0 0 24px rgba(255, 50, 50, 0.85), inset 0 0 16px rgba(255, 80, 80, 0.55) !important;
+      animation: trapShake 0.35s ease;
+    }
+    @keyframes trapShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      50% { transform: translateX(4px); }
+      75% { transform: translateX(-3px); }
     }
     .seal-btn {
       background: var(--bg-input);
@@ -694,16 +705,11 @@
           </div>
 
           <div class="seals-row">
+            <button class="seal-btn" id="sealBtn-2" onclick="selectSeals(2)">2</button>
             <button class="seal-btn active" id="sealBtn-3" onclick="selectSeals(3)">3</button>
             <button class="seal-btn" id="sealBtn-5" onclick="selectSeals(5)">5</button>
             <button class="seal-btn" id="sealBtn-10" onclick="selectSeals(10)">10</button>
-            <button class="seal-btn" id="sealBtn-custom" onclick="toggleCustomSeals()">Изменить</button>
-          </div>
-
-          <div class="custom-seal-box" id="customSealBox">
-            <label for="customSealInput">Печатей (2–24):</label>
-            <input type="number" id="customSealInput" min="2" max="24" value="3" />
-            <button class="custom-seal-apply" onclick="applyCustomSeals()">ОК</button>
+            <button class="seal-btn" id="sealBtn-24" onclick="selectSeals(24)">24</button>
           </div>
 
           <div class="quick-grid">
@@ -969,7 +975,7 @@
       const betInp = document.getElementById('betInput');
       if (betInp) betInp.disabled = roundActive;
 
-      ['3', '5', '10', 'custom'].forEach(k => {
+      ['2', '3', '5', '10', '24'].forEach(k => {
         const b = document.getElementById('sealBtn-' + k);
         if (b) b.disabled = roundActive;
       });
@@ -1026,38 +1032,19 @@
       setBet(Math.max(1, Math.min(100, Math.floor(currentBalance))));
     }
 
-    // Выбор количества печатей (2..24)
+    // Выбор количества печатей: только 2, 3, 5, 10 или 24
+    const ALLOWED_SEALS = [2, 3, 5, 10, 24];
     function selectSeals(n) {
       if (roundActive) return;
-      trapsCount = Math.max(2, Math.min(24, parseInt(n, 10) || 3));
-      document.getElementById('customSealInput').value = trapsCount;
-      document.getElementById('customSealBox').classList.remove('open');
-      ['3', '5', '10', 'custom'].forEach(k => {
+      const val = parseInt(n, 10);
+      if (!ALLOWED_SEALS.includes(val)) return;
+      trapsCount = val;
+      ALLOWED_SEALS.forEach(k => {
         const el = document.getElementById('sealBtn-' + k);
-        if (!el) return;
-        const isMatch = (k === String(trapsCount)) || (k === 'custom' && ![3, 5, 10].includes(trapsCount));
-        el.classList.toggle('active', isMatch);
+        if (el) el.classList.toggle('active', k === trapsCount);
       });
       renderLadder();
       updateCountersAndBtn();
-    }
-
-    function toggleCustomSeals() {
-      if (roundActive) return;
-      const box = document.getElementById('customSealBox');
-      box.classList.toggle('open');
-      if (box.classList.contains('open')) {
-        document.getElementById('customSealInput').focus();
-      }
-    }
-
-    function applyCustomSeals() {
-      const val = parseInt(document.getElementById('customSealInput').value || '3', 10);
-      if (isNaN(val) || val < 2 || val > 24) {
-        showToast('Количество печатей от 2 до 24', 'err');
-        return;
-      }
-      selectSeals(val);
     }
 
     async function apiPost(url, payload) {
@@ -1141,14 +1128,15 @@
     }
 
     function revealBoard(trapsArr, hitIdx = -1) {
-      const tSet = new Set(trapsArr || []);
+      const tSet = new Set((trapsArr || []).map(Number));
       for (let i = 0; i < 25; i++) {
         const el = document.getElementById('tile-' + i);
         if (!el) continue;
         el.disabled = true;
         if (tSet.has(i)) {
+          el.classList.remove('dim');
           el.classList.add('trap');
-          if (i !== hitIdx) el.classList.add('dim');
+          if (i === hitIdx) el.classList.add('trap-hit');
           el.innerHTML = renderTrapArtHtml();
         } else if (!el.classList.contains('safe')) {
           el.classList.add('dim');
