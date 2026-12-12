@@ -217,12 +217,28 @@
     .tile.dim {
       opacity: 0.48;
     }
+    .tile-bg-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+    }
     .tile-art {
-      width: 68%;
-      height: 68%;
+      width: 78%;
+      height: 78%;
       object-fit: contain;
       animation: popTile 0.24s cubic-bezier(0.22, 1, 0.36, 1);
       pointer-events: none;
+      position: relative;
+      z-index: 2;
+    }
+    .tile-art.full-art {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
     }
     @keyframes popTile {
       from { transform: scale(0.45); opacity: 0; }
@@ -704,7 +720,7 @@
             <button class="q-btn" onclick="setBet(10)">Сброс</button>
           </div>
 
-          <div class="brand-foot">ONEX GRIMOIRE • RTP 97%</div>
+          <div class="brand-foot">ONEX GRIMOIRE</div>
         </section>
       </div>
 
@@ -753,7 +769,62 @@
         </defs>
       </svg>`;
 
-    document.getElementById('crystalHeaderIcon').innerHTML = CRYSTAL_SVG;
+    let trapCleanDataUrl = null;
+    const SAFE_IMG_SRC = 'grim_safe.jpg';
+    const CLOSED_IMG_SRC = 'grim_closed.jpg';
+    const TRAP_IMG_SRC = 'Grim_trap.jpg';
+
+    function renderSafeArtHtml() {
+      return `<img src="${SAFE_IMG_SRC}" class="tile-art full-art" alt="Кристалл" onerror="this.outerHTML='<div class=\'tile-art\'>' + CRYSTAL_SVG + '</div>'">`;
+    }
+
+    function renderTrapArtHtml() {
+      if (trapCleanDataUrl) {
+        return `<img src="${trapCleanDataUrl}" class="tile-art" alt="Печать">`;
+      }
+      return `<img src="${TRAP_IMG_SRC}" class="tile-art" alt="Печать" onerror="this.outerHTML='<div class=\'tile-art\'>' + SEAL_SVG + '</div>'">`;
+    }
+
+    // Убираем белый фон с Grim_trap.jpg на лету через canvas
+    (function initTrapCutout() {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth || 256;
+          c.height = img.naturalHeight || 256;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          const frame = ctx.getImageData(0, 0, c.width, c.height);
+          const px = frame.data;
+          for (let i = 0; i < px.length; i += 4) {
+            const r = px[i], g = px[i + 1], b = px[i + 2];
+            const minC = Math.min(r, g, b);
+            const maxC = Math.max(r, g, b);
+            // Почти белые / светло-серые пиксели фона делаем прозрачными
+            if (minC > 225 && (maxC - minC) < 28) {
+              px[i + 3] = 0;
+            } else if (minC > 195 && (maxC - minC) < 28) {
+              px[i + 3] = Math.round(((225 - minC) / 30) * 255);
+            }
+          }
+          ctx.putImageData(frame, 0, 0);
+          trapCleanDataUrl = c.toDataURL('image/png');
+          const sh = document.getElementById('sealHeaderIcon');
+          if (sh) sh.innerHTML = `<img src="${trapCleanDataUrl}" alt="Печать">`;
+        } catch (e) {}
+      };
+      img.onerror = () => {
+        if (!img.dataset.triedLower) {
+          img.dataset.triedLower = '1';
+          img.src = 'grim_trap.jpg';
+        }
+      };
+      img.src = TRAP_IMG_SRC;
+    })();
+
+    document.getElementById('crystalHeaderIcon').innerHTML = `<img src="${SAFE_IMG_SRC}" alt="Кристалл" style="border-radius:6px;" onerror="this.parentNode.innerHTML=CRYSTAL_SVG">`;
     document.getElementById('sealHeaderIcon').innerHTML = SEAL_SVG;
 
     function getSessionToken() {
@@ -845,14 +916,21 @@
       }
     } catch (e) {}
 
-    // Точный расчёт множителя при RTP 97% (как на сервере)
+    const MINER_3_MULTS = [
+      1.08, 1.23, 1.40, 1.63, 1.90, 2.24, 2.67, 3.21, 3.90, 4.80, 6.00,
+      7.63, 9.92, 13.24, 18.20, 26.01, 39.01, 61.40, 109.20, 217.30, 546.25, 2120.00
+    ];
+
     function calcMult97(step, traps) {
       if (step <= 0) return 1.0;
+      if (Number(traps) === 3 && step <= MINER_3_MULTS.length) {
+        return MINER_3_MULTS[step - 1];
+      }
       let prob = 1.0;
       for (let i = 0; i < step; i++) {
         prob *= (25 - traps - i) / (25 - i);
       }
-      return Math.max(1.01, +(0.97 / prob).toFixed(2));
+      return Math.max(1.01, +(0.95 / prob).toFixed(2));
     }
 
     function renderLadder() {
@@ -918,7 +996,7 @@
         const btn = document.createElement('button');
         btn.className = 'tile';
         btn.id = 'tile-' + i;
-        btn.innerHTML = '<span class="tile-rune">✦</span>';
+        btn.innerHTML = `<img src="${CLOSED_IMG_SRC}" class="tile-bg-img" alt="" onerror="this.outerHTML='<span class=\'tile-rune\'>✦</span>'">`;
         btn.onclick = () => stepTile(i);
         board.appendChild(btn);
       }
@@ -1051,7 +1129,7 @@
 
       playTone(540 + openedCount * 28, 760 + openedCount * 35, 0.11, 'sine', 0.08);
       el.classList.add('safe');
-      el.innerHTML = `<div class="tile-art">${CRYSTAL_SVG}</div>`;
+      el.innerHTML = renderSafeArtHtml();
       currentMult = Number(r.mult || currentMult);
       openedCount = Number(r.openedCount || openedCount + 1);
       renderLadder();
@@ -1071,7 +1149,7 @@
         if (tSet.has(i)) {
           el.classList.add('trap');
           if (i !== hitIdx) el.classList.add('dim');
-          el.innerHTML = `<div class="tile-art">${SEAL_SVG}</div>`;
+          el.innerHTML = renderTrapArtHtml();
         } else if (!el.classList.contains('safe')) {
           el.classList.add('dim');
         }
