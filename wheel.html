@@ -1277,6 +1277,21 @@
       color: #4ade80;
     }
 
+  
+    .h-sym-img {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+      border-radius: 4px;
+    }
+    .res-info-pill img,
+    .res-win-sub img {
+      width: 48px;
+      height: 48px;
+      object-fit: contain;
+      border-radius: 10px;
+    }
+
   </style>
 </head>
 <body>
@@ -2074,16 +2089,19 @@
             const resKey = `${d.roundId}_result`;
             if (window._riftResKey !== resKey) {
               window._riftResKey = resKey;
-              const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
-              const twoPi = Math.PI * 2;
-              const relTop = (((-Math.PI / 2 - wheelAngle) % twoPi) + twoPi) % twoPi;
-              const landedIdx = Math.floor(relTop / segArc) % WHEEL_SEGMENTS.length;
-              const landedSec = WHEEL_SEGMENTS[landedIdx] || d.winSector || 'shard1';
-              state.winIndex = landedIdx;
-              state.winSector = landedSec;
+              if (Number.isFinite(Number(d.winIndex)) && Number(d.winIndex) >= 0) {
+                const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
+                const twoPi = Math.PI * 2;
+                const targetAngleNorm = (((-Math.PI / 2) - (Number(d.winIndex) * segArc + segArc * 0.5)) % twoPi + twoPi) % twoPi;
+                const curMod = ((wheelAngle % twoPi) + twoPi) % twoPi;
+                let diff = targetAngleNorm - curMod;
+                if (diff > Math.PI) diff -= twoPi;
+                if (diff < -Math.PI) diff += twoPi;
+                wheelAngle = wheelAngle + diff;
+              }
             }
             loadMe();
-            const activeSec = state.winSector || d.winSector;
+            const activeSec = d.winSector || 'shard1';
             const myRow = (d.bets || []).find(b => b.userId === myUserId);
             const won = Boolean(myRow && myRow.win > 0);
             const wasBonus = (activeSec === 'blue' || activeSec === 'orange' || activeSec === 'red');
@@ -2305,14 +2323,7 @@
       const rWinBox = document.getElementById('resWinBox');
       const rInfoPill = document.getElementById('resInfoPill');
       if (state.phase === 'result') {
-        const segArc = (Math.PI * 2) / WHEEL_SEGMENTS.length;
-        const twoPi = Math.PI * 2;
-        const relTop = (((-Math.PI / 2 - wheelAngle) % twoPi) + twoPi) % twoPi;
-        const actualIdx = Math.floor(relTop / segArc) % WHEEL_SEGMENTS.length;
-        const actualSec = WHEEL_SEGMENTS[actualIdx] || state.winSector || 'shard1';
-        state.winIndex = actualIdx;
-        state.winSector = actualSec;
-
+        const actualSec = state.winSector || 'shard1';
         rOv.classList.add('show');
         const myRow = (state.bets || []).find(b => b.userId === myUserId);
         const myWin = myRow ? Number(myRow.win || 0) : 0;
