@@ -2623,39 +2623,134 @@ app.post('/api/dice/play', requireUser, async (req, res) => {
   }
 });
 
-// 4) Падение Искры (Plinko)
-const PLINKO_TABLES = {
-  low:  [5.2, 2.0, 1.3, 1.0, 0.5, 1.0, 1.3, 2.0, 5.2],
-  med:  [12,  3.0, 1.4, 0.7, 0.4, 0.7, 1.4, 3.0, 12],
-  high: [28,  4.0, 1.5, 0.3, 0.2, 0.3, 1.5, 4.0, 28]
+// 4) Падение Искры (Plinko: 1-100 RUB, 8-16 rows, low/med/high risk, history)
+const PLINKO_ROWS_TABLES = {
+  low: {
+    8:  [5.3, 2.2, 1.1, 0.9, 0.5, 0.9, 1.1, 2.2, 5.3],
+    9:  [5.6, 2.0, 1.6, 1.0, 0.7, 0.7, 1.0, 1.6, 2.0, 5.6],
+    10: [8.9, 3.0, 1.4, 1.1, 1.0, 0.5, 1.0, 1.1, 1.4, 3.0, 8.9],
+    11: [8.4, 3.0, 1.9, 1.3, 1.0, 0.7, 0.7, 1.0, 1.3, 1.9, 3.0, 8.4],
+    12: [10, 3.0, 1.6, 1.4, 1.1, 1.0, 0.5, 1.0, 1.1, 1.4, 1.6, 3.0, 10],
+    13: [8.1, 4.0, 3.0, 1.9, 1.2, 0.9, 0.7, 0.7, 0.9, 1.2, 1.9, 3.0, 4.0, 8.1],
+    14: [7.1, 4.0, 1.9, 1.4, 1.3, 1.1, 1.0, 0.5, 1.0, 1.1, 1.3, 1.4, 1.9, 4.0, 7.1],
+    15: [15, 8.0, 3.0, 2.0, 1.5, 1.1, 1.0, 0.7, 0.7, 1.0, 1.1, 1.5, 2.0, 3.0, 8.0, 15],
+    16: [16, 9.0, 2.0, 1.4, 1.4, 1.2, 1.1, 1.0, 0.5, 1.0, 1.1, 1.2, 1.4, 1.4, 2.0, 9.0, 16]
+  },
+  med: {
+    8:  [13, 3.1, 1.3, 0.6, 0.4, 0.6, 1.3, 3.1, 13],
+    9:  [18, 4.0, 1.7, 0.9, 0.5, 0.5, 0.9, 1.7, 4.0, 18],
+    10: [22, 5.0, 2.0, 1.4, 0.6, 0.4, 0.6, 1.4, 2.0, 5.0, 22],
+    11: [24, 6.0, 3.0, 1.8, 0.7, 0.5, 0.5, 0.7, 1.8, 3.0, 6.0, 24],
+    12: [33, 11, 4.0, 2.0, 1.1, 0.6, 0.3, 0.6, 1.1, 2.0, 4.0, 11, 33],
+    13: [43, 13, 6.0, 3.0, 1.3, 0.7, 0.4, 0.4, 0.7, 1.3, 3.0, 6.0, 13, 43],
+    14: [58, 15, 7.0, 4.0, 1.9, 1.0, 0.5, 0.2, 0.5, 1.0, 1.9, 4.0, 7.0, 15, 58],
+    15: [88, 18, 11, 5.0, 3.0, 1.3, 0.5, 0.3, 0.3, 0.5, 1.3, 3.0, 5.0, 11, 18, 88],
+    16: [110, 41, 10, 5.0, 3.0, 1.5, 1.0, 0.5, 0.3, 0.5, 1.0, 1.5, 3.0, 5.0, 10, 41, 110]
+  },
+  high: {
+    8:  [24, 4.0, 1.5, 0.3, 0.2, 0.3, 1.5, 4.0, 24],
+    9:  [43, 7.0, 2.0, 0.6, 0.2, 0.2, 0.6, 2.0, 7.0, 43],
+    10: [76, 10, 3.0, 0.9, 0.3, 0.2, 0.3, 0.9, 3.0, 10, 76],
+    11: [120, 14, 5.2, 1.4, 0.4, 0.2, 0.2, 0.4, 1.4, 5.2, 14, 120],
+    12: [170, 24, 8.1, 2.0, 0.7, 0.2, 0.2, 0.2, 0.7, 2.0, 8.1, 24, 170],
+    13: [260, 37, 11, 4.0, 1.0, 0.2, 0.2, 0.2, 0.2, 1.0, 4.0, 11, 37, 260],
+    14: [420, 56, 18, 5.0, 1.9, 0.3, 0.2, 0.2, 0.2, 0.3, 1.9, 5.0, 18, 56, 420],
+    15: [620, 83, 27, 8.0, 3.0, 0.5, 0.2, 0.2, 0.2, 0.2, 0.5, 3.0, 8.0, 27, 83, 620],
+    16: [1000, 130, 26, 9.0, 4.0, 2.0, 0.2, 0.2, 0.2, 0.2, 0.2, 2.0, 4.0, 9.0, 26, 130, 1000]
+  }
 };
+
+app.get('/api/plinko/history', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!sql) return res.json({ ok: true, history: [] });
+    const rows = await sql`
+      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
+      FROM bets_log
+      WHERE game_name = 'Падение Искры'
+      ORDER BY id DESC LIMIT 20
+    `;
+    const history = rows.map(r => {
+      let rowsCount = 8, risk = 'med';
+      try {
+        const m = JSON.parse(r.meta || '{}');
+        rowsCount = Number(m.rows || 8);
+        risk = m.risk || 'med';
+      } catch (e) {}
+      const masked = r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username);
+      return {
+        id: r.id,
+        maskedUser: masked,
+        bet: Number(r.bet_amount || 0),
+        rows: rowsCount,
+        risk,
+        coeff: Number(r.coeff || 0),
+        win: Number(r.win_amount || 0),
+        isWin: Number(r.is_win || 0) === 1,
+        createdAt: r.created_at
+      };
+    });
+    res.json({ ok: true, history });
+  } catch (err) {
+    res.json({ ok: true, history: [] });
+  }
+});
 
 app.post('/api/plinko/play', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
-    const risk = PLINKO_TABLES[req.body && req.body.risk] ? req.body.risk : 'low';
-    if (amt < 1 || amt > 100000) return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
+    const risk = PLINKO_ROWS_TABLES[req.body && req.body.risk] ? req.body.risk : 'med';
+    const rows = Math.max(8, Math.min(16, parseInt((req.body && req.body.rows) || 8, 10)));
+    if (amt < 1 || amt > 100) return res.status(400).json({ ok: false, error: 'Ставка в Падении Искры от 1 ₽ до 100 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
     const cashbox = await adjustCashbox(amt);
     const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
 
-    const tbl = PLINKO_TABLES[risk];
-    let path = [], bucket = 4, mult = tbl[4];
+    const tbl = PLINKO_ROWS_TABLES[risk][rows] || PLINKO_ROWS_TABLES.med[8];
+    let path = [], bucket = Math.floor(rows / 2), mult = tbl[bucket];
     for (let attempt = 0; attempt < 6; attempt++) {
-      path = Array.from({ length: 8 }, () => Math.random() < 0.5 ? 0 : 1);
+      path = Array.from({ length: rows }, () => Math.random() < 0.5 ? 0 : 1);
       bucket = path.reduce((a, b) => a + b, 0);
       mult = tbl[bucket];
       if (Math.min(MINI_MAX_WIN_RUB, amt * mult) <= maxPayable) break;
     }
     if (Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
-      path = [0, 1, 0, 1, 0, 1, 0, 1];
-      bucket = 4; mult = tbl[4];
+      path = Array.from({ length: rows }, (_, i) => i % 2);
+      bucket = path.reduce((a, b) => a + b, 0);
+      mult = tbl[bucket];
     }
 
-    const settled = await settleInstantMiniGame(req.user, 'Падение Искры', 'game_plinko', amt, mult);
-    res.json({ ok: true, path, bucket, mult, win: settled.winAmt, user: formatUserPayload(settled.user) });
+    let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
+    if (winAmt > maxPayable) winAmt = 0;
+    const xpGain = Math.max(5, Math.round(amt / 2));
+
+    let updatedRows;
+    if (winAmt > 0) {
+      await adjustCashbox(-winAmt);
+      updatedRows = await sql`
+        UPDATE users
+        SET real_balance = real_balance + ${winAmt},
+            total_won = total_won + ${winAmt},
+            xp = xp + ${xpGain},
+            games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      if (mult >= 1.5) await recordWinToFeed(req.user.username, 'Падение Искры', winAmt, 'game_plinko', req.user.id);
+    } else {
+      updatedRows = await sql`
+        UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+    }
+
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'Падение Искры', ${amt}, ${mult}, ${winAmt}, ${mult >= 1 ? 1 : 0}, ${JSON.stringify({ rows, risk })}, ${nowFormatted()})
+    `;
+
+    res.json({ ok: true, path, bucket, rows, risk, mult, win: winAmt, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка в Падении Искры' });
   }
