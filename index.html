@@ -2979,6 +2979,43 @@
   }
   function openConfirmPay() { document.getElementById('confirmPayOverlay').classList.add('open'); }
   function closeConfirmPay() { document.getElementById('confirmPayOverlay').classList.remove('open'); }
+  async function confirmPaidYes() {
+    closeConfirmPay();
+    if (!requireAuth('Подтверждение оплаты')) return;
+    const m = getMethodById(depState.methodId);
+    const bonusRub = calcDepBonus(depState.amount);
+    const txId = 'DEP-' + String(depState.orderId || Math.floor(100000 + Math.random() * 900000));
+    const dateStr = getDateNowStr();
+    if (appState.sessionToken) {
+      const r = await apiCall('/api/deposit-request', {
+        method: m ? m.name : depState.methodId,
+        amount: depState.amount,
+        bonusRub,
+        bonusId: depState.bonusToggle ? depState.selectedBonusId : null,
+        promoCode: depState.appliedPromoCode || null,
+        orderId: txId
+      });
+      if (r && !r.ok) {
+        showTopRightToast('Ошибка заявки', r.error || 'Не удалось отправить заявку на проверку', true);
+        return;
+      }
+    }
+    appState.payments = appState.payments || [];
+    appState.payments.unshift({
+      id: txId,
+      methodId: depState.methodId,
+      amount: depState.amount,
+      date: dateStr,
+      status: 'wait',
+      statusText: 'На проверке'
+    });
+    if (depState.bonusToggle && depState.selectedBonusId && !appState.usedBonuses.includes(depState.selectedBonusId)) {
+      appState.usedBonuses.push(depState.selectedBonusId);
+    }
+    saveState();
+    closeModal();
+    showTopRightToast('Заявка отправлена', 'Заявка на пополнение отправлена в админ-панель на проверку');
+  }
 
   function refreshDepositView() {
     const titleEl = document.getElementById('modalTitle');
