@@ -223,12 +223,13 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
+      transform: scale(1.14);
       display: block;
       pointer-events: none;
     }
     .tile-art {
-      width: 78%;
-      height: 78%;
+      width: 92%;
+      height: 92%;
       object-fit: contain;
       animation: popTile 0.24s cubic-bezier(0.22, 1, 0.36, 1);
       pointer-events: none;
@@ -236,9 +237,12 @@
       z-index: 2;
     }
     .tile-art.full-art {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
+      transform: scale(1.12);
     }
     @keyframes popTile {
       from { transform: scale(0.45); opacity: 0; }
@@ -1123,7 +1127,13 @@
       updateCountersAndBtn();
 
       if (r.autoWin) {
-        await cashoutMiner();
+        if (r.user) syncUserBalance(r.user);
+        revealBoard(r.traps || []);
+        roundActive = false;
+        updateCountersAndBtn();
+        playTone(620, 960, 0.16, 'sine', 0.09);
+        showToast(`Победа! +${Number(r.win || (currentBet * currentMult)).toFixed(2)} ₽ (x${Number(r.mult || currentMult).toFixed(2)})`, 'ok');
+        loadMinerHistory();
       }
     }
 
@@ -1139,7 +1149,8 @@
           if (i === hitIdx) el.classList.add('trap-hit');
           el.innerHTML = renderTrapArtHtml();
         } else if (!el.classList.contains('safe')) {
-          el.classList.add('dim');
+          el.classList.add('safe', 'dim');
+          el.innerHTML = renderSafeArtHtml();
         }
       }
     }
