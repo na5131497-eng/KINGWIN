@@ -219,6 +219,15 @@
               <button class="btn btn-sm" onclick="updateCashbox()">+/-</button>
             </div>
           </div>
+          <div class="card" style="border-color:rgba(229,184,92,0.5);">
+            <div class="stat-label">RTP слота (одна кнопка: 88 / 92 / 96)</div>
+            <div id="statSlotRtp" class="stat-val" style="color:#ffd982;">92%</div>
+            <div class="row" style="margin-top:10px;margin-bottom:0;">
+              <button type="button" class="btn btn-sm" data-rtp-btn="88" onclick="setSlotRtpQuick(88)">88%</button>
+              <button type="button" class="btn btn-sm btn-primary" data-rtp-btn="92" onclick="setSlotRtpQuick(92)">92%</button>
+              <button type="button" class="btn btn-sm" data-rtp-btn="96" onclick="setSlotRtpQuick(96)">96%</button>
+            </div>
+          </div>
           <div class="card"><div class="stat-label">Онлайн на сайте</div><div id="statOnlineNow" class="stat-val" style="color:#4ade80;">5</div></div>
           <div class="card"><div class="stat-label">Реальный баланс игроков</div><div id="statRealSum" class="stat-val">0.00 ₽</div><div id="statBonusSum" class="muted" style="margin-top:4px;">Бонус (не в доходе): 0.00 ₽</div></div>
           <div class="card"><div class="stat-label">Выплачено / Ставок</div><div id="statTotalWon" class="stat-val">0.00 ₽</div><div id="statBetsTotal" class="muted" style="margin-top:4px;">Ставок: 0</div></div>
@@ -315,10 +324,13 @@
         </div>
 
         <div class="card">
-          <h3>Касса (старт от 1000 ₽, без ухода в минус)</h3>
-          <p class="muted" style="margin-bottom:10px;">Сбросьте кассу до 1000 ₽ и контролируйте лимит выплат (вывод от 2 000 ₽, защита от минуса).</p>
+          <h3>Касса и RTP слота (88 / 92 / 96)</h3>
+          <p class="muted" style="margin-bottom:10px;">Сбросьте кассу до 1000 ₽ или переключите RTP слота одной кнопкой (88%, 92%, 96%).</p>
           <div class="row">
             <button class="btn btn-primary" onclick="resetCashboxTo1000()">Сбросить кассу до 1000 ₽</button>
+            <button type="button" class="btn btn-sm" data-rtp-btn="88" onclick="setSlotRtpQuick(88)">RTP 88%</button>
+            <button type="button" class="btn btn-sm" data-rtp-btn="92" onclick="setSlotRtpQuick(92)">RTP 92%</button>
+            <button type="button" class="btn btn-sm" data-rtp-btn="96" onclick="setSlotRtpQuick(96)">RTP 96%</button>
           </div>
         </div>
       </section>
@@ -367,8 +379,69 @@
   <div id="toast" class="toast"></div>
 
   <script>
+    const SLOT_RTP_KEY = 'onex_slot_rtp';
+    const SLOT_CASHBOX_KEY = 'onex_slot_cashbox_rub';
+
+    function getLocalCashbox() {
+      try {
+        const raw = localStorage.getItem(SLOT_CASHBOX_KEY);
+        if (raw !== null) {
+          const n = Number(raw);
+          if (Number.isFinite(n)) return Math.round(n * 100) / 100;
+        }
+      } catch {}
+      return 1000;
+    }
+
+    function setLocalCashbox(val) {
+      const rounded = Math.round(val * 100) / 100;
+      try {
+        localStorage.setItem(SLOT_CASHBOX_KEY, String(rounded));
+        window.dispatchEvent(new CustomEvent('onex:cashbox-sync', { detail: { cashbox: rounded } }));
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({ type: 'ONEX_CASHBOX_SYNC', cashbox: rounded }, '*');
+        }
+      } catch {}
+      return rounded;
+    }
+
+    function getLocalSlotRtp() {
+      try {
+        const v = Number(localStorage.getItem(SLOT_RTP_KEY));
+        if (v === 88 || v === 92 || v === 96) return v;
+      } catch {}
+      return 92;
+    }
+
+    function renderSlotRtpButtons(rtp) {
+      const valEl = document.getElementById('statSlotRtp');
+      if (valEl) valEl.textContent = rtp + '%';
+      document.querySelectorAll('[data-rtp-btn]').forEach((btn) => {
+        const isCurrent = Number(btn.getAttribute('data-rtp-btn')) === rtp;
+        btn.classList.toggle('btn-primary', isCurrent);
+      });
+    }
+
+    async function setSlotRtpQuick(rtp) {
+      if (![88, 92, 96].includes(rtp)) return;
+      try {
+        localStorage.setItem(SLOT_RTP_KEY, String(rtp));
+        window.dispatchEvent(new CustomEvent('onex:slot-rtp-change', { detail: { rtp } }));
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage({ type: 'ONEX_SET_SLOT_RTP', rtp }, '*');
+        }
+      } catch {}
+      renderSlotRtpButtons(rtp);
+      if (adminToken) {
+        try {
+          await adminApi('/api/admin/secret/control', { action: 'set_slot_rtp', rtp });
+        } catch {}
+      }
+      showToast('RTP слота переключён на ' + rtp + '%');
+    }
+
     let adminToken = sessionStorage.getItem('onex_admin_token') || '';
-    let overviewData = { users: [], transactions: [], bets: [], bigWins: [], promos: [], tournaments: [] };
+    let overviewData = { users: [], transactions: [], bets: [], bigWins: [], promos: [], tournaments: [], cashboxBalance: getLocalCashbox() };
     let pollTimer = null;
 
     function showToast(msg, type = 'success') {
@@ -433,7 +506,12 @@
     }
 
     async function refreshAll() {
-      if (!adminToken) return;
+      renderSlotRtpButtons(getLocalSlotRtp());
+      if (!adminToken) {
+        overviewData.cashboxBalance = getLocalCashbox();
+        renderStats();
+        return;
+      }
       try {
         overviewData = await adminApi('/api/admin/overview');
         renderAll();
@@ -441,6 +519,7 @@
     }
 
     function renderAll() {
+      renderSlotRtpButtons(getLocalSlotRtp());
       renderStats();
       renderTxTables();
       renderPlayers();
@@ -454,7 +533,7 @@
       const users = overviewData.users || [];
       const txs = overviewData.transactions || [];
       const bets = overviewData.bets || [];
-      const cbVal = Number(overviewData.cashboxBalance ?? 1000);
+      const cbVal = Number(overviewData.cashboxBalance ?? getLocalCashbox());
       const cbEl = document.getElementById('statCashbox');
       if (cbEl) {
         cbEl.textContent = cbVal.toFixed(2) + ' ₽';
@@ -559,11 +638,16 @@
     }
 
     async function resetCashboxTo1000() {
-      try {
-        await adminApi('/api/admin/secret/control', { action: 'reset_cashbox_1000' });
-        showToast('Касса сброшена до 1000.00 ₽');
-        refreshAll();
-      } catch (e) { showToast(e.message, 'error'); }
+      const next = setLocalCashbox(1000);
+      overviewData.cashboxBalance = next;
+      renderStats();
+      if (adminToken) {
+        try {
+          await adminApi('/api/admin/secret/control', { action: 'reset_cashbox_1000' });
+        } catch {}
+      }
+      showToast('Касса сброшена до 1000.00 ₽');
+      refreshAll();
     }
 
     async function toggleBanUser(userId, isBanned) {
@@ -631,13 +715,41 @@
     async function updateCashbox() {
       const delta = Number(document.getElementById('cashboxDeltaInput').value || 0);
       if (!delta) return;
-      try {
-        const d = await adminApi('/api/admin/cashbox', { delta });
-        showToast('Касса обновлена: ' + Number(d.cashboxBalance).toFixed(2) + ' ₽');
-        refreshAll();
-      } catch (e) { showToast(e.message, 'error'); }
+      const localNext = setLocalCashbox(getLocalCashbox() + delta);
+      overviewData.cashboxBalance = localNext;
+      renderStats();
+      if (adminToken) {
+        try {
+          const d = await adminApi('/api/admin/cashbox', { delta });
+          if (d && d.cashboxBalance !== undefined) {
+            overviewData.cashboxBalance = setLocalCashbox(Number(d.cashboxBalance));
+            renderStats();
+          }
+          showToast('Касса обновлена: ' + Number(overviewData.cashboxBalance).toFixed(2) + ' ₽');
+          refreshAll();
+          return;
+        } catch {}
+      }
+      showToast('Касса обновлена: ' + localNext.toFixed(2) + ' ₽');
     }
 
+    window.addEventListener('storage', (e) => {
+      if (e.key === SLOT_CASHBOX_KEY || e.key === SLOT_RTP_KEY) {
+        overviewData.cashboxBalance = getLocalCashbox();
+        renderStats();
+        renderSlotRtpButtons(getLocalSlotRtp());
+      }
+    });
+    window.addEventListener('onex:cashbox-sync', (e) => {
+      overviewData.cashboxBalance = (e.detail && typeof e.detail.cashbox === 'number') ? e.detail.cashbox : getLocalCashbox();
+      renderStats();
+    });
+    window.addEventListener('onex:slot-rtp-change', () => {
+      renderSlotRtpButtons(getLocalSlotRtp());
+    });
+
+    renderSlotRtpButtons(getLocalSlotRtp());
+    renderStats();
     if (adminToken) { document.getElementById('loginPassInput').value = adminToken; doLogin(); }
   </script>
 </body>
