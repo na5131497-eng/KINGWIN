@@ -115,12 +115,38 @@
       background: radial-gradient(circle at 50% 35%, #1d1438 0%, #0b0816 78%);
       border: 1px solid var(--border-rune);
       border-radius: 18px;
-      padding: 12px 8px 10px;
+      padding: 12px 10px 10px;
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 0 36px rgba(139, 92, 246, 0.14);
       display: flex;
       flex-direction: column;
       align-items: center;
+      gap: 8px;
     }
+
+    /* Last 12 personal drops strip */
+    .my-drops-strip {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      min-height: 26px;
+      padding: 2px 2px;
+    }
+    .my-drops-strip::-webkit-scrollbar { display: none; }
+    .drop-chip {
+      flex: 0 0 auto;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11px;
+      font-weight: 900;
+      font-variant-numeric: tabular-nums;
+      animation: chipIn 0.2s ease;
+    }
+    @keyframes chipIn { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: scale(1); } }
+
     #plinkoCanvas {
       width: 100%;
       max-width: 440px;
@@ -240,7 +266,7 @@
     }
     .q-btn:hover { background: #2b2345; border-color: var(--border-rune); color: var(--gold-bright); }
 
-    /* Risk Slider Box (like screenshots) */
+    /* Risk Slider Box */
     .risk-block {
       display: flex;
       flex-direction: column;
@@ -349,7 +375,33 @@
       box-shadow: 0 6px 20px rgba(239, 68, 68, 0.42);
     }
 
-    /* ===== LIVE HISTORY ===== */
+    /* Clickable Provably Fair footer */
+    .brand-foot {
+      text-align: center;
+      padding: 6px 10px 2px;
+      line-height: 1.35;
+      cursor: pointer;
+      border-radius: 10px;
+      transition: background 0.15s ease;
+      user-select: none;
+    }
+    .brand-foot:hover { background: rgba(212, 168, 83, 0.08); }
+    .brand-foot .bf-title {
+      font-family: 'Cinzel', serif;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      color: rgba(212, 168, 83, 0.70);
+    }
+    .brand-foot .bf-sub {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: rgba(212, 168, 83, 0.85);
+      text-decoration: underline dotted rgba(212, 168, 83, 0.45);
+      text-underline-offset: 3px;
+    }
+
+    /* ===== LIVE HISTORY (UNIFIED WITH RANKS) ===== */
     .hist-card {
       background: var(--bg-panel);
       border: 1px solid var(--border-subtle);
@@ -387,18 +439,45 @@
       border-radius: 12px;
       padding: 9px 11px;
     }
+    .hist-row.win {
+      border-color: rgba(34, 197, 94, 0.36);
+      background: rgba(20, 42, 32, 0.38);
+    }
     .h-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-    .h-ava { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-rune); flex-shrink: 0; }
+    .h-ava { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-rune); background: var(--bg-btn); flex-shrink: 0; }
     .h-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .h-name { font-size: 12.5px; font-weight: 700; color: #d6cee8; }
-    .h-right { text-align: right; font-variant-numeric: tabular-nums; }
+    .h-user-meta { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+    .h-name { font-size: 12.5px; font-weight: 700; color: #f3effa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+    .h-rank-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1.5px 6px 1.5px 3px;
+      border-radius: 6px;
+      background: rgba(9, 7, 16, 0.85);
+      border: 1px solid rgba(155, 114, 242, 0.24);
+      width: fit-content;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .h-rank-img {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      object-fit: cover;
+      flex-shrink: 0;
+      display: block;
+    }
+    .h-right { text-align: right; font-variant-numeric: tabular-nums; flex-shrink: 0; }
     .h-money { font-size: 12.5px; font-weight: 800; color: #fff; }
     .h-money span { color: var(--gold-bright); }
     .h-mult { font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 900; margin-top: 2px; }
     .h-mult.win { color: #4ade80; }
     .h-mult.loss { color: #f87171; }
 
-    /* ===== RULES MODAL & TOASTS ===== */
+    /* ===== MODALS & TOASTS ===== */
     .rules-backdrop {
       position: fixed;
       inset: 0;
@@ -413,16 +492,28 @@
     .rules-backdrop.open { display: flex; }
     .rules-box {
       width: 100%;
-      max-width: 390px;
+      max-width: 410px;
       background: linear-gradient(180deg, #171326 0%, #0f0c18 100%);
       border: 1.5px solid var(--border-rune);
       border-radius: 18px;
       padding: 18px 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
     }
     .rules-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .rules-head h3 { font-family: 'Cinzel', serif; font-size: 16px; color: var(--gold-bright); }
     .rules-body { font-size: 12.5px; line-height: 1.55; color: #dcd3ec; display: flex; flex-direction: column; gap: 8px; }
     .rules-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+    .fair-code-box {
+      background: #090710;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-family: monospace;
+      font-size: 11px;
+      word-break: break-all;
+      color: var(--gold-bright);
+      white-space: pre-wrap;
+    }
 
     .toast-stack {
       position: fixed;
@@ -455,10 +546,20 @@
 
     /* ===== PC ADAPTATION (>= 860px) ===== */
     @media (min-width: 860px) {
-      .app { max-width: 1140px; padding: 18px 24px 36px; gap: 16px; }
-      .main-grid { display: grid; grid-template-columns: 1.35fr 0.9fr; gap: 18px; align-items: start; }
+      .app { max-width: 1320px; padding: 18px 24px 36px; gap: 16px; }
+      .main-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(430px, 0.95fr); gap: 20px; align-items: start; }
       #plinkoCanvas { max-width: 560px; }
-      .hist-list { max-height: 640px; overflow-y: auto; padding-right: 4px; }
+      .hist-card { padding: 14px; border-radius: 18px; }
+      .hist-row { padding: 11px 14px; }
+      .h-ava { width: 32px; height: 32px; }
+      .h-name { font-size: 13.5px; }
+      .h-rank-tag { font-size: 10.5px; padding: 2px 7px 2px 3px; }
+      .h-rank-img { width: 17px; height: 17px; }
+      .h-money { font-size: 13.5px; }
+      .h-mult { font-size: 13px; }
+      .hist-list { max-height: 640px; overflow-y: auto; padding-right: 4px; gap: 8px; }
+      .hist-list::-webkit-scrollbar { width: 6px; }
+      .hist-list::-webkit-scrollbar-thumb { background: rgba(212, 168, 83, 0.35); border-radius: 99px; }
     }
   </style>
 </head>
@@ -481,6 +582,7 @@
     <div class="main-grid">
       <div class="left-col">
         <section class="arena-card">
+          <div class="my-drops-strip" id="myDropsStrip"></div>
           <canvas id="plinkoCanvas" width="520" height="420"></canvas>
         </section>
 
@@ -541,6 +643,11 @@
           </div>
 
           <button id="actBtn" class="act-btn" onclick="onPlayClick()">▶ ИГРАТЬ</button>
+
+          <div class="brand-foot" onclick="openFairModal()" title="Нажмите для проверки честности падения (SHA-256)">
+            <div class="bf-title">ONEX PLINKO • ДО x1000</div>
+            <div class="bf-sub" id="fairFootSub">Проверка раунда</div>
+          </div>
         </section>
       </div>
 
@@ -555,6 +662,7 @@
     </div>
   </div>
 
+  <!-- RULES MODAL -->
   <div class="rules-backdrop" id="rulesModal" onclick="closeRules()">
     <div class="rules-box" onclick="event.stopPropagation()">
       <div class="rules-head">
@@ -567,13 +675,43 @@
           <li><b>Ставка:</b> от 1 ₽ до 100 ₽.</li>
           <li><b>Ряды:</b> от 8 до 16 уровней.</li>
           <li><b>Риск:</b> Низкий, Средний или Высокий (до <b>x1000</b> на 16 рядах).</li>
-          <li>В режиме <b>АВТО</b> искры запускаются автоматически, пока вы не нажмёте «Стоп».</li>
+          <li><b>Горячая клавиша (ПК):</b> <b>Пробел</b> — запустить искру (или старт/стоп в авто-режиме).</li>
         </ul>
       </div>
     </div>
   </div>
 
+  <!-- PROVABLY FAIR MODAL -->
+  <div class="rules-backdrop" id="fairModal" onclick="closeFairModal()">
+    <div class="rules-box" onclick="event.stopPropagation()">
+      <div class="rules-head">
+        <h3>Честная игра (SHA-256)</h3>
+        <button class="icon-btn" style="padding:4px 10px;" onclick="closeFairModal()">×</button>
+      </div>
+      <div class="rules-body">
+        <p>После каждого броска сервер отдаёт <b>SHA-256(seed:salt:path)</b>, а также <b>seed</b>, <b>salt</b>, маршрут (L/R) и чашу.</p>
+        <div style="font-size:11px;color:var(--text-muted);">Последний бросок:</div>
+        <div class="fair-code-box" id="fmLastReveal">Запустите искру, чтобы увидеть проверку SHA-256</div>
+      </div>
+    </div>
+  </div>
+
   <script>
+    const RANK_IMG_MAP = {
+      'Послушник': '29',
+      'Страж Теней': '30',
+      'Рыцарь Бездны': '31',
+      'Владыка ONEX': '32'
+    };
+    const IMG_EXTS = ['jpg', 'png', 'jpeg', 'webp'];
+    function tryNextExt(img) {
+      const base = img.getAttribute('data-base');
+      let tried = parseInt(img.getAttribute('data-tried') || '0', 10) + 1;
+      if (tried >= IMG_EXTS.length) { img.style.display = 'none'; return; }
+      img.setAttribute('data-tried', tried);
+      img.src = base + '.' + IMG_EXTS[tried];
+    }
+
     const PLINKO_TABLES = {
       low: {
         8:  [5.3, 2.2, 1.1, 0.9, 0.5, 0.9, 1.1, 2.2, 5.3],
@@ -624,8 +762,12 @@
     let rows = 8;
     let autoMode = false;
     let autoTimer = null;
+    let lastRevealedFair = null;
+    let lastHistSig = '';
+    let myDrops = [];
 
-    let soundMuted = localStorage.getItem('onex_plinko_muted') === '1';
+    // Общий тумблер звука синхронизирован с профилем (onex_sound_enabled)
+    let soundMuted = (localStorage.getItem('onex_sound_enabled') === '0') || (localStorage.getItem('onex_plinko_muted') === '1');
     let audioCtx = null;
 
     function updateSoundUI() {
@@ -637,6 +779,7 @@
     function toggleSound() {
       soundMuted = !soundMuted;
       localStorage.setItem('onex_plinko_muted', soundMuted ? '1' : '0');
+      localStorage.setItem('onex_sound_enabled', soundMuted ? '0' : '1');
       updateSoundUI();
     }
 
@@ -678,6 +821,26 @@
     function openRules() { document.getElementById('rulesModal').classList.add('open'); }
     function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
 
+    function openFairModal() {
+      const box = document.getElementById('fmLastReveal');
+      if (lastRevealedFair) {
+        box.textContent =
+          `seed: ${lastRevealedFair.seed}\nsalt: ${lastRevealedFair.salt}\npath: ${lastRevealedFair.path} (чаша #${lastRevealedFair.bucket + 1}, x${lastRevealedFair.mult})\nhash: ${lastRevealedFair.hash}`;
+      } else {
+        box.textContent = 'Запустите искру, чтобы увидеть проверку SHA-256';
+      }
+      document.getElementById('fairModal').classList.add('open');
+    }
+    function closeFairModal() { document.getElementById('fairModal').classList.remove('open'); }
+
+    function updateFairFootUI() {
+      const sub = document.getElementById('fairFootSub');
+      if (!sub) return;
+      sub.textContent = (lastRevealedFair && lastRevealedFair.hash)
+        ? ('#' + lastRevealedFair.hash.slice(0, 10) + '…')
+        : 'Проверка раунда';
+    }
+
     function syncUserBalance(user) {
       if (!user) return;
       currentBalance = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
@@ -715,7 +878,16 @@
       document.getElementById('lblAuto').classList.toggle('active', autoMode);
     }
 
+    function flushActiveBallsBalance() {
+      if (activeBalls.length > 0) {
+        const lastBall = activeBalls[activeBalls.length - 1];
+        if (lastBall && lastBall.user) syncUserBalance(lastBall.user);
+        activeBalls.length = 0;
+      }
+    }
+
     function setRisk(r) {
+      flushActiveBallsBalance();
       risk = r;
       const titles = { low: 'НИЗКИЙ РИСК', med: 'СРЕДНИЙ РИСК', high: 'ВЫСОКИЙ РИСК' };
       document.getElementById('riskTitle').textContent = titles[r] || 'СРЕДНИЙ РИСК';
@@ -726,8 +898,8 @@
     }
 
     function onRowsChange() {
+      flushActiveBallsBalance();
       rows = Math.max(8, Math.min(16, parseInt(document.getElementById('rowsSelect').value || '8', 10)));
-      activeBalls.length = 0;
     }
 
     function stopAutoDrop() {
@@ -766,9 +938,10 @@
     const W = canvas.width;
     const H = canvas.height;
 
-    const activeBalls = []; // { path, rows, bucket, mult, win, user, t, hitPins }
-    const pinFlashes = new Map(); // "r-c" -> timestamp
-    const bucketFlashes = new Map(); // bucketIdx -> timestamp
+    const activeBalls = [];
+    const pinFlashes = new Map();
+    const bucketFlashes = new Map();
+    const floatingWins = []; // { x, y, text, color, createdAt }
 
     function getBoardGeom(numRows) {
       const topY = 36;
@@ -800,6 +973,14 @@
       return { bg: '#22c55e', border: '#86efac', text: '#052e16' };
     }
 
+    function renderMyDrops() {
+      const strip = document.getElementById('myDropsStrip');
+      if (!strip) return;
+      strip.innerHTML = myDrops.map(d =>
+        `<span class="drop-chip" style="background:${d.bg};color:${d.text};border:1px solid ${d.border};">x${d.mult}</span>`
+      ).join('');
+    }
+
     async function dropOneBall() {
       const tok = getSessionToken();
       if (!tok) {
@@ -828,6 +1009,10 @@
           stopAutoDrop();
           showToast((r && r.error) || 'Ошибка игры', 'err');
           return;
+        }
+        if (r.revealedFair) {
+          lastRevealedFair = r.revealedFair;
+          updateFairFootUI();
         }
         playTone(460, 620, 0.06, 'triangle', 0.04);
         activeBalls.push({
@@ -903,8 +1088,8 @@
         ctx.fillText('x' + tbl[i], cx, bY + bump + bHeight / 2 + 1);
       }
 
-      // Update & draw active balls
-      const speed = rows >= 14 ? 7.8 : 6.2; // steps per second
+      // Update & draw active balls (without trail)
+      const speed = rows >= 14 ? 7.8 : 6.2;
       for (let i = activeBalls.length - 1; i >= 0; i--) {
         const b = activeBalls[i];
         b.stepProg += dt * speed;
@@ -919,6 +1104,21 @@
           if (b.step >= b.rows) {
             bucketFlashes.set(b.bucket, now);
             if (b.user) syncUserBalance(b.user);
+            const col = bucketColor(b.bucket, bCount);
+            myDrops.unshift({ mult: b.mult, bg: col.bg, border: col.border, text: col.text });
+            if (myDrops.length > 12) myDrops.pop();
+            renderMyDrops();
+
+            // Floating win label above bucket
+            const landX = bStartX + b.bucket * g.spacingX;
+            floatingWins.push({
+              x: Math.max(34, Math.min(W - 34, landX)),
+              y: bY - 6,
+              text: b.win > 0 ? `+${b.win.toFixed(2)} ₽` : '0 ₽',
+              color: b.mult >= 1 ? '#4ade80' : '#f87171',
+              createdAt: now
+            });
+
             if (b.mult >= 1) {
               playTone(580, 880, 0.14, 'sine', 0.07);
             } else {
@@ -930,7 +1130,6 @@
           }
         }
 
-        // Interpolate ball position
         const curRow = b.step;
         const pFrom = curRow === 0
           ? { x: W / 2, y: g.topY - 22 }
@@ -952,6 +1151,28 @@
         ctx.shadowBlur = 0;
       }
 
+      // Draw floating win amounts above buckets
+      for (let i = floatingWins.length - 1; i >= 0; i--) {
+        const fw = floatingWins[i];
+        const age = now - fw.createdAt;
+        if (age >= 1100) {
+          floatingWins.splice(i, 1);
+          continue;
+        }
+        const alpha = age < 650 ? 1 : Math.max(0, 1 - (age - 650) / 450);
+        const lift = (age / 1100) * 28;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '900 12px Montserrat, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#07050c';
+        ctx.fillText(fw.text, fw.x + 1, fw.y - lift + 1);
+        ctx.fillStyle = fw.color;
+        ctx.fillText(fw.text, fw.x, fw.y - lift);
+        ctx.restore();
+      }
+
       requestAnimationFrame(renderLoop);
     }
 
@@ -962,21 +1183,40 @@
         const box = document.getElementById('plinkoHistoryList');
         if (!box) return;
         if (!d || !d.ok || !Array.isArray(d.history) || !d.history.length) {
-          box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">История игр в Падении Искры пока пуста</div>';
+          if (lastHistSig !== 'empty') {
+            lastHistSig = 'empty';
+            box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">История игр в Падении Искры пока пуста</div>';
+          }
           return;
         }
-        box.innerHTML = d.history.map(item => `
-          <div class="hist-row">
-            <div class="h-left">
-              <span class="h-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
-              <span class="h-name">${item.maskedUser}</span>
+        const sig = d.history.map(x => `${x.id}_${x.win}`).join(',');
+        if (sig === lastHistSig) return;
+        lastHistSig = sig;
+        const prevScroll = box.scrollTop;
+
+        box.innerHTML = d.history.map(item => {
+          const r = item.rank || { name: 'Послушник', color: '#94a3b8' };
+          const rImg = r.img || RANK_IMG_MAP[r.name] || '29';
+          return `
+            <div class="hist-row ${item.coeff >= 1 ? 'win' : ''}">
+              <div class="h-left">
+                <span class="h-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
+                <div class="h-user-meta">
+                  <span class="h-name">${item.maskedUser}</span>
+                  <span class="h-rank-tag" style="color:${r.color};border-color:${r.color}55;">
+                    <img src="${rImg}.jpg" data-base="${rImg}" onerror="tryNextExt(this)" alt="" class="h-rank-img" />
+                    <span>${r.name}</span>
+                  </span>
+                </div>
+              </div>
+              <div class="h-right">
+                <div class="h-money">₽ ${Number(item.bet).toFixed(0)} / <span>${Number(item.win).toFixed(2)}</span></div>
+                <div class="h-mult ${item.coeff >= 1 ? 'win' : 'loss'}">x${item.coeff}</div>
+              </div>
             </div>
-            <div class="h-right">
-              <div class="h-money">₽ ${Number(item.bet).toFixed(0)} / <span>${Number(item.win).toFixed(2)}</span></div>
-              <div class="h-mult ${item.coeff >= 1 ? 'win' : 'loss'}">x${item.coeff}</div>
-            </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
+        box.scrollTop = prevScroll;
       } catch (e) {}
     }
 
@@ -989,6 +1229,16 @@
         if (d && d.ok && d.user) syncUserBalance(d.user);
       } catch (e) {}
     }
+
+    // Горячая клавиша на ПК: Пробел — запуск искры (или старт/стоп в Авто)
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        onPlayClick();
+      }
+    });
 
     loadMe();
     loadPlinkoHistory();
