@@ -2228,7 +2228,10 @@
           <!-- ПОСЛЕДНИЕ ВЫИГРЫШИ -->
           <section class="section-box" id="wins-sec">
             <div class="section-header">
-              <div class="section-title">Последние выигрыши</div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <div class="section-title">Последние выигрыши</div>
+                <span class="live-pill-badge"><span class="live-pill-dot"></span> LIVE</span>
+              </div>
               <div class="wins-filter-tabs" style="flex-wrap:wrap;">
                 <button type="button" class="wins-tab-btn active" id="winsTab-all" onclick="setWinsFilter('all')">Последние</button>
                 <button type="button" class="wins-tab-btn" id="winsTab-mult" onclick="setWinsFilter('mult')">Множители</button>
@@ -2269,16 +2272,10 @@
           <section class="section-box" id="live-games-sec">
             <div class="section-header">
               <div class="section-title">LIVE-Игры</div>
-              <span class="live-pill-badge"><span class="live-pill-dot"></span> LIVE</span>
             </div>
-            <div class="live-games-grid">
-              <div class="live-game-stub-card">
-                <div class="live-crystal-ico">💎</div>
-                <div class="live-stub-title">???</div>
-                <div class="live-stub-sub">Неизвестно</div>
-              </div>
-              <div class="live-game-stub-card">
-                <div class="live-crystal-ico">💎</div>
+            <div style="padding:0 14px;">
+              <div class="live-game-stub-card" style="max-width:340px;">
+                <img src="11.jpg" data-base="11" onerror="tryNextExt(this)" alt="LIVE-Игры" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;border:1px solid var(--border-rune);">
                 <div class="live-stub-title">???</div>
                 <div class="live-stub-sub">Неизвестно</div>
               </div>
@@ -3233,6 +3230,7 @@
               </div>
               <div class="hist-right">
                 <span class="hist-amount">${w.amount} ₽</span>
+                ${w.status === 'wait' ? `<button type="button" class="btn-cancel-bonus" style="padding:3px 8px;font-size:11px;" title="Отменить вывод" onclick="event.stopPropagation(); askCancelWithdraw('${w.id}', ${w.amount})">✕</button>` : ''}
                 <span class="status-dot ${w.status}">${w.status === 'ok' ? '✓' : w.status === 'err' ? '×' : '•'}</span>
                 <span class="acc-chev">▾</span>
               </div>
@@ -3272,9 +3270,26 @@
 
     const pBox = document.getElementById('personalBonusesBox');
     if (pBox) {
-      if (Number(appState.bonusBalance || 0) > 0) {
-        pBox.innerHTML = `<h4 style="color:var(--gold-bright);">Бонусный баланс: ${Number(appState.bonusBalance).toFixed(2)} ₽</h4><p>Отыгрыш и отмена доступны во вкладке <b>Профиль → Бонусы</b>.</p>`;
+      const bVal = Number(appState.bonusBalance || 0);
+      const wReq = Number(appState.wagerRequired || 0);
+      const wProg = Number(appState.wagerProgress || 0);
+      if (bVal > 0 || wReq > 0) {
+        pBox.style.padding = '0';
+        pBox.style.textAlign = 'left';
+        pBox.innerHTML = `
+          <div class="feature-banner" style="margin:0;min-height:142px;">
+            <img src="16.jpg" data-base="16" onerror="tryNextExt(this)" alt="Бонусный баланс" class="fb-bg">
+            <div class="fb-content">
+              <span class="fb-badge">Активный бонус • Вейджер</span>
+              <h3>Бонусный баланс: ${bVal.toFixed(2)} ₽</h3>
+              <p>Отыграно: <b>${wProg.toFixed(2)} ₽</b> из <b>${wReq.toFixed(2)} ₽</b>. После отыгрыша переходит на реальный баланс.</p>
+            </div>
+            <button class="btn-cancel-bonus" style="position:relative;z-index:2;width:fit-content;" onclick="cancelAllBonuses()">Отменить бонус</button>
+          </div>
+        `;
       } else {
+        pBox.style.padding = '18px 16px';
+        pBox.style.textAlign = 'center';
         pBox.innerHTML = `<h4>Бонусов пока нет</h4><p>Активируй промокод, забери подарок дня в Адвент-календаре или участвуй в акциях ниже</p>`;
       }
     }
@@ -3737,6 +3752,7 @@
           </div>
         </div>
         ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ${m.unit || '₽'} на бонусный счёт</div>` : ''}
+        ${m.unit === '$' ? `<div style="font-size:12px;color:#4ade80;text-align:center;margin-bottom:8px;">Будет зачислено: <b>${(amt * 75).toFixed(2)} ₽</b> (курс 75 ₽ / $)</div>` : ''}
         <button class="hero-btn gold-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Пополнить ${amt} ${m.unit || '₽'}</button>
       `;
     }
@@ -3781,6 +3797,42 @@
 
   // ===== WITHDRAW MODAL =====
   let wdState = { step: 1, methodId: 'VTB' };
+  
+let pendingWithdrawCancel = null;
+function askCancelWithdraw(wdId, amount) {
+  pendingWithdrawCancel = { wdId, amount: Number(amount || 0) };
+  document.getElementById('modalTitle').textContent = 'Отмена вывода';
+  document.getElementById('modalBody').innerHTML = `
+    <p style="margin-bottom:14px;color:#e6dff5;">Вы точно хотите отменить вывод на <b>${Number(amount || 0).toFixed(2)} ₽</b>? Средства вернутся на баланс.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <button type="button" class="btn-all" style="padding:11px;font-size:13px;" onclick="closeModal()">Нет</button>
+      <button type="button" class="hero-btn gold-btn" style="padding:11px;font-size:13px;" onclick="confirmCancelWithdraw()">Да, вернуть</button>
+    </div>
+  `;
+  document.getElementById('modalBackdrop').classList.add('open');
+}
+
+async function confirmCancelWithdraw() {
+  if (!pendingWithdrawCancel) return;
+  const { wdId, amount } = pendingWithdrawCancel;
+  pendingWithdrawCancel = null;
+  if (appState.sessionToken) {
+    const r = await apiCall('/api/withdraw/cancel', { txId: wdId });
+    if (r && r.ok && r.user) {
+      appState.realBalance = Number(r.user.realBalance || 0);
+    } else {
+      appState.realBalance = +(Number(appState.realBalance || 0) + amount).toFixed(2);
+    }
+  } else {
+    appState.realBalance = +(Number(appState.realBalance || 0) + amount).toFixed(2);
+  }
+  appState.withdrawals = (appState.withdrawals || []).filter(item => item.id !== wdId);
+  saveState();
+  closeModal();
+  renderProfileHistories();
+  showTopRightToast('Вывод отменён', `+${amount.toFixed(2)} ₽ возвращены на баланс`);
+}
+
   function openWithdrawModal() {
     if (!requireAuth('Вывод средств')) return;
     wdState.step = 1;
@@ -4151,14 +4203,15 @@
       return;
     }
     const m = appState.missions || {};
-    const table = { crash: [12.5, 'crashClaimed'], miner: [18.4, 'minerClaimed'], deposit: [27.9, 'depClaimed'] };
+    const table = { crash: [20, 'crashClaimed'], miner: [15, 'minerClaimed'], deposit: [20, 'depClaimed'] };
     if (!table[key]) return;
     m[table[key][1]] = true;
-    appState.realBalance = +(Number(appState.realBalance || 0) + table[key][0]).toFixed(2);
+    appState.bonusBalance = +(Number(appState.bonusBalance || 0) + table[key][0]).toFixed(2);
+    appState.wagerRequired = +(Number(appState.wagerRequired || 0) + table[key][0] * 10).toFixed(2);
     appState.spins = Number(appState.spins || 0) + 1;
     saveState();
     document.getElementById('modalBody').innerHTML = MODALS.missions.html();
-    showTopRightToast('Награда получена!', `+${table[key][0].toFixed(2)} ₽ и +1 осколок`);
+    showTopRightToast('Награда зачислена на бонус!', `+${table[key][0].toFixed(2)} ₽ (вейджер x10) и +1 осколок`);
   }
 
   const MODALS = {
@@ -4168,9 +4221,9 @@
         const m = appState.missions || { crashBets: 0, crashDone: false, crashClaimed: false, minerRounds: 0, minerDone: false, minerClaimed: false, depDone: false, depClaimed: false };
         return `
           <img src="13.jpg" data-base="13" onerror="tryNextExt(this)" class="race-banner-img" alt="Награды за миссии">
-          ${renderMissionCard('crash', 'Испытание Бездны', '10 ставок в Бездне (Краш)', m.crashBets || 0, 10, '+12.50 ₽ • 1 осколок', Boolean(m.crashClaimed))}
-          ${renderMissionCard('miner', 'Страницы Гримуара', '5 раундов в Гримуаре', m.minerRounds || 0, 5, '+18.40 ₽ • 1 осколок', Boolean(m.minerClaimed))}
-          ${renderMissionCard('deposit', 'Дар сокровищницы', 'Пополнение от 100 ₽', m.depDone ? 1 : 0, 1, '+27.90 ₽ • 1 осколок', Boolean(m.depClaimed))}
+          ${renderMissionCard('crash', 'Испытание Бездны', '10 ставок в Бездне (Краш) • Вейджер x10', m.crashBets || 0, 10, '+20 ₽ бонус (x10) • 1 осколок', Boolean(m.crashClaimed))}
+          ${renderMissionCard('miner', 'Страницы Гримуара', '5 раундов в Гримуаре • Вейджер x10', m.minerRounds || 0, 5, '+15 ₽ бонус (x10) • 1 осколок', Boolean(m.minerClaimed))}
+          ${renderMissionCard('deposit', 'Дар сокровищницы', 'Пополнение от 100 ₽ • Вейджер x10', m.depDone ? 1 : 0, 1, '+20 ₽ бонус (x10) • 1 осколок', Boolean(m.depClaimed))}
           <button class="hero-btn gold-btn" onclick="openModal('altar')">Открыть Алтарь Рун</button>
         `;
       }
