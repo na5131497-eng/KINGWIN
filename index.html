@@ -1261,7 +1261,7 @@
       border: none !important;
       box-shadow: none !important;
       padding-top: 0 !important;
-      padding-bottom: 44px !important;
+      padding-bottom: 108px !important;
     }
     .top-hotbar {
       position: sticky !important;
@@ -1274,7 +1274,13 @@
       padding: 0 24px !important;
     }
     .bottom-hotbar {
-      display: none !important;
+      display: grid !important;
+      max-width: 540px !important;
+      bottom: 14px !important;
+      border-radius: 18px !important;
+      border: 1.5px solid var(--border-rune) !important;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.85), 0 0 24px rgba(139, 92, 246, 0.18) !important;
+      padding: 6px 10px !important;
     }
     .support-fab {
       right: 24px !important;
@@ -1289,12 +1295,10 @@
       right: 24px !important;
     }
 
-    /* Desktop shell wrapper with persistent left sidebar for Home, Bonuses, Tournaments, Profile */
+    /* Desktop shell wrapper without left sidebar */
     .pc-layout-body {
-      display: grid;
-      grid-template-columns: 232px minmax(0, 1fr);
+      display: block;
       min-height: calc(100vh - 62px);
-      align-items: start;
     }
     .pc-sidenav {
       display: flex !important;
@@ -1426,6 +1430,16 @@
     .pc-main-col .tourn-card { flex: 0 0 380px !important; }
     .pc-main-col .win-card { flex: 0 0 240px !important; }
     .pc-main-col .footer-area { margin: 8px 0 0 !important; }
+    .partners-card {
+      max-width: 540px !important;
+      min-height: 176px !important;
+      margin-top: 16px !important;
+    }
+    .partners-card img.strip-bg {
+      object-fit: cover !important;
+      object-position: right 18% !important;
+    }
+
 
     /* ===== PC OPTIMIZATION: BONUSES TAB ===== */
     #view-bonuses.page-view.active {
@@ -1851,6 +1865,77 @@
   }
   .mission-claim-btn:active { transform: scale(0.95); }
 
+
+  .transmute-box {
+    margin-top: 12px;
+    background: rgba(11, 9, 18, 0.78);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 11px 12px;
+  }
+  .transmute-head {
+    font-family: 'Cinzel', serif;
+    font-size: 13px;
+    font-weight: 900;
+    color: var(--gold-bright);
+    margin-bottom: 4px;
+  }
+  .transmute-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 9px;
+    line-height: 1.35;
+  }
+  .transmute-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .transmute-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 11.5px;
+  }
+  .transmute-row.can {
+    border-color: var(--gold);
+    background: linear-gradient(135deg, rgba(229, 184, 92, 0.12), rgba(28, 24, 42, 0.96));
+  }
+  .transmute-row span { color: #e6dff5; font-weight: 600; }
+  .transmute-btn {
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #b45309, #d97706);
+    border: 1px solid rgba(255, 224, 150, 0.45);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .transmute-btn:disabled {
+    background: #231e33;
+    border-color: var(--border-subtle);
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+  .win-mult-badge {
+    display: inline-block;
+    background: rgba(139, 92, 246, 0.25);
+    border: 1px solid rgba(167, 139, 250, 0.6);
+    color: #e9d5ff;
+    font-weight: 800;
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 99px;
+    margin-right: 4px;
+  }
+
 </style>
 </head>
 <body>
@@ -1889,20 +1974,6 @@
   </header>
 
   <div class="pc-layout-body">
-    <!-- PERSISTENT DESKTOP SIDEBAR -->
-    <aside class="pc-sidenav" aria-label="Навигация по разделам">
-      <div class="pc-nav-lbl">Разделы</div>
-      <button class="pc-nav-btn active" id="pcnav-home" onclick="switchTab('home')">Главная</button>
-      <button class="pc-nav-btn" id="pcnav-bonuses" onclick="switchTab('bonuses')">Бонусы</button>
-      <button class="pc-nav-btn" id="pcnav-tournaments" onclick="switchTab('tournaments')">Турниры</button>
-      <button class="pc-nav-btn" id="pcnav-profile" onclick="switchTab('profile')">Профиль</button>
-      <div class="pc-nav-lbl">Игры и миссии</div>
-      <button class="pc-nav-btn" onclick="switchTab('home'); setTimeout(()=>scrollToEl('games-sec'), 60)">Игры</button>
-      <button class="pc-nav-btn" onclick="openModal('altar')">Алтарь Рун</button>
-      <button class="pc-nav-btn" onclick="openModal('missions')">Миссии</button>
-      <button class="pc-nav-btn" onclick="enterGameGuarded('grimoire-eclipse-ready-v2 (1).html', 'Гримуар Затмения')">Слот Гримуар Затмения</button>
-      <button class="pc-nav-btn" onclick="openChat()">Помощь (Чат)</button>
-    </aside>
 
     <div class="pc-views-host">
       <!-- =========================================================
@@ -2108,9 +2179,10 @@
           <section class="section-box" id="wins-sec">
             <div class="section-header">
               <div class="section-title">Последние выигрыши</div>
-              <div class="wins-filter-tabs">
-                <button type="button" class="wins-tab-btn active" id="winsTab-all" onclick="setWinsFilter('all')">Все</button>
+              <div class="wins-filter-tabs" style="flex-wrap:wrap;">
+                <button type="button" class="wins-tab-btn active" id="winsTab-all" onclick="setWinsFilter('all')">Последние</button>
                 <button type="button" class="wins-tab-btn" id="winsTab-big" onclick="setWinsFilter('big')">Крупные</button>
+                <button type="button" class="wins-tab-btn" id="winsTab-mult" onclick="setWinsFilter('mult')">Множители</button>
               </div>
             </div>
             <div class="track-outer">
@@ -3716,7 +3788,65 @@
             ? `<button class="hero-btn gold-btn" onclick="forgeStrikeCraft()">⚒️ Выковать руну (Осколков: ${appState.spins})</button>`
             : `<button class="hero-btn disabled-btn" disabled>Нет осколков для крафта (0)</button>`)
       }
+      <div class="transmute-box">
+        <div class="transmute-head">Переплавка дубликатов</div>
+        <div class="transmute-sub">Превращай лишние одинаковые руны в осколки или повышай их редкость до Легендарной.</div>
+        <div class="transmute-list">
+          ${[
+            { key: 'fire_to_shard',   have: rc.fire || 0,   need: 2, txt: '2 Руны Огня → +1 Осколок' },
+            { key: 'shadow_to_shard', have: rc.shadow || 0, need: 2, txt: '2 Руны Тени → +1 Осколок' },
+            { key: 'blood_to_shard',  have: rc.blood || 0,  need: 2, txt: '2 Руны Крови → +1 Осколок' },
+            { key: 'fire_to_shadow',  have: rc.fire || 0,   need: 3, txt: '3 Руны Огня → 1 Руна Тени' },
+            { key: 'shadow_to_blood', have: rc.shadow || 0, need: 3, txt: '3 Руны Тени → 1 Руна Крови' },
+            { key: 'blood_to_abyss',  have: rc.blood || 0,  need: 4, txt: '4 Руны Крови → 1 Легендарная Бездна' }
+          ].map(item => {
+            const ok = item.have >= item.need;
+            return `
+              <div class="transmute-row ${ok ? 'can' : ''}">
+                <span>${item.txt} <small style="color:var(--text-muted);">(${item.have}/${item.need})</small></span>
+                <button type="button" class="transmute-btn" ${ok ? '' : 'disabled'} onclick="transmuteRune('${item.key}')">Переплавить</button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
     `;
+  }
+
+  async function transmuteRune(recipeKey) {
+    if (!requireAuth('Алтарь Рун')) return;
+    if (appState.sessionToken) {
+      const r = await apiCall('/api/runes/transmute', { recipe: recipeKey });
+      if (!r || !r.ok) {
+        showTopRightToast('Переплавка', (r && r.error) || 'Недостаточно рун', true);
+        return;
+      }
+      if (r.user) {
+        appState.spins = Number(r.user.spins || 0);
+        appState.runeCounts = r.user.runeCounts || appState.runeCounts;
+      }
+      saveState();
+      document.getElementById('modalBody').innerHTML = renderAltarHTML();
+      showTopRightToast('Переплавка выполнена', r.label || 'Готово');
+      return;
+    }
+    const rc = getRuneCounts();
+    const map = {
+      fire_to_shard:   ['fire', 2, 'spins', 1],
+      shadow_to_shard: ['shadow', 2, 'spins', 1],
+      blood_to_shard:  ['blood', 2, 'spins', 1],
+      fire_to_shadow:  ['fire', 3, 'shadow', 1],
+      shadow_to_blood: ['shadow', 3, 'blood', 1],
+      blood_to_abyss:  ['blood', 4, 'abyss', 1]
+    };
+    const m = map[recipeKey];
+    if (!m || (rc[m[0]] || 0) < m[1]) return;
+    rc[m[0]] -= m[1];
+    if (m[2] === 'spins') appState.spins = Number(appState.spins || 0) + m[3];
+    else rc[m[2]] = (rc[m[2]] || 0) + m[3];
+    saveState();
+    document.getElementById('modalBody').innerHTML = renderAltarHTML();
+    showTopRightToast('Переплавка выполнена', 'Руны успешно переплавлены');
   }
 
   function showCraftReveal(runeObj, isDupe) {
@@ -4551,11 +4681,11 @@
   let lastWinsSignature = '';
 
   function setWinsFilter(mode) {
-    activeWinsFilter = mode === 'big' ? 'big' : 'all';
-    const bAll = document.getElementById('winsTab-all');
-    const bBig = document.getElementById('winsTab-big');
-    if (bAll) bAll.classList.toggle('active', activeWinsFilter === 'all');
-    if (bBig) bBig.classList.toggle('active', activeWinsFilter === 'big');
+    activeWinsFilter = (mode === 'big' || mode === 'mult') ? mode : 'all';
+    ['all', 'big', 'mult'].forEach(k => {
+      const b = document.getElementById('winsTab-' + k);
+      if (b) b.classList.toggle('active', activeWinsFilter === k);
+    });
     lastWinsSignature = '';
     loadLiveBigWins();
   }
@@ -4565,26 +4695,32 @@
     if (!row) return;
     const d = await apiCall('/api/big-wins?filter=' + encodeURIComponent(activeWinsFilter));
     if (d && d.ok && Array.isArray(d.wins)) {
-      const sig = activeWinsFilter + ':' + d.wins.map(w => `${w.id}_${w.amount}`).join(',');
+      const sig = activeWinsFilter + ':' + d.wins.map(w => `${w.id}_${w.amount}_${w.coeff || 0}`).join(',');
       if (sig === lastWinsSignature) return;
       lastWinsSignature = sig;
       if (!d.wins.length) {
-        row.innerHTML = `<div class="win-card"><div class="win-info"><span class="win-game">${activeWinsFilter === 'big' ? 'Крупных выигрышей от 50 ₽ пока нет' : 'Выигрышей пока нет'}</span><span class="win-user">Станьте первым!</span></div></div>`;
+        const emptyMsg = activeWinsFilter === 'big'
+          ? 'Крупных выигрышей от 50 ₽ пока нет'
+          : (activeWinsFilter === 'mult' ? 'Больших множителей от x2 пока нет' : 'Выигрышей пока нет');
+        row.innerHTML = `<div class="win-card"><div class="win-info"><span class="win-game">${emptyMsg}</span><span class="win-user">Станьте первым!</span></div></div>`;
         return;
       }
       const prevScroll = row.scrollLeft;
       row.innerHTML = d.wins.map(w => {
         const digitsOnly = String(w.masked_user || '').replace(/\D/g, '').slice(0, 3) || '751';
-        const isGrimoire = /гримуар/i.test(String(w.game_name || ''));
-        const imgBase = isGrimoire ? '4' : (w.img_base || '4');
-        const gameTitle = isGrimoire ? 'Гримуар Затмения' : (w.game_name || 'Гримуар Затмения');
+        const isGrimoireSlot = /гримуар затмен/i.test(String(w.game_name || ''));
+        const imgBase = isGrimoireSlot ? '4' : (w.img_base || '4');
+        const gameTitle = w.game_name || 'Гримуар Затмения';
+        const coeffHtml = (w.coeff && Number(w.coeff) > 0)
+          ? `<span class="win-mult-badge">x${Number(w.coeff).toFixed(2)}</span>`
+          : '';
         return `
           <div class="win-card">
             <img src="${imgBase}.jpg" data-base="${imgBase}" onerror="tryNextExt(this)" alt="${gameTitle}" class="win-thumb">
             <div class="win-info">
               <span class="win-user">${digitsOnly}****</span>
               <span class="win-game">${gameTitle}</span>
-              <span class="win-amount">${Number(w.amount).toFixed(1)} ₽</span>
+              <div>${coeffHtml}<span class="win-amount">${Number(w.amount).toFixed(1)} ₽</span></div>
             </div>
           </div>
         `;
