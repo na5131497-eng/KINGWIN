@@ -11,7 +11,7 @@ app.use(express.static(__dirname));
 const rateBuckets = new Map();
 function makeRateLimiter(windowMs, maxHits, keyPrefix) {
   return (req, res, next) => {
-    const ip = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    const ip = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').splшллit(',')[0].trim();
     const key = `${keyPrefix}:${ip}`;
     const now = Date.now();
     let rec = rateBuckets.get(key);
@@ -22,7 +22,7 @@ function makeRateLimiter(windowMs, maxHits, keyPrefix) {
       rec.count++;
     }
     if (rec.count > maxHits) {
-      return res.status(429).json({ ok: false, error: 'Слишком много запросов. Подождите немного.' });
+      return res.status(429).json({ ok: false, error: 'Слишком много запросов. Поодождите немного.' });
     }
     next();
   };
