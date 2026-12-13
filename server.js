@@ -547,9 +547,9 @@ async function updateMissionProgress(userId, type) {
 }
 
 const MISSION_REWARDS = {
-  crash: { rub: 12.5, spins: 1, title: 'Испытание Бездны', check: m => (m.crashDone || (m.crashBets || 0) >= 10) && !m.crashClaimed, mark: m => { m.crashDone = true; m.crashClaimed = true; } },
-  miner: { rub: 18.4, spins: 1, title: 'Страницы Гримуара', check: m => (m.minerDone || (m.minerRounds || 0) >= 5) && !m.minerClaimed, mark: m => { m.minerDone = true; m.minerClaimed = true; } },
-  deposit: { rub: 27.9, spins: 1, title: 'Дар сокровищницы', check: m => m.depDone && !m.depClaimed, mark: m => { m.depDone = true; m.depClaimed = true; } }
+  crash: { rub: 20, wagerMult: 10, spins: 1, title: 'Испытание Бездны', check: m => (m.crashDone || (m.crashBets || 0) >= 10) && !m.crashClaimed, mark: m => { m.crashDone = true; m.crashClaimed = true; } },
+  miner: { rub: 15, wagerMult: 10, spins: 1, title: 'Страницы Гримуара', check: m => (m.minerDone || (m.minerRounds || 0) >= 5) && !m.minerClaimed, mark: m => { m.minerDone = true; m.minerClaimed = true; } },
+  deposit: { rub: 20, wagerMult: 10, spins: 1, title: 'Дар сокровищницы', check: m => m.depDone && !m.depClaimed, mark: m => { m.depDone = true; m.depClaimed = true; } }
 };
 
 app.post('/api/missions/claim', requireUser, async (req, res) => {
@@ -562,17 +562,36 @@ app.post('/api/missions/claim', requireUser, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Миссия ещё не выполнена или награда уже получена' });
     }
     def.mark(m);
+    const wagerAdd = +(def.rub * (def.wagerMult || 10)).toFixed(2);
     const upd = await sql`
       UPDATE users
-      SET real_balance = real_balance + ${def.rub},
+      SET bonus_balance = bonus_balance + ${def.rub},
+          wager_required = wager_required + ${wagerAdd},
           spins = spins + ${def.spins},
           missions_state = ${JSON.stringify(m)}
       WHERE id = ${req.user.id} RETURNING *
     `;
-    await pushUserNotification(req.user.id, 'Награда за миссию', `«${def.title}»: начислено +${def.rub.toFixed(2)} ₽ и +${def.spins} осколок руны.`);
-    res.json({ ok: true, rewardRub: def.rub, rewardSpins: def.spins, user: formatUserPayload(upd[0]) });
+    await pushUserNotification(req.user.id, 'Награда за миссию', `«${def.title}»: начислено +${def.rub.toFixed(2)} ₽ на бонусный счёт (вейджер x${def.wagerMult || 10}) и +${def.spins} осколок руны.`);
+    res.json({ ok: true, rewardRub: def.rub, wagerRequiredAdd: wagerAdd, rewardSpins: def.spins, user: formatUserPayload(upd[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка получения награды за миссию' });
+  }
+});
+
+app.post('/api/withdraw/cancel', requireUser, async (req, res) => {
+  try {
+    const txIdRaw = String((req.body && req.body.txId) || '').replace(/^WD-/i, '');
+    const txIdNum = parseInt(txIdRaw, 10);
+    if (!txIdNum) return res.status(400).json({ ok: false, error: 'Некорректный ID заявки' });
+    const rows = await sql`SELECT * FROM transactions_log WHERE id = ${txIdNum} AND user_id = ${req.user.id} AND type = 'withdraw' LIMIT 1`;
+    const tx = rows[0];
+    if (!tx) return res.status(404).json({ ok: false, error: 'Заявка на вывод не найдена' });
+    if (tx.status !== 'pending') return res.status(400).json({ ok: false, error: 'Заявку уже нельзя отменить' });
+    await sql`UPDATE transactions_log SET status = 'cancelled' WHERE id = ${txIdNum}`;
+    const upd = await sql`UPDATE users SET real_balance = real_balance + ${Number(tx.amount || 0)} WHERE id = ${req.user.id} RETURNING *`;
+    res.json({ ok: true, user: formatUserPayload(upd[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка отмены вывода' });
   }
 });
 
@@ -608,9 +627,7 @@ app.post('/api/online/ping', (req, res) => {
 app.get('/api/online', (req, res) => {
   res.json({ ok: true, online: pruneOnline() });
 });
-app.get('/api/daily-buff', (req, res) => {
-  res.json({ ok: true, buff: getDailyBuff() });
-});
+
 
 async function getCashboxBalance() {
   if (!sql) return 2000;
@@ -1211,11 +1228,43 @@ app.post('/api/support/message', requireUser, async (req, res) => {
   }
 });
 
-// ===== LIVE RECENT WINS (ALL & BIG) =====
+// ===== LIVE RECENT WINS (ALL, BIG, HIGH MULT) =====
+function gameNameToImgBase(name) {
+  const s = String(name || '').toLowerCase();
+  if (s.includes('затмен') && s.includes('гримуар')) return '4';
+  if (s.includes('гримуар')) return '5';
+  if (s.includes('бездна') || s.includes('краш')) return '3';
+  if (s.includes('башня')) return '6';
+  if (s.includes('плита') || s.includes('кено')) return 'game_keno';
+  if (s.includes('печат') || s.includes('монет')) return 'game_coin';
+  if (s.includes('весы') || s.includes('дайс')) return 'game_dice';
+  if (s.includes('искр') || s.includes('плинко')) return 'game_plinko';
+  if (s.includes('алтар') || s.includes('рун')) return '12';
+  return '4';
+}
+
 app.get('/api/big-wins', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, wins: [] });
     const filter = String((req.query && req.query.filter) || 'all');
+    if (filter === 'mult') {
+      const rows = await sql`
+        SELECT id, user_id, username, game_name, coeff, win_amount, created_at
+        FROM bets_log
+        WHERE is_win = 1 AND coeff >= 2
+        ORDER BY id DESC LIMIT 20
+      `;
+      const wins = rows.map(r => ({
+        id: 'm_' + r.id,
+        masked_user: r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username),
+        game_name: r.game_name || 'Бездна (Краш)',
+        amount: Number(r.win_amount || 0),
+        coeff: Number(r.coeff || 0),
+        img_base: gameNameToImgBase(r.game_name),
+        created_at: r.created_at
+      }));
+      return res.json({ ok: true, wins });
+    }
     const rows = filter === 'big'
       ? await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins WHERE amount >= 50 ORDER BY id DESC LIMIT 20`
       : await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins ORDER BY id DESC LIMIT 25`;
@@ -1806,6 +1855,48 @@ app.post('/api/runes/ritual', requireUser, async (req, res) => {
   }
 });
 
+// Переплавка дубликатов рун (в осколок или повышение редкости)
+const RUNE_TRANSMUTE_RECIPES = {
+  fire_to_shard:   { from: 'rune_fire',   cost: 2, toCol: 'spins',       gain: 1, label: '2 Руны Огня → +1 Осколок' },
+  shadow_to_shard: { from: 'rune_shadow', cost: 2, toCol: 'spins',       gain: 1, label: '2 Руны Тени → +1 Осколок' },
+  blood_to_shard:  { from: 'rune_blood',  cost: 2, toCol: 'spins',       gain: 1, label: '2 Руны Крови → +1 Осколок' },
+  abyss_to_shard:  { from: 'rune_abyss',  cost: 2, toCol: 'spins',       gain: 2, label: '2 Руны Бездны → +2 Осколка' },
+  fire_to_shadow:  { from: 'rune_fire',   cost: 3, toCol: 'rune_shadow', gain: 1, label: '3 Руны Огня → 1 Руна Тени' },
+  shadow_to_blood: { from: 'rune_shadow', cost: 3, toCol: 'rune_blood',  gain: 1, label: '3 Руны Тени → 1 Руна Крови' },
+  blood_to_abyss:  { from: 'rune_blood',  cost: 4, toCol: 'rune_abyss',  gain: 1, label: '4 Руны Крови → 1 Легендарная Руна Бездны' }
+};
+
+app.post('/api/runes/transmute', requireUser, async (req, res) => {
+  try {
+    const recipeKey = String((req.body && req.body.recipe) || '').trim();
+    const rec = RUNE_TRANSMUTE_RECIPES[recipeKey];
+    if (!rec) return res.status(400).json({ ok: false, error: 'Неизвестный рецепт переплавки' });
+    const u = req.user;
+    const curVal = Number(u[rec.from] || 0);
+    if (curVal < rec.cost) {
+      return res.status(400).json({ ok: false, error: `Нужно минимум ${rec.cost} одинаковых рун (сейчас ${curVal})` });
+    }
+    const dFire   = (rec.from === 'rune_fire'   ? -rec.cost : 0) + (rec.toCol === 'rune_fire'   ? rec.gain : 0);
+    const dShadow = (rec.from === 'rune_shadow' ? -rec.cost : 0) + (rec.toCol === 'rune_shadow' ? rec.gain : 0);
+    const dBlood  = (rec.from === 'rune_blood'  ? -rec.cost : 0) + (rec.toCol === 'rune_blood'  ? rec.gain : 0);
+    const dAbyss  = (rec.from === 'rune_abyss'  ? -rec.cost : 0) + (rec.toCol === 'rune_abyss'  ? rec.gain : 0);
+    const dSpins  = (rec.toCol === 'spins' ? rec.gain : 0);
+
+    const updatedRows = await sql`
+      UPDATE users
+      SET rune_fire = rune_fire + ${dFire},
+          rune_shadow = rune_shadow + ${dShadow},
+          rune_blood = rune_blood + ${dBlood},
+          rune_abyss = rune_abyss + ${dAbyss},
+          spins = spins + ${dSpins}
+      WHERE id = ${u.id} RETURNING *
+    `;
+    res.json({ ok: true, label: rec.label, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка переплавки рун' });
+  }
+});
+
 // ===== ADMIN API =====
 function requireAdmin(req, res, next) {
   const token = req.headers['x-admin-token'] || req.query.token || (req.body && req.body.adminToken);
@@ -1860,14 +1951,24 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
 
     if (action === 'approve') {
       if (tx.type === 'deposit') {
-        let bonusRub = 0;
-        try { bonusRub = Number(JSON.parse(tx.details || '{}').bonusRub || 0); } catch (e) {}
-        const addSpins = Number(tx.amount) >= 100 ? 1 : 0;
+        let bonusRub = 0, offerSpins = 0;
+        try {
+          const detObj = JSON.parse(tx.details || '{}');
+          bonusRub = Number(detObj.bonusRub || 0);
+          const offers = getDailyDepositOffers();
+          const matched = offers.find(o => o.id === detObj.bonusId);
+          if (matched && Number(tx.amount) >= Number(matched.minDep || 0)) {
+            offerSpins = Number(matched.bonusSpins || 0);
+          }
+        } catch (e) {}
+        const isUsdTx = String(tx.method || '').toLowerCase().includes('usdt') || String(tx.method || '').toLowerCase().includes('крипт');
+        const creditRub = isUsdTx ? +(Number(tx.amount) * 75).toFixed(2) : Number(tx.amount);
+        const addSpins = (creditRub >= 100 ? 1 : 0) + offerSpins;
         const uUpd = await sql`
           UPDATE users
-          SET real_balance = real_balance + ${Number(tx.amount)},
+          SET real_balance = real_balance + ${creditRub},
               bonus_balance = bonus_balance + ${bonusRub},
-              wager_required = wager_required + ${+(bonusRub * 3).toFixed(2)},
+              wager_required = wager_required + ${+(bonusRub * 2).toFixed(2)},
               spins = spins + ${addSpins}
           WHERE id = ${Number(tx.user_id)}
           RETURNING *
@@ -2036,16 +2137,49 @@ app.post('/api/admin/cashbox', requireAdmin, async (req, res) => {
   }
 });
 
-// ===== 7-DAY ADVENT LOGIN STREAK =====
+// ===== 7-DAY ADVENT LOGIN STREAK (SERVER-AUTHORITATIVE) =====
 const ADVENT_REWARDS = [
-  { day: 1, type: 'bonus', val: 15, label: '+15 ₽ бонус' },
-  { day: 2, type: 'spins', val: 1,  label: '+1 Осколок руны' },
-  { day: 3, type: 'bonus', val: 25, label: '+25 ₽ бонус' },
-  { day: 4, type: 'spins', val: 1,  label: '+1 Осколок руны' },
-  { day: 5, type: 'bonus', val: 40, label: '+40 ₽ бонус' },
-  { day: 6, type: 'spins', val: 2,  label: '+2 Осколка рун' },
-  { day: 7, type: 'bonus', val: 75, label: '+75 ₽ бонус' }
+  { day: 1, type: 'bonus', val: 15, label: '+15 ₽ бонус', img: '33', runeName: 'Руна Огня' },
+  { day: 2, type: 'spins', val: 1,  label: '+1 Осколок руны', img: '34', runeName: 'Руна Тени' },
+  { day: 3, type: 'bonus', val: 25, label: '+25 ₽ бонус', img: '35', runeName: 'Руна Крови' },
+  { day: 4, type: 'spins', val: 2,  label: '+2 Осколка рун', img: '36', runeName: 'Руна Бездны' },
+  { day: 5, type: 'bonus', val: 40, label: '+40 ₽ бонус', img: '34', runeName: 'Руна Тени' },
+  { day: 6, type: 'spins', val: 3,  label: '+3 Осколка рун', img: '35', runeName: 'Руна Крови' },
+  { day: 7, type: 'bonus', val: 75, label: '+75 ₽ бонус', img: '36', runeName: 'Руна Бездны' }
 ];
+
+function getDailyDepositOffers() {
+  const key = getMskDateKey();
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = ((hash << 5) - hash) + key.charCodeAt(i);
+    hash |= 0;
+  }
+  const idx = Math.abs(hash);
+  const pctList = [
+    { id: 'daily_pct_1', title: '+10% к депозиту дня', percent: 10, minDep: 150, maxBonus: 1500, wager: 'x2', badge: 'Сегодня', img: '16.jpg', imgBase: '16', bonusSpins: 0 },
+    { id: 'daily_pct_2', title: '+7% к депозиту дня', percent: 7, minDep: 100, maxBonus: 1200, wager: 'x2', badge: 'Сегодня', img: '16.jpg', imgBase: '16', bonusSpins: 1 },
+    { id: 'daily_pct_3', title: '+15% к депозиту дня', percent: 15, minDep: 200, maxBonus: 2000, wager: 'x2', badge: 'Сегодня', img: '16.jpg', imgBase: '16', bonusSpins: 0 }
+  ];
+  const shardList = [
+    { id: 'daily_sh_3', title: 'Пополни от 150 ₽ и получи 3 осколка', percent: 0, minDep: 150, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 3 },
+    { id: 'daily_sh_5', title: 'Пополни от 250 ₽ и получи 5 осколков', percent: 0, minDep: 250, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 5 },
+    { id: 'daily_sh_10', title: 'Пополни от 500 ₽ и получи 10 осколков', percent: 0, minDep: 500, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 10 }
+  ];
+  return [
+    pctList[idx % pctList.length],
+    shardList[(idx >> 1) % shardList.length]
+  ];
+}
+
+app.get('/api/daily-buff', (req, res) => {
+  res.json({
+    ok: true,
+    buff: getDailyBuff(),
+    dailyOffers: getDailyDepositOffers(),
+    adventRewards: ADVENT_REWARDS
+  });
+});
 
 app.post('/api/advent/claim', requireUser, async (req, res) => {
   try {
@@ -2055,6 +2189,10 @@ app.post('/api/advent/claim', requireUser, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Подарок за сегодня уже получен! Возвращайтесь завтра в 00:00 МСК.' });
     }
     const nextStreak = (Number(u.advent_streak || 0) % 7) + 1;
+    const requestedDay = req.body && req.body.day !== undefined ? parseInt(req.body.day, 10) : nextStreak;
+    if (requestedDay !== nextStreak) {
+      return res.status(400).json({ ok: false, error: `Сейчас доступен только День ${nextStreak} календаря` });
+    }
     const reward = ADVENT_REWARDS[nextStreak - 1];
     const bonusAdd = reward.type === 'bonus' ? reward.val : 0;
     const spinsAdd = reward.type === 'spins' ? reward.val : 0;
@@ -2064,7 +2202,7 @@ app.post('/api/advent/claim', requireUser, async (req, res) => {
       SET advent_streak = ${nextStreak},
           advent_last_date = ${today},
           bonus_balance = bonus_balance + ${bonusAdd},
-          wager_required = wager_required + ${+(bonusAdd * 3).toFixed(2)},
+          wager_required = wager_required + ${+(bonusAdd * 2).toFixed(2)},
           spins = spins + ${spinsAdd}
       WHERE id = ${u.id} RETURNING *
     `;
@@ -2618,6 +2756,48 @@ app.post('/api/crash/global-cashout', requireUser, async (req, res) => {
 });
 
 // ===== GRIMOIRE ECLIPSE REACT SLOT BRIDGE =====
+const ALLOWED_SLOT_RTPS = [88, 92, 96];
+
+async function getSlotRtpSetting() {
+  if (!sql) return 92;
+  try {
+    const rows = await sql`SELECT value FROM app_settings WHERE key = 'slot_grimoire_rtp' LIMIT 1`;
+    const v = rows[0] ? Number(rows[0].value) : 92;
+    return ALLOWED_SLOT_RTPS.includes(v) ? v : 92;
+  } catch (e) {
+    return 92;
+  }
+}
+
+app.get('/api/grimoire/config', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const rtp = await getSlotRtpSetting();
+    const cashboxBalance = await getCashboxBalance();
+    res.json({ ok: true, rtp, cashboxBalance, maxWinMult: 100 });
+  } catch (err) {
+    res.json({ ok: true, rtp: 92, cashboxBalance: 1000, maxWinMult: 100 });
+  }
+});
+
+app.post('/api/admin/slot-rtp', requireAdmin, async (req, res) => {
+  try {
+    const rtp = Number((req.body && req.body.rtp) || 92);
+    if (!ALLOWED_SLOT_RTPS.includes(rtp)) {
+      return res.status(400).json({ ok: false, error: 'Доступны только RTP: 88, 92 или 96' });
+    }
+    if (sql) {
+      await sql`
+        INSERT INTO app_settings (key, value) VALUES ('slot_grimoire_rtp', ${String(rtp)})
+        ON CONFLICT (key) DO UPDATE SET value = ${String(rtp)}
+      `;
+    }
+    res.json({ ok: true, rtp });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка сохранения RTP слота' });
+  }
+});
+
 const GRIMOIRE_MAX_WIN_RUB = 5000;
 
 app.post('/api/grimoire/bet', requireUser, async (req, res) => {
