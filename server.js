@@ -607,7 +607,7 @@ async function recordWinToFeed(username, gameName, winAmount, imgBase, userId = 
 }
 
 // ===== CASHBOX & ONLINE TRACKING =====
-const CASHBOX_MIN_LIMIT = -300;
+const CASHBOX_MIN_LIMIT = 0;
 const onlineSessions = new Map();
 
 const FAKE_ONLINE_BASE = 5 + Math.floor(Math.random() * 4); // 5..8
@@ -1336,19 +1336,23 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
     const isCrypto = mStr.toLowerCase().includes('крипт') || mStr.toLowerCase().includes('usdt') || mStr.toLowerCase().includes('ton') || mStr.toLowerCase().includes('bsc');
     if (!wallet) return res.status(400).json({ ok: false, error: 'Укажите реквизиты для вывода' });
     if (isCrypto) {
-      if (amt < 2 || amt > 1000) return res.status(400).json({ ok: false, error: 'Вывод на крипту: от 2$ до 1000$' });
+      if (amt < 15 || amt > 1000) return res.status(400).json({ ok: false, error: 'Вывод на крипту: от 15$ до 1000$' });
     } else {
-      if (amt < 2000 || amt > 20000) return res.status(400).json({ ok: false, error: 'Вывод на банк: от 2 000 ₽ до 20 000 ₽' });
+      if (amt < 1000 || amt > 20000) return res.status(400).json({ ok: false, error: 'Вывод на банк: от 1 000 ₽ до 20 000 ₽' });
     }
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
+    const fee = +(amt * 0.20).toFixed(2);
+    const payoutAmt = +(amt - fee).toFixed(2);
+    const detailsWithFee = `${String(wallet)} | Комиссия 20%: -${fee.toFixed(2)} | К выплате: ${payoutAmt.toFixed(2)}`;
+
     await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
-      VALUES (${req.user.id}, ${req.user.username}, 'withdraw', ${mStr}, ${amt}, 'pending', ${String(wallet)}, ${nowFormatted()})
+      VALUES (${req.user.id}, ${req.user.username}, 'withdraw', ${mStr}, ${payoutAmt}, 'pending', ${detailsWithFee}, ${nowFormatted()})
     `;
-    notifyAdminTg(`💸 <b>Новая заявка на ВЫВОД</b>\nИгрок: <b>${req.user.username}</b> (ID ${req.user.id})\nСумма: <b>${amt}</b> (${mStr})\nРеквизиты: <code>${wallet}</code>`);
-    res.json({ ok: true, user: formatUserPayload(spent.user) });
+    notifyAdminTg(`💸 <b>Новая заявка на ВЫВОД</b>\nИгрок: <b>${req.user.username}</b> (ID ${req.user.id})\nЗапрошено: <b>${amt}</b> • Комиссия 20%: <b>-${fee}</b> • К выплате: <b>${payoutAmt}</b> (${mStr})\nРеквизиты: <code>${wallet}</code>`);
+    res.json({ ok: true, fee, payoutAmount: payoutAmt, user: formatUserPayload(spent.user) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка создания заявки на вывод' });
   }
@@ -2137,6 +2141,103 @@ app.post('/api/admin/cashbox', requireAdmin, async (req, res) => {
   }
 });
 
+
+app.post('/api/admin/user-delete', requireAdmin, async (req, res) => {
+  try {
+    const userId = Number((req.body && req.body.userId) || 0);
+    if (!userId) return res.status(400).json({ ok: false, error: 'Не указан ID игрока' });
+    if (sql) {
+      await sql`DELETE FROM user_notifications WHERE user_id = ${userId}`;
+      await sql`DELETE FROM support_messages WHERE user_id = ${userId}`;
+      await sql`DELETE FROM transactions_log WHERE user_id = ${userId}`;
+      await sql`DELETE FROM bets_log WHERE user_id = ${userId}`;
+      await sql`DELETE FROM users WHERE id = ${userId}`;
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка удаления игрока' });
+  }
+});
+
+app.post('/api/admin/user-mute', requireAdmin, async (req, res) => {
+  try {
+    const userId = Number((req.body && req.body.userId) || 0);
+    const minutes = Math.max(0, Number((req.body && req.body.minutes) || 0));
+    if (!userId) return res.status(400).json({ ok: false, error: 'Не указан ID игрока' });
+    const muteUntil = minutes > 0 ? Date.now() + minutes * 60000 : 0;
+    if (sql) {
+      await sql`
+        INSERT INTO app_settings (key, value) VALUES (${'mute_user_' + userId}, ${String(muteUntil)})
+        ON CONFLICT (key) DO UPDATE SET value = ${String(muteUntil)}
+      `;
+    }
+    res.json({ ok: true, muteUntil });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка мута игрока' });
+  }
+});
+
+app.post('/api/admin/user-offer', requireAdmin, async (req, res) => {
+  try {
+    const userId = Number((req.body && req.body.userId) || 0);
+    const title = String((req.body && req.body.title) || 'Персональное предложение').trim();
+    const bonusRub = Math.max(0, Number((req.body && req.body.bonusRub) || 0));
+    const wagerMult = Math.max(1, Math.min(50, Number((req.body && req.body.wagerMult) || 5)));
+    const spinsAdd = Math.max(0, parseInt((req.body && req.body.spinsAdd) || 0, 10));
+    if (!userId) return res.status(400).json({ ok: false, error: 'Не указан ID игрока' });
+    let updatedUser = null;
+    if (sql) {
+      const wagerAdd = +(bonusRub * wagerMult).toFixed(2);
+      const rows = await sql`
+        UPDATE users
+        SET bonus_balance = bonus_balance + ${bonusRub},
+            wager_required = wager_required + ${wagerAdd},
+            spins = spins + ${spinsAdd}
+        WHERE id = ${userId} RETURNING *
+      `;
+      if (rows[0]) updatedUser = formatUserPayload(rows[0]);
+      await pushUserNotification(userId, title, `Вам выдано предложение «${title}»: +${bonusRub.toFixed(2)} ₽ (вейджер x${wagerMult}) и +${spinsAdd} осколков.`);
+    }
+    res.json({ ok: true, user: updatedUser });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка выдачи предложения' });
+  }
+});
+
+app.post('/api/admin/wipe-data', requireAdmin, async (req, res) => {
+  try {
+    if (sql) {
+      await sql`DELETE FROM big_wins`;
+      await sql`DELETE FROM transactions_log`;
+      await sql`DELETE FROM bets_log`;
+      await sql`DELETE FROM support_messages`;
+      await sql`DELETE FROM user_notifications`;
+      await sql`
+        UPDATE users
+        SET real_balance = 0,
+            bonus_balance = 0,
+            wager_required = 0,
+            wager_progress = 0,
+            xp = 0,
+            spins = 0,
+            rune_fire = 0,
+            rune_shadow = 0,
+            rune_blood = 0,
+            rune_abyss = 0,
+            games_played = 0,
+            total_won = 0,
+            ref_earned = 0
+      `;
+      await sql`
+        INSERT INTO app_settings (key, value) VALUES ('cashbox_balance', '1000')
+        ON CONFLICT (key) DO UPDATE SET value = '1000'
+      `;
+    }
+    res.json({ ok: true, cashboxBalance: 1000 });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка очистки данных' });
+  }
+});
 // ===== 7-DAY ADVENT LOGIN STREAK (SERVER-AUTHORITATIVE) =====
 const ADVENT_REWARDS = [
   { day: 1, type: 'bonus', val: 15, label: '+15 ₽ бонус', img: '33', runeName: 'Руна Огня' },
@@ -2929,7 +3030,7 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
     const cashbox = await adjustCashbox(amt);
-    const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+    const maxPayable = Math.max(0, Math.min((cashbox - CASHBOX_MIN_LIMIT) * 0.25, cashbox - CASHBOX_MIN_LIMIT));
 
     let drawn = [], hits = 0, mult = 0;
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -3234,7 +3335,7 @@ app.post('/api/dice/play', requireUser, async (req, res) => {
 
     const chance = mode === 'under' ? target : (100 - target);
     const mult = Math.max(1.01, +(95 / Math.max(2, chance)).toFixed(2));
-    const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+    const maxPayable = Math.max(0, Math.min((cashbox - CASHBOX_MIN_LIMIT) * 0.25, cashbox - CASHBOX_MIN_LIMIT));
 
     let roll = +(Math.random() * 100).toFixed(2);
     let isWin = mode === 'under' ? (roll < target) : (roll > target);
@@ -3376,7 +3477,7 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
     const cashbox = await adjustCashbox(amt);
-    const maxPayable = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
+    const maxPayable = Math.max(0, Math.min((cashbox - CASHBOX_MIN_LIMIT) * 0.25, cashbox - CASHBOX_MIN_LIMIT));
 
     const tbl = PLINKO_ROWS_TABLES[risk][rows] || PLINKO_ROWS_TABLES.med[8];
     let path = [], bucket = Math.floor(rows / 2), mult = tbl[bucket];
