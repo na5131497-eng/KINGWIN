@@ -2123,18 +2123,98 @@ app.post('/api/slot/spin', requireUser, async (req, res) => {
   }
 });
 
-// ===== GLOBAL SHARED MULTIPLAYER CRASH ENGINE =====
+// ===== GLOBAL SHARED MULTIPLAYER CRASH ENGINE (SSE + PROVABLY FAIR + AUTO-CASHOUT + RANKS) =====
+function getRankByXp(xpVal) {
+  const xp = Math.max(0, Number(xpVal || 0));
+  if (xp >= 100000) return { name: 'Владыка ONEX', badge: '👑', color: '#fde047' };
+  if (xp >= 35000)  return { name: 'Рыцарь Бездны', badge: '⚔️', color: '#f43f5e' };
+  if (xp >= 10000)  return { name: 'Страж Теней', badge: '🛡', color: '#a78bfa' };
+  return { name: 'Послушник', badge: '✦', color: '#94a3b8' };
+}
+
+function makeRoundSeedPair() {
+  const seed = crypto.randomBytes(16).toString('hex');
+  const salt = crypto.randomBytes(8).toString('hex');
+  return { seed, salt };
+}
+
+function makeRoundHash(seed, salt, crashPoint) {
+  return crypto.createHash('sha256').update(`${seed}:${salt}:${Number(crashPoint).toFixed(2)}`).digest('hex');
+}
+
+const initSeed = makeRoundSeedPair();
 const GLOBAL_CRASH = {
   roundId: 1,
   phase: 'waiting',
   phaseStartMs: Date.now(),
   crashPoint: 2.0,
   mult: 1.0,
-  history: [1.64, 2.45, 1.28, 4.90, 1.92, 11.40, 1.45],
+  serverSeed: initSeed.seed,
+  serverSalt: initSeed.salt,
+  roundHash: makeRoundHash(initSeed.seed, initSeed.salt, 2.0),
+  lastRevealed: null,
+  history: [1.64, 2.45, 1.28, 4.90, 1.92, 11.40, 1.45, 0.00, 3.12, 1.85, 2.10, 1.09, 6.40, 1.52, 2.75],
   bets: new Map(),
   nextBets: new Map(),
   loadedFromDb: false
 };
+
+const crashSseClients = new Set();
+let crashTickBusy = false;
+
+function buildCrashStatePayload() {
+  const now = Date.now();
+  const betsArr = Array.from(GLOBAL_CRASH.bets.values()).map(b => ({
+    userId: b.userId,
+    publicId: makeDistinctPublicId(b.userId),
+    username: b.username,
+    rank: b.rank || getRankByXp(0),
+    amount: b.amount,
+    autoCashout: Number(b.autoCashout || 0),
+    cashedOut: Boolean(b.cashedOut),
+    cashMult: Number(b.cashMult || 0),
+    cashAtMs: Number(b.cashAtMs || 0),
+    win: Number(b.win || 0)
+  }));
+  const isRevealed = GLOBAL_CRASH.phase === 'crashed';
+  return {
+    ok: true,
+    serverNowMs: now,
+    roundId: GLOBAL_CRASH.roundId,
+    phase: GLOBAL_CRASH.phase,
+    waitingForFirstBet: GLOBAL_CRASH.phase === 'waiting' || betsArr.length === 0,
+    mult: GLOBAL_CRASH.mult,
+    flyElapsedMs: GLOBAL_CRASH.phase === 'flying' ? Math.max(0, now - GLOBAL_CRASH.phaseStartMs) : 0,
+    expRate: CRASH_EXP_RATE,
+    countdownLeftMs: GLOBAL_CRASH.phase === 'countdown' ? Math.max(0, CRASH_COUNTDOWN_MS - (now - GLOBAL_CRASH.phaseStartMs)) : CRASH_COUNTDOWN_MS,
+    roundHash: GLOBAL_CRASH.roundHash,
+    revealedSeed: isRevealed ? GLOBAL_CRASH.serverSeed : null,
+    revealedSalt: isRevealed ? GLOBAL_CRASH.serverSalt : null,
+    lastRevealed: GLOBAL_CRASH.lastRevealed,
+    history: GLOBAL_CRASH.history.slice(0, 15),
+    bets: betsArr,
+    nextBets: Array.from(GLOBAL_CRASH.nextBets.values()).map(b => ({
+      userId: b.userId,
+      publicId: makeDistinctPublicId(b.userId),
+      username: b.username,
+      rank: b.rank || getRankByXp(0),
+      amount: b.amount,
+      autoCashout: Number(b.autoCashout || 0)
+    }))
+  };
+}
+
+function broadcastCrashState() {
+  if (crashSseClients.size === 0) return;
+  const data = `data: ${JSON.stringify(buildCrashStatePayload())}\n\n`;
+  for (const res of crashSseClients) {
+    try {
+      res.write(data);
+    } catch (e) {
+      crashSseClients.delete(res);
+    }
+  }
+}
 
 async function saveGlobalCrashToDb() {
   if (!sql) return;
@@ -2145,7 +2225,11 @@ async function saveGlobalCrashToDb() {
       phaseStartMs: GLOBAL_CRASH.phaseStartMs,
       crashPoint: GLOBAL_CRASH.crashPoint,
       mult: GLOBAL_CRASH.mult,
-      history: GLOBAL_CRASH.history,
+      serverSeed: GLOBAL_CRASH.serverSeed,
+      serverSalt: GLOBAL_CRASH.serverSalt,
+      roundHash: GLOBAL_CRASH.roundHash,
+      lastRevealed: GLOBAL_CRASH.lastRevealed,
+      history: GLOBAL_CRASH.history.slice(0, 15),
       bets: Array.from(GLOBAL_CRASH.bets.entries()),
       nextBets: Array.from(GLOBAL_CRASH.nextBets.entries())
     };
@@ -2169,7 +2253,11 @@ async function restoreGlobalCrashFromDb() {
         GLOBAL_CRASH.phaseStartMs = Number(snap.phaseStartMs || Date.now());
         GLOBAL_CRASH.crashPoint = Number(snap.crashPoint || 2.0);
         GLOBAL_CRASH.mult = Number(snap.mult || 1.0);
-        if (Array.isArray(snap.history)) GLOBAL_CRASH.history = snap.history;
+        if (snap.serverSeed) GLOBAL_CRASH.serverSeed = snap.serverSeed;
+        if (snap.serverSalt) GLOBAL_CRASH.serverSalt = snap.serverSalt;
+        if (snap.roundHash) GLOBAL_CRASH.roundHash = snap.roundHash;
+        if (snap.lastRevealed) GLOBAL_CRASH.lastRevealed = snap.lastRevealed;
+        if (Array.isArray(snap.history)) GLOBAL_CRASH.history = snap.history.slice(0, 15);
         if (Array.isArray(snap.bets)) GLOBAL_CRASH.bets = new Map(snap.bets);
         if (Array.isArray(snap.nextBets)) GLOBAL_CRASH.nextBets = new Map(snap.nextBets);
       }
@@ -2188,69 +2276,145 @@ function computeGlobalCrashPoint(totalBank, cashbox) {
   return Math.min(99.99, maxAllowedMult, Math.max(1.01, Math.floor(raw * 100) / 100));
 }
 
-async function tickGlobalCrash() {
-  const now = Date.now();
-  if (GLOBAL_CRASH.phase === 'waiting') {
-    GLOBAL_CRASH.mult = 1.0;
-    return;
+async function settleBetCashout(b, coeff) {
+  if (!b || b.cashedOut) return null;
+  b.cashedOut = true;
+  b.cashMult = coeff;
+  b.cashAtMs = Date.now();
+  b.win = +(b.amount * coeff).toFixed(2);
+
+  let updatedUser = null;
+  if (sql) {
+    const updatedRows = await sql`
+      UPDATE users SET real_balance = real_balance + ${b.win}, total_won = total_won + ${b.win}
+      WHERE id = ${b.userId} RETURNING *
+    `;
+    updatedUser = updatedRows[0] || null;
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
+      VALUES (${b.userId}, ${b.username}, 'Бездна (Краш)', ${b.amount}, ${coeff}, ${b.win}, 1, ${nowFormatted()})
+    `;
   }
-  if (GLOBAL_CRASH.phase === 'countdown') {
-    if (GLOBAL_CRASH.bets.size === 0) {
-      GLOBAL_CRASH.phase = 'waiting';
+  await adjustCashbox(-b.win);
+  await recordWinToFeed(b.username, 'Бездна (Краш)', b.win, '3', b.userId);
+  return updatedUser;
+}
+
+async function tickGlobalCrash() {
+  if (crashTickBusy) return;
+  crashTickBusy = true;
+  try {
+    const now = Date.now();
+    if (GLOBAL_CRASH.phase === 'waiting') {
       GLOBAL_CRASH.mult = 1.0;
       return;
     }
-    if (now - GLOBAL_CRASH.phaseStartMs >= CRASH_COUNTDOWN_MS) {
-      let totalBank = 0;
-      for (const b of GLOBAL_CRASH.bets.values()) totalBank += b.amount;
-      const cashbox = await getCashboxBalance();
-      GLOBAL_CRASH.crashPoint = computeGlobalCrashPoint(totalBank, cashbox);
-      GLOBAL_CRASH.mult = 1.0;
-      if (GLOBAL_CRASH.crashPoint <= 0.00) {
+    if (GLOBAL_CRASH.phase === 'countdown') {
+      if (GLOBAL_CRASH.bets.size === 0) {
+        GLOBAL_CRASH.phase = 'waiting';
+        GLOBAL_CRASH.mult = 1.0;
+        broadcastCrashState();
+        return;
+      }
+      if (now - GLOBAL_CRASH.phaseStartMs >= CRASH_COUNTDOWN_MS) {
+        let totalBank = 0;
+        for (const b of GLOBAL_CRASH.bets.values()) totalBank += b.amount;
+        const cashbox = await getCashboxBalance();
+        const pt = computeGlobalCrashPoint(totalBank, cashbox);
+        const pair = makeRoundSeedPair();
+        GLOBAL_CRASH.crashPoint = pt;
+        GLOBAL_CRASH.serverSeed = pair.seed;
+        GLOBAL_CRASH.serverSalt = pair.salt;
+        GLOBAL_CRASH.roundHash = makeRoundHash(pair.seed, pair.salt, pt);
+        GLOBAL_CRASH.mult = 1.0;
+
+        if (GLOBAL_CRASH.crashPoint <= 0.00) {
+          GLOBAL_CRASH.phase = 'crashed';
+          GLOBAL_CRASH.phaseStartMs = now;
+          GLOBAL_CRASH.mult = 0.00;
+          GLOBAL_CRASH.lastRevealed = {
+            roundId: GLOBAL_CRASH.roundId,
+            crashPoint: 0.00,
+            seed: GLOBAL_CRASH.serverSeed,
+            salt: GLOBAL_CRASH.serverSalt,
+            hash: GLOBAL_CRASH.roundHash
+          };
+          GLOBAL_CRASH.history.unshift(0.00);
+          if (GLOBAL_CRASH.history.length > 15) GLOBAL_CRASH.history.pop();
+          await settleGlobalCrashLosses();
+          await saveGlobalCrashToDb();
+        } else {
+          GLOBAL_CRASH.phase = 'flying';
+          GLOBAL_CRASH.phaseStartMs = now;
+          await saveGlobalCrashToDb();
+        }
+        broadcastCrashState();
+      } else {
+        broadcastCrashState();
+      }
+    } else if (GLOBAL_CRASH.phase === 'flying') {
+      const flySec = (now - GLOBAL_CRASH.phaseStartMs) / 1000;
+      const curM = Math.min(99.99, +(Math.pow(Math.E, CRASH_EXP_RATE * flySec)).toFixed(2));
+      const hitCrash = curM >= GLOBAL_CRASH.crashPoint;
+      const effectiveM = hitCrash ? GLOBAL_CRASH.crashPoint : curM;
+
+      // Server-side Auto-Cashout check
+      let anyAuto = false;
+      for (const b of GLOBAL_CRASH.bets.values()) {
+        if (!b.cashedOut && b.autoCashout >= 1.01 && effectiveM >= b.autoCashout) {
+          const targetM = Math.min(b.autoCashout, GLOBAL_CRASH.crashPoint);
+          if (targetM <= GLOBAL_CRASH.crashPoint && (!hitCrash || b.autoCashout <= GLOBAL_CRASH.crashPoint)) {
+            await settleBetCashout(b, targetM);
+            anyAuto = true;
+          }
+        }
+      }
+
+      if (hitCrash) {
         GLOBAL_CRASH.phase = 'crashed';
         GLOBAL_CRASH.phaseStartMs = now;
-        GLOBAL_CRASH.mult = 0.00;
-        GLOBAL_CRASH.history.unshift(0.00);
-        if (GLOBAL_CRASH.history.length > 14) GLOBAL_CRASH.history.pop();
+        GLOBAL_CRASH.mult = GLOBAL_CRASH.crashPoint;
+        GLOBAL_CRASH.lastRevealed = {
+          roundId: GLOBAL_CRASH.roundId,
+          crashPoint: GLOBAL_CRASH.crashPoint,
+          seed: GLOBAL_CRASH.serverSeed,
+          salt: GLOBAL_CRASH.serverSalt,
+          hash: GLOBAL_CRASH.roundHash
+        };
+        GLOBAL_CRASH.history.unshift(GLOBAL_CRASH.crashPoint);
+        if (GLOBAL_CRASH.history.length > 15) GLOBAL_CRASH.history.pop();
         await settleGlobalCrashLosses();
         await saveGlobalCrashToDb();
       } else {
-        GLOBAL_CRASH.phase = 'flying';
-        GLOBAL_CRASH.phaseStartMs = now;
-        await saveGlobalCrashToDb();
+        GLOBAL_CRASH.mult = curM;
+        if (anyAuto) await saveGlobalCrashToDb();
       }
-    }
-  } else if (GLOBAL_CRASH.phase === 'flying') {
-    const flySec = (now - GLOBAL_CRASH.phaseStartMs) / 1000;
-    const curM = Math.min(99.99, +(Math.pow(Math.E, CRASH_EXP_RATE * flySec)).toFixed(2));
-    if (curM >= GLOBAL_CRASH.crashPoint) {
-      GLOBAL_CRASH.phase = 'crashed';
-      GLOBAL_CRASH.phaseStartMs = now;
-      GLOBAL_CRASH.mult = GLOBAL_CRASH.crashPoint;
-      GLOBAL_CRASH.history.unshift(GLOBAL_CRASH.crashPoint);
-      if (GLOBAL_CRASH.history.length > 14) GLOBAL_CRASH.history.pop();
-      await settleGlobalCrashLosses();
-      await saveGlobalCrashToDb();
-    } else {
-      GLOBAL_CRASH.mult = curM;
-    }
-  } else if (GLOBAL_CRASH.phase === 'crashed') {
-    if (now - GLOBAL_CRASH.phaseStartMs >= 2800) {
-      GLOBAL_CRASH.roundId++;
-      GLOBAL_CRASH.bets.clear();
-      if (GLOBAL_CRASH.nextBets.size > 0) {
-        for (const [uid, nb] of GLOBAL_CRASH.nextBets.entries()) {
-          GLOBAL_CRASH.bets.set(uid, nb);
+      broadcastCrashState();
+    } else if (GLOBAL_CRASH.phase === 'crashed') {
+      if (now - GLOBAL_CRASH.phaseStartMs >= 2800) {
+        GLOBAL_CRASH.roundId++;
+        GLOBAL_CRASH.bets.clear();
+        const nextPair = makeRoundSeedPair();
+        GLOBAL_CRASH.serverSeed = nextPair.seed;
+        GLOBAL_CRASH.serverSalt = nextPair.salt;
+        GLOBAL_CRASH.roundHash = makeRoundHash(nextPair.seed, nextPair.salt, 1.0);
+        if (GLOBAL_CRASH.nextBets.size > 0) {
+          for (const [uid, nb] of GLOBAL_CRASH.nextBets.entries()) {
+            GLOBAL_CRASH.bets.set(uid, nb);
+          }
+          GLOBAL_CRASH.nextBets.clear();
+          GLOBAL_CRASH.phase = 'countdown';
+        } else {
+          GLOBAL_CRASH.phase = 'waiting';
         }
-        GLOBAL_CRASH.nextBets.clear();
-        GLOBAL_CRASH.phase = 'countdown';
-      } else {
-        GLOBAL_CRASH.phase = 'waiting';
+        GLOBAL_CRASH.phaseStartMs = now;
+        GLOBAL_CRASH.mult = 1.0;
+        await saveGlobalCrashToDb();
+        broadcastCrashState();
       }
-      GLOBAL_CRASH.phaseStartMs = now;
-      GLOBAL_CRASH.mult = 1.0;
-      await saveGlobalCrashToDb();
     }
+  } finally {
+    crashTickBusy = false;
   }
 }
 
@@ -2271,44 +2435,40 @@ async function settleGlobalCrashLosses() {
 
 setInterval(() => { tickGlobalCrash().catch(() => {}); }, 100);
 
+// SSE Stream for real-time Crash updates
+app.get('/api/crash/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+  crashSseClients.add(res);
+  res.write(`data: ${JSON.stringify(buildCrashStatePayload())}\n\n`);
+
+  const keepAlive = setInterval(() => {
+    try { res.write(': ping\n\n'); } catch (e) { clearInterval(keepAlive); crashSseClients.delete(res); }
+  }, 15000);
+
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    crashSseClients.delete(res);
+  });
+});
+
 app.get('/api/crash/state', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
-  const now = Date.now();
-  const betsArr = Array.from(GLOBAL_CRASH.bets.values()).map(b => ({
-    userId: b.userId,
-    publicId: makeDistinctPublicId(b.userId),
-    username: b.username,
-    amount: b.amount,
-    cashedOut: b.cashedOut,
-    cashMult: b.cashMult,
-    win: b.win
-  }));
-  res.json({
-    ok: true,
-    serverNowMs: now,
-    roundId: GLOBAL_CRASH.roundId,
-    phase: GLOBAL_CRASH.phase,
-    waitingForFirstBet: GLOBAL_CRASH.phase === 'waiting' || betsArr.length === 0,
-    mult: GLOBAL_CRASH.mult,
-    flyElapsedMs: GLOBAL_CRASH.phase === 'flying' ? Math.max(0, now - GLOBAL_CRASH.phaseStartMs) : 0,
-    expRate: CRASH_EXP_RATE,
-    countdownLeftMs: GLOBAL_CRASH.phase === 'countdown' ? Math.max(0, CRASH_COUNTDOWN_MS - (now - GLOBAL_CRASH.phaseStartMs)) : CRASH_COUNTDOWN_MS,
-    history: GLOBAL_CRASH.history,
-    bets: betsArr,
-    nextBets: Array.from(GLOBAL_CRASH.nextBets.values()).map(b => ({
-      userId: b.userId,
-      publicId: makeDistinctPublicId(b.userId),
-      username: b.username,
-      amount: b.amount
-    }))
-  });
+  res.json(buildCrashStatePayload());
 });
 
 app.post('/api/crash/bet', requireUser, async (req, res) => {
   try {
     const amt = Number((req.body && req.body.amount) || 0);
+    const rawAuto = Number((req.body && req.body.autoCashout) || 0);
+    const autoCashout = (Number.isFinite(rawAuto) && rawAuto >= 1.01) ? Math.min(99.99, +rawAuto.toFixed(2)) : 0;
+
     if (amt < 1 || amt > 500) return res.status(400).json({ ok: false, error: 'Ставка в Краше от 1 ₽ до 500 ₽' });
 
     const isCurrentBetPhase = (GLOBAL_CRASH.phase === 'waiting' || GLOBAL_CRASH.phase === 'countdown');
@@ -2333,9 +2493,12 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
     const betObj = {
       userId: req.user.id,
       username: req.user.username,
+      rank: getRankByXp(req.user.xp),
       amount: amt,
+      autoCashout,
       cashedOut: false,
       cashMult: 0,
+      cashAtMs: 0,
       win: 0,
       lossLogged: false
     };
@@ -2356,6 +2519,7 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
       WHERE id = ${req.user.id} RETURNING *
     `;
+    broadcastCrashState();
     res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка ставки в общем Краше' });
@@ -2370,22 +2534,10 @@ app.post('/api/crash/global-cashout', requireUser, async (req, res) => {
 
     const coeff = GLOBAL_CRASH.mult;
     if (coeff < 1.0) return res.status(400).json({ ok: false, error: 'Слишком рано' });
-    b.cashedOut = true;
-    b.cashMult = coeff;
-    b.win = +(b.amount * coeff).toFixed(2);
-
-    const updatedRows = await sql`
-      UPDATE users SET real_balance = real_balance + ${b.win}, total_won = total_won + ${b.win}
-      WHERE id = ${req.user.id} RETURNING *
-    `;
-    await sql`
-      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, created_at)
-      VALUES (${req.user.id}, ${req.user.username}, 'Бездна (Краш)', ${b.amount}, ${coeff}, ${b.win}, 1, ${nowFormatted()})
-    `;
+    const updatedUser = await settleBetCashout(b, coeff);
     await saveGlobalCrashToDb();
-    await adjustCashbox(-b.win);
-    await recordWinToFeed(req.user.username, 'Бездна (Краш)', b.win, '3', req.user.id);
-    res.json({ ok: true, win: b.win, coeff, user: formatUserPayload(updatedRows[0]) });
+    broadcastCrashState();
+    res.json({ ok: true, win: b.win, coeff, user: formatUserPayload(updatedUser) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из общего Краша' });
   }
