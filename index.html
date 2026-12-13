@@ -396,11 +396,14 @@
   .tourn-timer { text-align: center; font-size: 11.5px; font-weight: 700; color: #fde047; font-variant-numeric: tabular-nums; }
 
   .win-card {
-    flex: 0 0 212px; scroll-snap-align: start; background: var(--bg-elevated);
-    border: 1px solid var(--border-subtle); border-radius: 14px; padding: 10px;
+    flex: 0 0 226px; scroll-snap-align: start; background: var(--bg-elevated);
+    border: 1px solid var(--border-rune); border-radius: 14px; padding: 10px;
     display: flex; align-items: center; gap: 11px;
   }
-  .win-thumb { width: 50px; height: 66px; border-radius: 9px; object-fit: cover; border: 1px solid var(--border-rune); flex-shrink: 0; }
+  .win-thumb {
+    width: 54px; height: 72px; border-radius: 10px; object-fit: cover;
+    border: 1px solid var(--border-rune); flex-shrink: 0; background: #0d0b14;
+  }
   .win-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .win-user { font-size: 11px; color: var(--text-muted); }
   .win-game { font-size: 13px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1858,10 +1861,19 @@
               <button class="track-arrow prev" aria-label="Влево" onclick="scrollTrackBy('liveBigWinsRow', -240)">‹</button>
               <div class="swipe-row" id="liveBigWinsRow">
                 <div class="win-card">
+                  <img src="4.jpg" data-base="4" onerror="tryNextExt(this)" alt="Гримуар Затмения" class="win-thumb">
                   <div class="win-info">
-                    <span class="win-user">000****</span>
-                    <span class="win-game">Пока пусто</span>
-                    <span class="win-amount">0.0 ₽</span>
+                    <span class="win-user">751****</span>
+                    <span class="win-game">Гримуар Затмения</span>
+                    <span class="win-amount">9.2 ₽</span>
+                  </div>
+                </div>
+                <div class="win-card">
+                  <img src="4.jpg" data-base="4" onerror="tryNextExt(this)" alt="Гримуар Затмения" class="win-thumb">
+                  <div class="win-info">
+                    <span class="win-user">751****</span>
+                    <span class="win-game">Гримуар Затмения</span>
+                    <span class="win-amount">4.6 ₽</span>
                   </div>
                 </div>
               </div>
@@ -3989,13 +4001,16 @@
     const d = await apiCall('/api/big-wins');
     if (d && d.ok && Array.isArray(d.wins) && d.wins.length) {
       row.innerHTML = d.wins.map(w => {
-        const digitsOnly = String(w.masked_user || '').replace(/\D/g, '').slice(0, 3) || '218';
+        const digitsOnly = String(w.masked_user || '').replace(/\D/g, '').slice(0, 3) || '751';
+        const isGrimoire = /гримуар/i.test(String(w.game_name || ''));
+        const imgBase = isGrimoire ? '4' : (w.img_base || '4');
+        const gameTitle = isGrimoire ? 'Гримуар Затмения' : (w.game_name || 'Гримуар Затмения');
         return `
           <div class="win-card">
-            <img src="${w.img_base || '3'}.jpg" data-base="${w.img_base || '3'}" onerror="tryNextExt(this)" alt="${w.game_name}" class="win-thumb">
+            <img src="${imgBase}.jpg" data-base="${imgBase}" onerror="tryNextExt(this)" alt="${gameTitle}" class="win-thumb">
             <div class="win-info">
               <span class="win-user">${digitsOnly}****</span>
-              <span class="win-game">${w.game_name}</span>
+              <span class="win-game">${gameTitle}</span>
               <span class="win-amount">${Number(w.amount).toFixed(1)} ₽</span>
             </div>
           </div>
