@@ -116,16 +116,58 @@
       background: radial-gradient(circle at 50% 32%, #231645 0%, #0d0a18 76%);
       border: 1px solid var(--border-rune);
       border-radius: 18px;
-      padding: 18px 14px 16px;
+      padding: 16px 14px 16px;
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 0 40px rgba(139, 92, 246, 0.16);
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
+      transition: border-color 0.28s ease, box-shadow 0.28s ease;
+    }
+    .arena-card.flash-win {
+      border-color: #4ade80;
+      box-shadow: 0 0 36px rgba(34, 197, 94, 0.42), inset 0 0 50px rgba(34, 197, 94, 0.24);
+    }
+    .arena-card.flash-lose {
+      border-color: #f87171;
+      box-shadow: 0 0 36px rgba(239, 68, 68, 0.42), inset 0 0 50px rgba(239, 68, 68, 0.24);
+    }
+
+    /* Last 12 personal rolls strip */
+    .my-rolls-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      min-height: 26px;
+      padding: 2px 0;
+    }
+    .my-rolls-strip::-webkit-scrollbar { display: none; }
+    .roll-chip {
+      flex: 0 0 auto;
+      padding: 4px 9px;
+      border-radius: 8px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 11px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      animation: chipIn 0.2s ease;
+    }
+    @keyframes chipIn { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: scale(1); } }
+    .roll-chip.win {
+      background: rgba(34, 197, 94, 0.20);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.48);
+    }
+    .roll-chip.loss {
+      background: rgba(239, 68, 68, 0.18);
+      color: #f87171;
+      border: 1px solid rgba(239, 68, 68, 0.45);
     }
 
     .roll-display {
       text-align: center;
-      padding: 10px 0 4px;
+      padding: 4px 0 2px;
     }
     .roll-label {
       font-size: 11px;
@@ -157,7 +199,7 @@
     /* Scale & Slider */
     .scale-wrap {
       position: relative;
-      padding: 26px 4px 10px;
+      padding: 26px 4px 6px;
     }
     .roll-pin {
       position: absolute;
@@ -242,6 +284,30 @@
       font-weight: 700;
       color: var(--text-muted);
       font-variant-numeric: tabular-nums;
+    }
+
+    /* Quick multiplier presets (x1.5, x2, x5, x10) */
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    .preset-btn {
+      background: rgba(12, 9, 20, 0.82);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 7px 4px;
+      color: #d6cee8;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .preset-btn:hover {
+      border-color: var(--gold);
+      color: var(--gold-bright);
+      background: rgba(229, 184, 92, 0.14);
     }
 
     /* 3-stat HUD */
@@ -369,16 +435,33 @@
     }
     .q-btn:hover { background: #2b2345; border-color: var(--border-rune); color: var(--gold-bright); }
 
+    /* Clickable Provably Fair footer */
     .brand-foot {
       text-align: center;
+      padding: 6px 10px 2px;
+      line-height: 1.35;
+      cursor: pointer;
+      border-radius: 10px;
+      transition: background 0.15s ease;
+      user-select: none;
+    }
+    .brand-foot:hover { background: rgba(212, 168, 83, 0.08); }
+    .brand-foot .bf-title {
       font-family: 'Cinzel', serif;
       font-size: 11px;
       font-weight: 800;
       letter-spacing: 1.2px;
-      color: rgba(212, 168, 83, 0.55);
+      color: rgba(212, 168, 83, 0.70);
+    }
+    .brand-foot .bf-sub {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: rgba(212, 168, 83, 0.85);
+      text-decoration: underline dotted rgba(212, 168, 83, 0.45);
+      text-underline-offset: 3px;
     }
 
-    /* ===== HISTORY TABLE ===== */
+    /* ===== HISTORY TABLE (UNIFIED WITH ALL GAMES) ===== */
     .hist-card {
       background: var(--bg-panel);
       border: 1px solid var(--border-subtle);
@@ -390,7 +473,7 @@
     }
     .hist-head-row, .hist-row {
       display: grid;
-      grid-template-columns: 1.2fr 0.8fr 0.75fr 0.7fr 0.95fr;
+      grid-template-columns: 1.55fr 0.8fr 0.65fr 0.7fr 0.9fr;
       align-items: center;
       gap: 6px;
     }
@@ -399,6 +482,8 @@
       font-size: 11px;
       font-weight: 700;
       color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
     }
     .hist-head-row span:nth-child(3), .hist-head-row span:nth-child(4) { text-align: center; }
     .hist-head-row span:nth-child(5) { text-align: right; }
@@ -411,18 +496,41 @@
       padding: 9px 10px;
       font-size: 12.5px;
     }
-    .hist-row.win { border-color: rgba(34, 197, 94, 0.35); background: rgba(20, 42, 32, 0.42); }
+    .hist-row.win { border-color: rgba(34, 197, 94, 0.38); background: rgba(20, 42, 32, 0.42); }
     .h-user { display: flex; align-items: center; gap: 8px; min-width: 0; }
-    .h-ava { width: 26px; height: 26px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-rune); flex-shrink: 0; }
+    .h-ava { width: 28px; height: 28px; border-radius: 50%; overflow: hidden; border: 1px solid var(--border-rune); background: var(--bg-btn); flex-shrink: 0; }
     .h-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .h-name { font-weight: 700; color: #d6cee8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .h-user-meta { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+    .h-name { font-weight: 700; color: #f3effa; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; }
+    .h-rank-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1.5px 6px 1.5px 3px;
+      border-radius: 6px;
+      background: rgba(9, 7, 16, 0.85);
+      border: 1px solid rgba(155, 114, 242, 0.24);
+      width: fit-content;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .h-rank-img {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      object-fit: cover;
+      flex-shrink: 0;
+      display: block;
+    }
     .h-bet { font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
     .h-roll { text-align: center; font-weight: 800; color: #d6cee8; font-variant-numeric: tabular-nums; }
     .h-coeff { text-align: center; font-weight: 800; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
     .h-win { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; color: #f87171; }
     .hist-row.win .h-win { color: #4ade80; }
 
-    /* ===== RULES MODAL & TOASTS ===== */
+    /* ===== MODALS & TOASTS ===== */
     .rules-backdrop {
       position: fixed;
       inset: 0;
@@ -437,16 +545,28 @@
     .rules-backdrop.open { display: flex; }
     .rules-box {
       width: 100%;
-      max-width: 390px;
+      max-width: 410px;
       background: linear-gradient(180deg, #171326 0%, #0f0c18 100%);
       border: 1.5px solid var(--border-rune);
       border-radius: 18px;
       padding: 18px 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
     }
     .rules-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
     .rules-head h3 { font-family: 'Cinzel', serif; font-size: 16px; color: var(--gold-bright); }
     .rules-body { font-size: 12.5px; line-height: 1.55; color: #dcd3ec; display: flex; flex-direction: column; gap: 8px; }
     .rules-body ul { padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+    .fair-code-box {
+      background: #090710;
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-family: monospace;
+      font-size: 11px;
+      word-break: break-all;
+      color: var(--gold-bright);
+      white-space: pre-wrap;
+    }
 
     .toast-stack {
       position: fixed;
@@ -479,10 +599,19 @@
 
     /* ===== PC ADAPTATION (>= 860px) ===== */
     @media (min-width: 860px) {
-      .app { max-width: 1120px; padding: 18px 24px 36px; gap: 16px; }
-      .main-grid { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 18px; align-items: start; }
+      .app { max-width: 1320px; padding: 18px 24px 36px; gap: 16px; }
+      .main-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(440px, 0.98fr); gap: 20px; align-items: start; }
       .roll-number { font-size: 64px; }
-      .hist-list { max-height: 580px; overflow-y: auto; padding-right: 4px; }
+      .hist-card { padding: 14px; border-radius: 18px; }
+      .hist-head-row, .hist-row { grid-template-columns: 1.75fr 0.85fr 0.7fr 0.75fr 0.95fr; }
+      .hist-head-row { padding: 0 14px 6px; }
+      .hist-row { padding: 11px 14px; font-size: 13.5px; }
+      .h-ava { width: 32px; height: 32px; }
+      .h-rank-tag { font-size: 10.5px; padding: 2px 7px 2px 3px; }
+      .h-rank-img { width: 17px; height: 17px; }
+      .hist-list { max-height: 580px; overflow-y: auto; padding-right: 4px; gap: 8px; }
+      .hist-list::-webkit-scrollbar { width: 6px; }
+      .hist-list::-webkit-scrollbar-thumb { background: rgba(212, 168, 83, 0.35); border-radius: 99px; }
     }
   </style>
 </head>
@@ -504,7 +633,9 @@
 
     <div class="main-grid">
       <div class="left-col">
-        <section class="arena-card">
+        <section class="arena-card" id="arenaCard">
+          <div class="my-rolls-strip" id="myRollsStrip"></div>
+
           <div class="roll-display">
             <div class="roll-label" id="rollLabel">ВЫПАВШЕЕ ЧИСЛО</div>
             <div class="roll-number" id="rollNum">50.00</div>
@@ -524,6 +655,13 @@
               <span>75</span>
               <span>100</span>
             </div>
+          </div>
+
+          <div class="preset-row">
+            <button type="button" class="preset-btn" onclick="applyMultPreset(1.5)">x1.5</button>
+            <button type="button" class="preset-btn" onclick="applyMultPreset(2)">x2</button>
+            <button type="button" class="preset-btn" onclick="applyMultPreset(5)">x5</button>
+            <button type="button" class="preset-btn" onclick="applyMultPreset(10)">x10</button>
           </div>
 
           <div class="hud-grid-3">
@@ -569,7 +707,10 @@
             <button class="q-btn" onclick="setBet(10)">Сброс</button>
           </div>
 
-          <div class="brand-foot">ONEX ABYSS DICE • RTP 95%</div>
+          <div class="brand-foot" onclick="openFairModal()" title="Нажмите для проверки честности броска (SHA-256)">
+            <div class="bf-title">ONEX ABYSS DICE • RTP 95%</div>
+            <div class="bf-sub" id="fairFootSub">Проверка раунда</div>
+          </div>
         </section>
       </div>
 
@@ -590,6 +731,7 @@
     </div>
   </div>
 
+  <!-- RULES MODAL -->
   <div class="rules-backdrop" id="rulesModal" onclick="closeRules()">
     <div class="rules-box" onclick="event.stopPropagation()">
       <div class="rules-head">
@@ -601,13 +743,43 @@
         <ul>
           <li><b>Ставка:</b> от 1 ₽ до 100 ₽.</li>
           <li>Чем меньше зелёная зона победы, тем выше множитель (до <b>x47.50</b>).</li>
-          <li>При нажатии «Играть» выпадает случайное число от 0.00 до 99.99 — если оно попадает в зелёную зону, ставка умножается на кэф.</li>
+          <li><b>Горячие клавиши (ПК):</b> <b>Пробел</b> — бросить, <b>Q / ←</b> — Меньше, <b>E / →</b> — Больше.</li>
         </ul>
       </div>
     </div>
   </div>
 
+  <!-- PROVABLY FAIR MODAL -->
+  <div class="rules-backdrop" id="fairModal" onclick="closeFairModal()">
+    <div class="rules-box" onclick="event.stopPropagation()">
+      <div class="rules-head">
+        <h3>Честная игра (SHA-256)</h3>
+        <button class="icon-btn" style="padding:4px 10px;" onclick="closeFairModal()">×</button>
+      </div>
+      <div class="rules-body">
+        <p>После каждого броска сервер отдаёт <b>SHA-256(seed:salt:roll)</b>, а также <b>seed</b>, <b>salt</b> и выпавшее число.</p>
+        <div style="font-size:11px;color:var(--text-muted);">Последний бросок:</div>
+        <div class="fair-code-box" id="fmLastReveal">Сделайте бросок, чтобы увидеть проверку SHA-256</div>
+      </div>
+    </div>
+  </div>
+
   <script>
+    const RANK_IMG_MAP = {
+      'Послушник': '29',
+      'Страж Теней': '30',
+      'Рыцарь Бездны': '31',
+      'Владыка ONEX': '32'
+    };
+    const IMG_EXTS = ['jpg', 'png', 'jpeg', 'webp'];
+    function tryNextExt(img) {
+      const base = img.getAttribute('data-base');
+      let tried = parseInt(img.getAttribute('data-tried') || '0', 10) + 1;
+      if (tried >= IMG_EXTS.length) { img.style.display = 'none'; return; }
+      img.setAttribute('data-tried', tried);
+      img.src = base + '.' + IMG_EXTS[tried];
+    }
+
     function getSessionToken() {
       try {
         const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
@@ -618,11 +790,15 @@
     }
 
     let currentBalance = 0;
-    let mode = 'under'; // 'under' | 'over'
+    let mode = 'under';
     let target = 50;
     let rolling = false;
+    let myRolls = [];
+    let lastRevealedFair = null;
+    let lastHistSig = '';
+    let flashTimer = null;
 
-    let soundMuted = localStorage.getItem('onex_dice_muted') === '1';
+    let soundMuted = (localStorage.getItem('onex_sound_enabled') === '0') || (localStorage.getItem('onex_dice_muted') === '1');
     let audioCtx = null;
 
     function updateSoundUI() {
@@ -634,6 +810,7 @@
     function toggleSound() {
       soundMuted = !soundMuted;
       localStorage.setItem('onex_dice_muted', soundMuted ? '1' : '0');
+      localStorage.setItem('onex_sound_enabled', soundMuted ? '0' : '1');
       updateSoundUI();
     }
 
@@ -661,6 +838,18 @@
       } catch (e) {}
     }
 
+    function flashArena(type) {
+      const card = document.getElementById('arenaCard');
+      if (!card) return;
+      card.classList.remove('flash-win', 'flash-lose');
+      void card.offsetWidth;
+      card.classList.add(type === 'win' ? 'flash-win' : 'flash-lose');
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => {
+        card.classList.remove('flash-win', 'flash-lose');
+      }, 600);
+    }
+
     function showToast(msg, type = 'info') {
       const stack = document.getElementById('toastStack');
       if (!stack) return;
@@ -674,6 +863,34 @@
 
     function openRules() { document.getElementById('rulesModal').classList.add('open'); }
     function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
+
+    function openFairModal() {
+      const box = document.getElementById('fmLastReveal');
+      if (lastRevealedFair) {
+        box.textContent =
+          `seed: ${lastRevealedFair.seed}\nsalt: ${lastRevealedFair.salt}\nroll: ${lastRevealedFair.roll}\nhash: ${lastRevealedFair.hash}`;
+      } else {
+        box.textContent = 'Сделайте бросок, чтобы увидеть проверку SHA-256';
+      }
+      document.getElementById('fairModal').classList.add('open');
+    }
+    function closeFairModal() { document.getElementById('fairModal').classList.remove('open'); }
+
+    function updateFairFootUI() {
+      const sub = document.getElementById('fairFootSub');
+      if (!sub) return;
+      sub.textContent = (lastRevealedFair && lastRevealedFair.hash)
+        ? ('#' + lastRevealedFair.hash.slice(0, 10) + '…')
+        : 'Проверка раунда';
+    }
+
+    function renderMyRolls() {
+      const strip = document.getElementById('myRollsStrip');
+      if (!strip) return;
+      strip.innerHTML = myRolls.map(r =>
+        `<span class="roll-chip ${r.isWin ? 'win' : 'loss'}">${r.val.toFixed(2)}</span>`
+      ).join('');
+    }
 
     function syncUserBalance(user) {
       if (!user) return;
@@ -723,6 +940,16 @@
 
     function onSliderChange() {
       target = Math.max(2, Math.min(95, parseInt(document.getElementById('targetRange').value || '50', 10)));
+      updateScaleUI();
+    }
+
+    function applyMultPreset(multTarget) {
+      if (rolling) return;
+      const desiredChance = Math.max(5, Math.min(95, Math.round(95 / multTarget)));
+      target = mode === 'under'
+        ? Math.max(2, Math.min(95, desiredChance))
+        : Math.max(2, Math.min(95, 100 - desiredChance));
+      document.getElementById('targetRange').value = target;
       updateScaleUI();
     }
 
@@ -777,12 +1004,16 @@
           return;
         }
 
+        if (r.revealedFair) {
+          lastRevealedFair = r.revealedFair;
+          updateFairFootUI();
+        }
+
         const finalRoll = Number(r.roll || 0);
         const isWin = Number(r.win || 0) > 0;
         const numEl = document.getElementById('rollNum');
         const pinEl = document.getElementById('rollPin');
 
-        // Короткая плавная прокрутка цифр
         let step = 0;
         const animTimer = setInterval(() => {
           step++;
@@ -797,11 +1028,17 @@
             pinEl.style.left = Math.max(4, Math.min(96, finalRoll)) + '%';
             pinEl.className = 'roll-pin show ' + (isWin ? 'win' : 'loss');
 
+            myRolls.unshift({ val: finalRoll, isWin });
+            if (myRolls.length > 12) myRolls.pop();
+            renderMyRolls();
+
             if (r.user) syncUserBalance(r.user);
             if (isWin) {
+              flashArena('win');
               playTone(620, 960, 0.16, 'sine', 0.08);
               showToast(`Победа! +${Number(r.win).toFixed(2)} ₽ (x${Number(r.mult).toFixed(2)})`, 'ok');
             } else {
+              flashArena('lose');
               playTone(150, 55, 0.2, 'sine', 0.08);
             }
 
@@ -824,21 +1061,40 @@
         const box = document.getElementById('diceHistoryList');
         if (!box) return;
         if (!d || !d.ok || !Array.isArray(d.history) || !d.history.length) {
-          box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">История игр в Весах Бездны пока пуста</div>';
+          if (lastHistSig !== 'empty') {
+            lastHistSig = 'empty';
+            box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">История игр в Весах Бездны пока пуста</div>';
+          }
           return;
         }
-        box.innerHTML = d.history.map(item => `
-          <div class="hist-row ${item.isWin ? 'win' : ''}">
-            <div class="h-user">
-              <span class="h-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
-              <span class="h-name">${item.maskedUser}</span>
+        const sig = d.history.map(x => `${x.id}_${x.win}`).join(',');
+        if (sig === lastHistSig) return;
+        lastHistSig = sig;
+        const prevScroll = box.scrollTop;
+
+        box.innerHTML = d.history.map(item => {
+          const r = item.rank || { name: 'Послушник', color: '#94a3b8' };
+          const rImg = r.img || RANK_IMG_MAP[r.name] || '29';
+          return `
+            <div class="hist-row ${item.isWin ? 'win' : ''}">
+              <div class="h-user">
+                <span class="h-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
+                <div class="h-user-meta">
+                  <span class="h-name">${item.maskedUser}</span>
+                  <span class="h-rank-tag" style="color:${r.color};border-color:${r.color}55;">
+                    <img src="${rImg}.jpg" data-base="${rImg}" onerror="tryNextExt(this)" alt="" class="h-rank-img" />
+                    <span>${r.name}</span>
+                  </span>
+                </div>
+              </div>
+              <div class="h-bet">${Number(item.bet).toFixed(2)} ₽</div>
+              <div class="h-roll">${Number(item.roll).toFixed(2)}</div>
+              <div class="h-coeff">${item.isWin ? 'x' + Number(item.coeff || 0).toFixed(2) : 'x0'}</div>
+              <div class="h-win">${item.isWin ? '+' : ''}${Number(item.win).toFixed(2)} ₽</div>
             </div>
-            <div class="h-bet">${Number(item.bet).toFixed(2)} ₽</div>
-            <div class="h-roll">${Number(item.roll).toFixed(2)}</div>
-            <div class="h-coeff">${item.isWin ? 'x' + Number(item.coeff || 0).toFixed(2) : 'x0'}</div>
-            <div class="h-win">${item.isWin ? '+' : ''}${Number(item.win).toFixed(2)} ₽</div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
+        box.scrollTop = prevScroll;
       } catch (e) {}
     }
 
@@ -851,6 +1107,22 @@
         if (d && d.ok && d.user) syncUserBalance(d.user);
       } catch (e) {}
     }
+
+    // Горячие клавиши на ПК: Пробел — бросить, Q / ← — Меньше, E / → — Больше
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        playDice();
+      } else if ((e.code === 'KeyQ' || e.code === 'ArrowLeft') && !rolling) {
+        e.preventDefault();
+        setMode('under');
+      } else if ((e.code === 'KeyE' || e.code === 'ArrowRight') && !rolling) {
+        e.preventDefault();
+        setMode('over');
+      }
+    });
 
     updateScaleUI();
     loadMe();
