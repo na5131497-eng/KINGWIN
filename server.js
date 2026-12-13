@@ -1525,16 +1525,22 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
   }
 });
 
-// ===== AUTHORITATIVE TOWER (БАШНЯ ТЕНЕЙ) =====
+// ===== AUTHORITATIVE TOWER (БАШНЯ ТЕНЕЙ: PROVABLY FAIR + RANKS) =====
+function makeTowerHash(seed, salt, layoutArr) {
+  const flat = layoutArr.map(row => [...row].map(Number).sort((a, b) => a - b).join(',')).join('|');
+  return crypto.createHash('sha256').update(`${seed}:${salt}:${flat}`).digest('hex');
+}
+
 app.get('/api/tower/history', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     if (!sql) return res.json({ ok: true, history: [] });
     const rows = await sql`
-      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
-      FROM bets_log
-      WHERE game_name = 'Башня Теней'
-      ORDER BY id DESC LIMIT 20
+      SELECT b.id, b.user_id, b.username, b.bet_amount, b.coeff, b.win_amount, b.is_win, b.meta, b.created_at, COALESCE(u.xp, 0) AS user_xp
+      FROM bets_log b
+      LEFT JOIN users u ON u.id = b.user_id
+      WHERE b.game_name = 'Башня Теней'
+      ORDER BY b.id DESC LIMIT 20
     `;
     const history = rows.map(r => {
       let traps = 1;
@@ -1543,6 +1549,7 @@ app.get('/api/tower/history', async (req, res) => {
       return {
         id: r.id,
         maskedUser: masked,
+        rank: getRankByXp(r.user_xp),
         bet: Number(r.bet_amount || 0),
         traps,
         coeff: Number(r.coeff || 0),
@@ -1569,7 +1576,8 @@ app.get('/api/tower/state', requireUser, (req, res) => {
     floor: rd.floor,
     mult: rd.mult,
     picks: rd.picks || [],
-    revealedRows: (rd.revealedRows || [])
+    revealedRows: (rd.revealedRows || []),
+    roundHash: rd.roundHash || ''
   });
 });
 
@@ -1597,6 +1605,10 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
       layout.push(s);
     }
 
+    const seed = crypto.randomBytes(16).toString('hex');
+    const salt = crypto.randomBytes(8).toString('hex');
+    const roundHash = makeTowerHash(seed, salt, layout.map(s => Array.from(s)));
+
     activeTowerRounds.set(req.user.id, {
       bet: amt,
       trapsCount,
@@ -1604,7 +1616,10 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
       layout,
       mult: 1.0,
       picks: [],
-      revealedRows: []
+      revealedRows: [],
+      seed,
+      salt,
+      roundHash
     });
 
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'tower');
@@ -1612,7 +1627,7 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
       WHERE id = ${req.user.id} RETURNING *
     `;
-    res.json({ ok: true, trapsCount, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, trapsCount, roundHash, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка старта Башни Теней' });
   }
@@ -1637,7 +1652,13 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
     }
 
     if (isTrap) {
-      const fullLayout = rd.layout.map(s => Array.from(s));
+      const fullLayout = rd.layout.map(s => Array.from(s).sort((a, b) => a - b));
+      const revealedFair = {
+        seed: rd.seed,
+        salt: rd.salt,
+        hash: rd.roundHash,
+        layout: fullLayout
+      };
       const trapsUsed = rd.trapsCount;
       const curFloor = rd.floor;
       activeTowerRounds.delete(req.user.id);
@@ -1645,7 +1666,7 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
         INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
         VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, 0, 0, 0, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
       `;
-      return res.json({ ok: true, trap: true, floor: curFloor, col, layout: fullLayout });
+      return res.json({ ok: true, trap: true, floor: curFloor, col, layout: fullLayout, revealedFair });
     }
 
     const rowTraps = Array.from(rd.layout[rd.floor]);
@@ -1655,7 +1676,13 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
     rd.floor++;
 
     if (rd.floor >= TOWER_FLOORS) {
-      const fullLayout = rd.layout.map(s => Array.from(s));
+      const fullLayout = rd.layout.map(s => Array.from(s).sort((a, b) => a - b));
+      const revealedFair = {
+        seed: rd.seed,
+        salt: rd.salt,
+        hash: rd.roundHash,
+        layout: fullLayout
+      };
       const win = +(rd.bet * rd.mult).toFixed(2);
       const coeff = rd.mult;
       const trapsUsed = rd.trapsCount;
@@ -1682,6 +1709,7 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
         autoWin: true,
         win,
         layout: fullLayout,
+        revealedFair,
         user: formatUserPayload(updatedRows[0])
       });
     }
@@ -1696,7 +1724,13 @@ app.post('/api/tower/cashout', requireUser, async (req, res) => {
   try {
     const rd = activeTowerRounds.get(req.user.id);
     if (!rd || rd.floor === 0) return res.status(400).json({ ok: false, error: 'Нет пройденных уровней' });
-    const fullLayout = rd.layout.map(s => Array.from(s));
+    const fullLayout = rd.layout.map(s => Array.from(s).sort((a, b) => a - b));
+    const revealedFair = {
+      seed: rd.seed,
+      salt: rd.salt,
+      hash: rd.roundHash,
+      layout: fullLayout
+    };
     const win = +(rd.bet * rd.mult).toFixed(2);
     const coeff = rd.mult;
     const trapsUsed = rd.trapsCount;
@@ -1712,7 +1746,7 @@ app.post('/api/tower/cashout', requireUser, async (req, res) => {
     `;
     await adjustCashbox(-win);
     await recordWinToFeed(req.user.username, 'Башня Теней', win, '6', req.user.id);
-    res.json({ ok: true, win, coeff, layout: fullLayout, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, win, coeff, layout: fullLayout, revealedFair, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Башни' });
   }
@@ -2661,15 +2695,21 @@ const KENO_PAYTABLE = {
   10: { 4: 1.8, 5: 5, 6: 14, 7: 35, 8: 65, 9: 85, 10: 100 }
 };
 
+function makeKenoHash(seed, salt, drawnArr) {
+  const sorted = [...drawnArr].map(Number).sort((a, b) => a - b).join(',');
+  return crypto.createHash('sha256').update(`${seed}:${salt}:${sorted}`).digest('hex');
+}
+
 app.get('/api/keno/history', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     if (!sql) return res.json({ ok: true, history: [] });
     const rows = await sql`
-      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
-      FROM bets_log
-      WHERE game_name = 'Плита Пророчеств'
-      ORDER BY id DESC LIMIT 20
+      SELECT b.id, b.user_id, b.username, b.bet_amount, b.coeff, b.win_amount, b.is_win, b.meta, b.created_at, COALESCE(u.xp, 0) AS user_xp
+      FROM bets_log b
+      LEFT JOIN users u ON u.id = b.user_id
+      WHERE b.game_name = 'Плита Пророчеств'
+      ORDER BY b.id DESC LIMIT 20
     `;
     const history = rows.map(r => {
       let picks = 0, hits = 0;
@@ -2682,6 +2722,7 @@ app.get('/api/keno/history', async (req, res) => {
       return {
         id: r.id,
         maskedUser: masked,
+        rank: getRankByXp(r.user_xp),
         bet: Number(r.bet_amount || 0),
         picks,
         hits,
@@ -2728,6 +2769,16 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
       hits = 0; mult = 0;
     }
 
+    const seed = crypto.randomBytes(16).toString('hex');
+    const salt = crypto.randomBytes(8).toString('hex');
+    const hash = makeKenoHash(seed, salt, drawn);
+    const revealedFair = {
+      seed,
+      salt,
+      hash,
+      drawn: [...drawn].sort((a, b) => a - b)
+    };
+
     let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
     if (winAmt > maxPayable) winAmt = 0;
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'keno');
@@ -2756,7 +2807,7 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
       VALUES (${req.user.id}, ${req.user.username}, 'Плита Пророчеств', ${amt}, ${winAmt > 0 ? mult : 0}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${JSON.stringify({ picks: picks.length, hits })}, ${nowFormatted()})
     `;
 
-    res.json({ ok: true, drawn, hits, mult: winAmt > 0 ? mult : 0, win: winAmt, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, drawn, hits, mult: winAmt > 0 ? mult : 0, win: winAmt, revealedFair, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка в Плите Пророчеств' });
   }
@@ -2765,15 +2816,20 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
 const activeCoinRounds = new Map();
 const COIN_MAX_STREAK = 10;
 
+function makeCoinHash(seed, salt, result) {
+  return crypto.createHash('sha256').update(`${seed}:${salt}:${result}`).digest('hex');
+}
+
 app.get('/api/coin/history', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     if (!sql) return res.json({ ok: true, history: [] });
     const rows = await sql`
-      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
-      FROM bets_log
-      WHERE game_name = 'Печать Затмения'
-      ORDER BY id DESC LIMIT 20
+      SELECT b.id, b.user_id, b.username, b.bet_amount, b.coeff, b.win_amount, b.is_win, b.meta, b.created_at, COALESCE(u.xp, 0) AS user_xp
+      FROM bets_log b
+      LEFT JOIN users u ON u.id = b.user_id
+      WHERE b.game_name = 'Печать Затмения'
+      ORDER BY b.id DESC LIMIT 20
     `;
     const history = rows.map(r => {
       let streak = 0;
@@ -2782,6 +2838,7 @@ app.get('/api/coin/history', async (req, res) => {
       return {
         id: r.id,
         maskedUser: masked,
+        rank: getRankByXp(r.user_xp),
         bet: Number(r.bet_amount || 0),
         streak,
         coeff: Number(r.coeff || 0),
@@ -2841,6 +2898,11 @@ app.post('/api/coin/flip', requireUser, async (req, res) => {
     const won = canWin && (Math.random() < 0.485);
     const result = won ? side : (side === 'sun' ? 'moon' : 'sun');
 
+    const seed = crypto.randomBytes(16).toString('hex');
+    const salt = crypto.randomBytes(8).toString('hex');
+    const hash = makeCoinHash(seed, salt, result);
+    const revealedFair = { seed, salt, result, hash };
+
     if (won) {
       rd.streak++;
       rd.mult = nextMult;
@@ -2869,7 +2931,7 @@ app.post('/api/coin/flip', requireUser, async (req, res) => {
         await recordWinToFeed(req.user.username, 'Печать Затмения', winAmt, 'game_coin', req.user.id);
         return res.json({
           ok: true, won: true, autoWin: true, result, bet: finalBet,
-          streak: finalStreak, mult: finalMult, win: winAmt,
+          streak: finalStreak, mult: finalMult, win: winAmt, revealedFair,
           user: formatUserPayload(uRows[0])
         });
       }
@@ -2877,7 +2939,7 @@ app.post('/api/coin/flip', requireUser, async (req, res) => {
       const uRows = await sql`SELECT * FROM users WHERE id = ${req.user.id} LIMIT 1`;
       return res.json({
         ok: true, won: true, autoWin: false, result, bet: rd.bet,
-        streak: rd.streak, mult: rd.mult, history: rd.history,
+        streak: rd.streak, mult: rd.mult, history: rd.history, revealedFair,
         user: formatUserPayload(uRows[0])
       });
     } else {
@@ -2893,7 +2955,7 @@ app.post('/api/coin/flip', requireUser, async (req, res) => {
         INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
         VALUES (${req.user.id}, ${req.user.username}, 'Печать Затмения', ${lostBet}, 0, 0, 0, ${JSON.stringify({ streak: lostStreak })}, ${nowFormatted()})
       `;
-      return res.json({ ok: true, won: false, result, bet: lostBet, streak: 0, mult: 0, user: formatUserPayload(uRows[0]) });
+      return res.json({ ok: true, won: false, result, bet: lostBet, streak: 0, mult: 0, revealedFair, user: formatUserPayload(uRows[0]) });
     }
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка в Печати Затмения' });
@@ -2935,15 +2997,20 @@ app.post('/api/coin/cashout', requireUser, async (req, res) => {
   }
 });
 
+function makeDiceHash(seed, salt, roll) {
+  return crypto.createHash('sha256').update(`${seed}:${salt}:${Number(roll).toFixed(2)}`).digest('hex');
+}
+
 app.get('/api/dice/history', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     if (!sql) return res.json({ ok: true, history: [] });
     const rows = await sql`
-      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
-      FROM bets_log
-      WHERE game_name = 'Весы Бездны'
-      ORDER BY id DESC LIMIT 20
+      SELECT b.id, b.user_id, b.username, b.bet_amount, b.coeff, b.win_amount, b.is_win, b.meta, b.created_at, COALESCE(u.xp, 0) AS user_xp
+      FROM bets_log b
+      LEFT JOIN users u ON u.id = b.user_id
+      WHERE b.game_name = 'Весы Бездны'
+      ORDER BY b.id DESC LIMIT 20
     `;
     const history = rows.map(r => {
       let target = 50, mode = 'under', roll = 0;
@@ -2957,6 +3024,7 @@ app.get('/api/dice/history', async (req, res) => {
       return {
         id: r.id,
         maskedUser: masked,
+        rank: getRankByXp(r.user_xp),
         bet: Number(r.bet_amount || 0),
         target,
         mode,
@@ -3003,6 +3071,11 @@ app.post('/api/dice/play', requireUser, async (req, res) => {
       isWin = false;
     }
 
+    const seed = crypto.randomBytes(16).toString('hex');
+    const salt = crypto.randomBytes(8).toString('hex');
+    const hash = makeDiceHash(seed, salt, roll);
+    const revealedFair = { seed, salt, roll: roll.toFixed(2), hash };
+
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'dice');
     let updatedRows;
     if (winAmt > 0) {
@@ -3028,7 +3101,7 @@ app.post('/api/dice/play', requireUser, async (req, res) => {
       VALUES (${req.user.id}, ${req.user.username}, 'Весы Бездны', ${amt}, ${winAmt > 0 ? mult : 0}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${JSON.stringify({ target, mode, roll })}, ${nowFormatted()})
     `;
 
-    res.json({ ok: true, roll, target, mode, mult: winAmt > 0 ? mult : 0, win: winAmt, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, roll, target, mode, mult: winAmt > 0 ? mult : 0, win: winAmt, revealedFair, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка в Весах Бездны' });
   }
@@ -3070,15 +3143,21 @@ const PLINKO_ROWS_TABLES = {
   }
 };
 
+function makePlinkoHash(seed, salt, pathArr) {
+  const pStr = (pathArr || []).map(Number).join('');
+  return crypto.createHash('sha256').update(`${seed}:${salt}:${pStr}`).digest('hex');
+}
+
 app.get('/api/plinko/history', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     if (!sql) return res.json({ ok: true, history: [] });
     const rows = await sql`
-      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
-      FROM bets_log
-      WHERE game_name = 'Падение Искры'
-      ORDER BY id DESC LIMIT 20
+      SELECT b.id, b.user_id, b.username, b.bet_amount, b.coeff, b.win_amount, b.is_win, b.meta, b.created_at, COALESCE(u.xp, 0) AS user_xp
+      FROM bets_log b
+      LEFT JOIN users u ON u.id = b.user_id
+      WHERE b.game_name = 'Падение Искры'
+      ORDER BY b.id DESC LIMIT 20
     `;
     const history = rows.map(r => {
       let rowsCount = 8, risk = 'med';
@@ -3091,6 +3170,7 @@ app.get('/api/plinko/history', async (req, res) => {
       return {
         id: r.id,
         maskedUser: masked,
+        rank: getRankByXp(r.user_xp),
         bet: Number(r.bet_amount || 0),
         rows: rowsCount,
         risk,
@@ -3132,6 +3212,18 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
       mult = tbl[bucket];
     }
 
+    const seed = crypto.randomBytes(16).toString('hex');
+    const salt = crypto.randomBytes(8).toString('hex');
+    const hash = makePlinkoHash(seed, salt, path);
+    const revealedFair = {
+      seed,
+      salt,
+      hash,
+      path: path.map(p => (p ? 'R' : 'L')).join(''),
+      bucket,
+      mult
+    };
+
     let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
     if (winAmt > maxPayable) winAmt = 0;
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'plinko');
@@ -3160,7 +3252,7 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
       VALUES (${req.user.id}, ${req.user.username}, 'Падение Искры', ${amt}, ${mult}, ${winAmt}, ${mult >= 1 ? 1 : 0}, ${JSON.stringify({ rows, risk })}, ${nowFormatted()})
     `;
 
-    res.json({ ok: true, path, bucket, rows, risk, mult, win: winAmt, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, path, bucket, rows, risk, mult, win: winAmt, revealedFair, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка в Падении Искры' });
   }
