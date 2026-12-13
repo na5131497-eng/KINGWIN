@@ -1305,16 +1305,22 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
   }
 });
 
-// ===== AUTHORITATIVE MINER (ГРИМУАР) API =====
+// ===== AUTHORITATIVE MINER (ГРИМУАР) API (PROVABLY FAIR + RANKS) =====
+function makeMinerHash(seed, salt, trapsArr) {
+  const sorted = [...trapsArr].map(Number).sort((a, b) => a - b).join(',');
+  return crypto.createHash('sha256').update(`${seed}:${salt}:${sorted}`).digest('hex');
+}
+
 app.get('/api/miner/history', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     if (!sql) return res.json({ ok: true, history: [] });
     const rows = await sql`
-      SELECT id, user_id, username, bet_amount, coeff, win_amount, is_win, meta, created_at
-      FROM bets_log
-      WHERE game_name = 'Гримуар'
-      ORDER BY id DESC LIMIT 20
+      SELECT b.id, b.user_id, b.username, b.bet_amount, b.coeff, b.win_amount, b.is_win, b.meta, b.created_at, COALESCE(u.xp, 0) AS user_xp
+      FROM bets_log b
+      LEFT JOIN users u ON u.id = b.user_id
+      WHERE b.game_name = 'Гримуар'
+      ORDER BY b.id DESC LIMIT 20
     `;
     const history = rows.map(r => {
       let traps = 3;
@@ -1323,6 +1329,7 @@ app.get('/api/miner/history', async (req, res) => {
       return {
         id: r.id,
         maskedUser: masked,
+        rank: getRankByXp(r.user_xp),
         bet: Number(r.bet_amount || 0),
         traps,
         coeff: Number(r.coeff || 0),
@@ -1347,7 +1354,8 @@ app.get('/api/miner/state', requireUser, (req, res) => {
     bet: rd.bet,
     trapsCount: rd.trapsCount,
     opened: Array.from(rd.opened),
-    mult: rd.mult
+    mult: rd.mult,
+    roundHash: rd.roundHash || ''
   });
 });
 
@@ -1371,7 +1379,20 @@ app.post('/api/miner/start', requireUser, async (req, res) => {
     const traps = new Set();
     while (traps.size < trapsCount) traps.add(Math.floor(Math.random() * 25));
 
-    activeMinerRounds.set(req.user.id, { bet: amt, trapsCount, traps, opened: new Set(), mult: 1.0 });
+    const seed = crypto.randomBytes(16).toString('hex');
+    const salt = crypto.randomBytes(8).toString('hex');
+    const roundHash = makeMinerHash(seed, salt, Array.from(traps));
+
+    activeMinerRounds.set(req.user.id, {
+      bet: amt,
+      trapsCount,
+      traps,
+      opened: new Set(),
+      mult: 1.0,
+      seed,
+      salt,
+      roundHash
+    });
 
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'grimoire');
     await updateMissionProgress(req.user.id, 'miner');
@@ -1379,7 +1400,7 @@ app.post('/api/miner/start', requireUser, async (req, res) => {
       UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
       WHERE id = ${req.user.id} RETURNING *
     `;
-    res.json({ ok: true, trapsCount, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, trapsCount, roundHash, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка старта Гримуара' });
   }
@@ -1405,23 +1426,35 @@ app.post('/api/miner/step', requireUser, async (req, res) => {
     }
 
     if (isTrap) {
-      const allTraps = Array.from(rd.traps);
+      const allTraps = Array.from(rd.traps).sort((a, b) => a - b);
+      const revealedFair = {
+        seed: rd.seed,
+        salt: rd.salt,
+        traps: allTraps,
+        hash: rd.roundHash
+      };
       activeMinerRounds.delete(req.user.id);
       await sql`
         INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
         VALUES (${req.user.id}, ${req.user.username}, 'Гримуар', ${rd.bet}, 0, 0, 0, ${JSON.stringify({ traps: rd.trapsCount })}, ${nowFormatted()})
       `;
-      return res.json({ ok: true, trap: true, traps: allTraps });
+      return res.json({ ok: true, trap: true, traps: allTraps, revealedFair });
     }
 
     rd.opened.add(cellIdx);
     rd.mult = nextMult;
     const maxSafe = 25 - rd.trapsCount;
     if (rd.opened.size >= maxSafe) {
-      const allTraps = Array.from(rd.traps);
+      const allTraps = Array.from(rd.traps).sort((a, b) => a - b);
       const win = +(rd.bet * rd.mult).toFixed(2);
       const coeff = rd.mult;
       const trapsUsed = rd.trapsCount;
+      const revealedFair = {
+        seed: rd.seed,
+        salt: rd.salt,
+        traps: allTraps,
+        hash: rd.roundHash
+      };
       activeMinerRounds.delete(req.user.id);
 
       const updatedRows = await sql`
@@ -1443,6 +1476,7 @@ app.post('/api/miner/step', requireUser, async (req, res) => {
         autoWin: true,
         win,
         traps: allTraps,
+        revealedFair,
         user: formatUserPayload(updatedRows[0])
       });
     }
@@ -1463,10 +1497,16 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
   try {
     const rd = activeMinerRounds.get(req.user.id);
     if (!rd || rd.opened.size === 0) return res.status(400).json({ ok: false, error: 'Нет открытых клеток для забора' });
-    const allTraps = Array.from(rd.traps);
+    const allTraps = Array.from(rd.traps).sort((a, b) => a - b);
     const win = +(rd.bet * rd.mult).toFixed(2);
     const coeff = rd.mult;
     const trapsUsed = rd.trapsCount;
+    const revealedFair = {
+      seed: rd.seed,
+      salt: rd.salt,
+      traps: allTraps,
+      hash: rd.roundHash
+    };
     activeMinerRounds.delete(req.user.id);
 
     const updatedRows = await sql`
@@ -1479,7 +1519,7 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
     `;
     await adjustCashbox(-win);
     await recordWinToFeed(req.user.username, 'Гримуар', win, '5', req.user.id);
-    res.json({ ok: true, win, coeff, traps: allTraps, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, win, coeff, traps: allTraps, revealedFair, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Гримуара' });
   }
@@ -2126,10 +2166,10 @@ app.post('/api/slot/spin', requireUser, async (req, res) => {
 // ===== GLOBAL SHARED MULTIPLAYER CRASH ENGINE (SSE + PROVABLY FAIR + AUTO-CASHOUT + RANKS) =====
 function getRankByXp(xpVal) {
   const xp = Math.max(0, Number(xpVal || 0));
-  if (xp >= 100000) return { name: 'Владыка ONEX', badge: '👑', color: '#fde047' };
-  if (xp >= 35000)  return { name: 'Рыцарь Бездны', badge: '⚔️', color: '#f43f5e' };
-  if (xp >= 10000)  return { name: 'Страж Теней', badge: '🛡', color: '#a78bfa' };
-  return { name: 'Послушник', badge: '✦', color: '#94a3b8' };
+  if (xp >= 100000) return { name: 'Владыка ONEX', badge: '👑', img: '32', color: '#fde047' };
+  if (xp >= 35000)  return { name: 'Рыцарь Бездны', badge: '⚔️', img: '31', color: '#f43f5e' };
+  if (xp >= 10000)  return { name: 'Страж Теней', badge: '🛡', img: '30', color: '#a78bfa' };
+  return { name: 'Послушник', badge: '✦', img: '29', color: '#94a3b8' };
 }
 
 function makeRoundSeedPair() {
