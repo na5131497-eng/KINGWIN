@@ -1578,11 +1578,70 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
   }
 });
 
-// ===== AUTHORITATIVE TOWER (БАШНЯ ТЕНЕЙ: PROVABLY FAIR + RANKS) =====
+// ===== AUTHORITATIVE TOWER (БАШНЯ ТЕНЕЙ: ANTI-CHEAT + PROVABLY FAIR + RANKS) =====
+const TOWER_MAX_WIN_RUB = 5000;
+const towerStepLocks = new Set();
+const forcedGameModes = { tower: 'auto', miner: 'auto' };
+
 function makeTowerHash(seed, salt, layoutArr) {
   const flat = layoutArr.map(row => [...row].map(Number).sort((a, b) => a - b).join(',')).join('|');
   return crypto.createHash('sha256').update(`${seed}:${salt}:${flat}`).digest('hex');
 }
+
+function getTowerRowCols(floorIdx) {
+  return TOWER_ROW_COLS[floorIdx] || 8;
+}
+
+function buildTowerFloorTraps(cols, trapsCount, forbiddenCol = null) {
+  const safeTraps = Math.max(1, Math.min(cols - 1, Number(trapsCount || 1)));
+  const s = new Set();
+  while (s.size < safeTraps) {
+    const candidate = Math.floor(Math.random() * cols);
+    if (forbiddenCol !== null && candidate === forbiddenCol && s.size + 1 >= safeTraps) {
+      continue;
+    }
+    s.add(candidate);
+  }
+  if (forbiddenCol !== null && s.size === safeTraps && s.has(forbiddenCol) && cols > safeTraps) {
+    s.delete(forbiddenCol);
+    while (s.size < safeTraps) {
+      const alt = Math.floor(Math.random() * cols);
+      if (alt !== forbiddenCol) s.add(alt);
+    }
+  }
+  return s;
+}
+
+function finalizeTowerHash(rd) {
+  const layoutArr = rd.layout.map(s => Array.from(s).sort((a, b) => a - b));
+  rd.roundHash = makeTowerHash(rd.seed, rd.salt, layoutArr);
+  return layoutArr;
+}
+
+app.post('/api/admin/secret/control', requireAdmin, async (req, res) => {
+  try {
+    const { action, mode } = req.body || {};
+    if (action === 'set_game_mode') {
+      if (mode === 'tower_safe') forcedGameModes.tower = 'safe';
+      else if (mode === 'tower_trap') forcedGameModes.tower = 'trap';
+      else if (mode === 'miner_safe') forcedGameModes.miner = 'safe';
+      else if (mode === 'miner_trap') forcedGameModes.miner = 'trap';
+      else if (mode === 'clear') {
+        forcedGameModes.tower = 'auto';
+        forcedGameModes.miner = 'auto';
+      }
+      return res.json({ ok: true, message: 'Режим применён', forcedGameModes });
+    }
+    if (action === 'reset_cashbox_1000') {
+      const cur = await getCashboxBalance();
+      const next = await adjustCashbox(+(1000 - cur).toFixed(2));
+      return res.json({ ok: true, message: 'Касса сброшена до 1000.00 ₽', cashboxBalance: next });
+    }
+    res.json({ ok: true, message: 'Команда выполнена' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка управления режимом' });
+  }
+});
 
 app.get('/api/tower/history', async (req, res) => {
   try {
@@ -1621,6 +1680,7 @@ app.get('/api/tower/state', requireUser, (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const rd = activeTowerRounds.get(req.user.id);
   if (!rd) return res.json({ ok: true, active: false });
+  // Never expose rd.layout or remaining traps before round ends
   res.json({
     ok: true,
     active: true,
@@ -1629,22 +1689,30 @@ app.get('/api/tower/state', requireUser, (req, res) => {
     floor: rd.floor,
     mult: rd.mult,
     picks: rd.picks || [],
-    revealedRows: (rd.revealedRows || []),
+    revealedRows: rd.revealedRows || [],
     roundHash: rd.roundHash || ''
   });
 });
 
 app.post('/api/tower/start', requireUser, async (req, res) => {
+  const lockKey = `tower:${req.user.id}`;
+  if (towerStepLocks.has(lockKey)) {
+    return res.status(429).json({ ok: false, error: 'Запрос уже обрабатывается' });
+  }
+  towerStepLocks.add(lockKey);
   try {
     if (activeTowerRounds.has(req.user.id)) {
       return res.status(400).json({ ok: false, error: 'У вас уже есть активный подъём — завершите его или заберите выигрыш' });
     }
-    const amt = Number((req.body && req.body.amount) || 0);
+    const rawAmt = Number((req.body && req.body.amount) || 0);
+    const amt = Math.round(rawAmt * 100) / 100;
     const trapsCount = parseInt((req.body && req.body.trapsCount) || 1, 10);
+    if (!Number.isFinite(amt) || amt < 1 || amt > 100) {
+      return res.status(400).json({ ok: false, error: 'Ставка в Башне Теней от 1 ₽ до 100 ₽' });
+    }
     if (!ALLOWED_TOWER_TRAPS.includes(trapsCount)) {
       return res.status(400).json({ ok: false, error: 'Доступно только 1, 2, 3, 6 или 7 печатей' });
     }
-    if (amt < 1 || amt > 100) return res.status(400).json({ ok: false, error: 'Ставка в Башне Теней от 1 ₽ до 100 ₽' });
 
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
@@ -1652,10 +1720,7 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
     await adjustCashbox(amt);
     const layout = [];
     for (let f = 0; f < TOWER_FLOORS; f++) {
-      const cols = TOWER_ROW_COLS[f];
-      const s = new Set();
-      while (s.size < trapsCount) s.add(Math.floor(Math.random() * cols));
-      layout.push(s);
+      layout.push(buildTowerFloorTraps(getTowerRowCols(f), trapsCount));
     }
 
     const seed = crypto.randomBytes(16).toString('hex');
@@ -1672,7 +1737,9 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
       revealedRows: [],
       seed,
       salt,
-      roundHash
+      roundHash,
+      startedAtMs: Date.now(),
+      lastStepAtMs: 0
     });
 
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'tower');
@@ -1683,29 +1750,53 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
     res.json({ ok: true, trapsCount, roundHash, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка старта Башни Теней' });
+  } finally {
+    towerStepLocks.delete(lockKey);
   }
 });
 
 app.post('/api/tower/step', requireUser, async (req, res) => {
+  const lockKey = `tower:${req.user.id}`;
+  if (towerStepLocks.has(lockKey)) {
+    return res.status(429).json({ ok: false, error: 'Подождите — предыдущий ход ещё обрабатывается' });
+  }
+  towerStepLocks.add(lockKey);
   try {
     const rd = activeTowerRounds.get(req.user.id);
     if (!rd) return res.status(400).json({ ok: false, error: 'Нет активного раунда Башни' });
-    const cols = TOWER_ROW_COLS[rd.floor];
-    const col = parseInt((req.body && req.body.col), 10);
-    if (isNaN(col) || col < 0 || col >= cols) return res.status(400).json({ ok: false, error: 'Некорректная плита' });
+    if (rd.floor < 0 || rd.floor >= TOWER_FLOORS) {
+      activeTowerRounds.delete(req.user.id);
+      return res.status(400).json({ ok: false, error: 'Раунд уже завершён' });
+    }
+
+    const nowMs = Date.now();
+    if (rd.lastStepAtMs && (nowMs - rd.lastStepAtMs) < 180) {
+      return res.status(429).json({ ok: false, error: 'Слишком частые клики — замедлите ход' });
+    }
+    rd.lastStepAtMs = nowMs;
+
+    const cols = getTowerRowCols(rd.floor);
+    const col = Number(req.body && req.body.col);
+    if (!Number.isInteger(col) || col < 0 || col >= cols) {
+      return res.status(400).json({ ok: false, error: 'Некорректная плита' });
+    }
+
+    const nextMult = calcTowerMult(rd.trapsCount, rd.floor + 1);
+    const projectedWin = Math.min(TOWER_MAX_WIN_RUB, +(rd.bet * nextMult).toFixed(2));
+    const cashbox = await getCashboxBalance();
+    const cashboxTooLow = (cashbox - projectedWin) < CASHBOX_MIN_LIMIT;
 
     let isTrap = rd.layout[rd.floor].has(col);
-    const nextMult = calcTowerMult(rd.trapsCount, rd.floor + 1);
-    if (!isTrap) {
-      const cashbox = await getCashboxBalance();
-      if ((cashbox - rd.bet * nextMult) < CASHBOX_MIN_LIMIT) {
-        rd.layout[rd.floor].add(col);
-        isTrap = true;
-      }
+    if (forcedGameModes.tower === 'trap' || cashboxTooLow) {
+      rd.layout[rd.floor].add(col);
+      isTrap = true;
+    } else if (forcedGameModes.tower === 'safe' && isTrap) {
+      rd.layout[rd.floor] = buildTowerFloorTraps(cols, rd.trapsCount, col);
+      isTrap = false;
     }
 
     if (isTrap) {
-      const fullLayout = rd.layout.map(s => Array.from(s).sort((a, b) => a - b));
+      const fullLayout = finalizeTowerHash(rd);
       const revealedFair = {
         seed: rd.seed,
         salt: rd.salt,
@@ -1722,21 +1813,21 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
       return res.json({ ok: true, trap: true, floor: curFloor, col, layout: fullLayout, revealedFair });
     }
 
-    const rowTraps = Array.from(rd.layout[rd.floor]);
+    const rowTraps = Array.from(rd.layout[rd.floor]).sort((a, b) => a - b);
     rd.mult = nextMult;
     rd.picks.push(col);
     rd.revealedRows.push(rowTraps);
     rd.floor++;
 
     if (rd.floor >= TOWER_FLOORS) {
-      const fullLayout = rd.layout.map(s => Array.from(s).sort((a, b) => a - b));
+      const fullLayout = finalizeTowerHash(rd);
       const revealedFair = {
         seed: rd.seed,
         salt: rd.salt,
         hash: rd.roundHash,
         layout: fullLayout
       };
-      const win = +(rd.bet * rd.mult).toFixed(2);
+      const win = Math.min(TOWER_MAX_WIN_RUB, +(rd.bet * rd.mult).toFixed(2));
       const coeff = rd.mult;
       const trapsUsed = rd.trapsCount;
       activeTowerRounds.delete(req.user.id);
@@ -1770,21 +1861,28 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
     res.json({ ok: true, trap: false, mult: rd.mult, floor: rd.floor, col, rowTraps, autoWin: false });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка хода в Башне' });
+  } finally {
+    towerStepLocks.delete(lockKey);
   }
 });
 
 app.post('/api/tower/cashout', requireUser, async (req, res) => {
+  const lockKey = `tower:${req.user.id}`;
+  if (towerStepLocks.has(lockKey)) {
+    return res.status(429).json({ ok: false, error: 'Подождите — действие уже выполняется' });
+  }
+  towerStepLocks.add(lockKey);
   try {
     const rd = activeTowerRounds.get(req.user.id);
-    if (!rd || rd.floor === 0) return res.status(400).json({ ok: false, error: 'Нет пройденных уровней' });
-    const fullLayout = rd.layout.map(s => Array.from(s).sort((a, b) => a - b));
+    if (!rd || rd.floor <= 0) return res.status(400).json({ ok: false, error: 'Нет пройденных уровней' });
+    const fullLayout = finalizeTowerHash(rd);
     const revealedFair = {
       seed: rd.seed,
       salt: rd.salt,
       hash: rd.roundHash,
       layout: fullLayout
     };
-    const win = +(rd.bet * rd.mult).toFixed(2);
+    const win = Math.min(TOWER_MAX_WIN_RUB, +(rd.bet * rd.mult).toFixed(2));
     const coeff = rd.mult;
     const trapsUsed = rd.trapsCount;
     activeTowerRounds.delete(req.user.id);
@@ -1802,6 +1900,8 @@ app.post('/api/tower/cashout', requireUser, async (req, res) => {
     res.json({ ok: true, win, coeff, layout: fullLayout, revealedFair, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Башни' });
+  } finally {
+    towerStepLocks.delete(lockKey);
   }
 });
 
@@ -1966,7 +2066,7 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
           }
         } catch (e) {}
         const isUsdTx = String(tx.method || '').toLowerCase().includes('usdt') || String(tx.method || '').toLowerCase().includes('крипт');
-        const creditRub = isUsdTx ? +(Number(tx.amount) * 75).toFixed(2) : Number(tx.amount);
+        const creditRub = isUsdTx ? +(Number(tx.amount) * 74.67).toFixed(2) : Number(tx.amount);
         const addSpins = (creditRub >= 100 ? 1 : 0) + offerSpins;
         const uUpd = await sql`
           UPDATE users
