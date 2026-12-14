@@ -130,6 +130,7 @@
       gap: 6px;
       padding: 6px 2px 26px;
       overflow: hidden;
+      will-change: transform;
     }
 
     .stair-row {
@@ -153,6 +154,7 @@
       justify-content: center;
       overflow: visible;
       transition: transform 0.12s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      contain: layout paint;
     }
 
     .stair-row.active-row .s-tile {
@@ -192,21 +194,31 @@
       filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.8));
     }
 
-    /* Animated climber character */
+    /* Animated climber character — плавный, без телепорта */
     .climber {
       position: absolute;
       width: 24px;
       height: 28px;
       left: 6px;
-      bottom: 2px;
+      top: 0;
+      bottom: auto;
       z-index: 10;
       pointer-events: none;
-      transition: left 0.26s cubic-bezier(0.22, 1, 0.36, 1), top 0.26s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s ease;
+      transition: left 0.22s cubic-bezier(0.34, 1.3, 0.64, 1), top 0.22s cubic-bezier(0.34, 1.3, 0.64, 1), transform 0.22s ease;
       filter: drop-shadow(0 2px 8px rgba(139, 92, 246, 0.8));
+      will-change: transform, left, top;
     }
     .climber.fell {
       transform: rotate(90deg) scale(0.85);
       filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.95));
+    }
+    .climber.step-hop {
+      animation: climberHop 0.26s cubic-bezier(0.34, 1.3, 0.64, 1);
+    }
+    @keyframes climberHop {
+      0%   { transform: translateY(0) scale(1); }
+      45%  { transform: translateY(-6px) scale(1.06); }
+      100% { transform: translateY(0) scale(1); }
     }
 
     /* ===== WIN OVERLAY ===== */
@@ -799,6 +811,11 @@
     let soundMuted = (localStorage.getItem('onex_sound_enabled') === '0') || (localStorage.getItem('onex_tower_muted') === '1');
     let audioCtx = null;
 
+    // Кэш геометрии клеток на время анимации
+    let tileRectCache = null;
+    let stageRectCache = null;
+    let climberAnimToken = 0;
+
     function updateSoundUI() {
       const btn = document.getElementById('soundBtn');
       if (btn) btn.textContent = soundMuted ? '🔇' : '🔊';
@@ -933,49 +950,125 @@
         }
         stage.appendChild(row);
       }
+      tileRectCache = null;
+      stageRectCache = null;
       resetClimberPos();
     }
 
     function resetClimberPos() {
       const cl = document.getElementById('climber');
       if (!cl) return;
-      cl.classList.remove('fell');
-      cl.style.top = '';
-      cl.style.bottom = '2px';
+      cl.classList.remove('fell', 'step-hop');
+      cl.style.top = '0px';
+      cl.style.bottom = 'auto';
       cl.style.left = '6px';
+      tileRectCache = null;
+      stageRectCache = null;
     }
 
-    function moveClimberToTile(floor, col) {
+    function getStageRect() {
+      if (!stageRectCache) {
+        const stage = document.getElementById('stairStage');
+        stageRectCache = stage.getBoundingClientRect();
+      }
+      return stageRectCache;
+    }
+    function getTileRect(floor, col) {
+      if (!tileRectCache) tileRectCache = {};
+      const key = floor + '_' + col;
+      if (!tileRectCache[key]) {
+        const tile = document.getElementById(`stile-${floor}-${col}`);
+        if (!tile) return null;
+        tileRectCache[key] = tile.getBoundingClientRect();
+      }
+      return tileRectCache[key];
+    }
+
+    // Плавный шаг: сначала вверх на клетку, затем по горизонтали
+    function moveClimberToTile(floor, col, opts = {}) {
       const cl = document.getElementById('climber');
-      const stage = document.getElementById('stairStage');
-      const tile = document.getElementById(`stile-${floor}-${col}`);
-      if (!cl || !stage || !tile) return;
-      const stRect = stage.getBoundingClientRect();
-      const tRect = tile.getBoundingClientRect();
-      cl.style.bottom = 'auto';
-      cl.style.left = (tRect.left - stRect.left + tRect.width / 2 - 12) + 'px';
-      cl.style.top = (tRect.top - stRect.top - 22) + 'px';
+      if (!cl) return;
+      const stRect = getStageRect();
+      const tRect = getTileRect(floor, col);
+      if (!stRect || !tRect) return;
+
+      const targetLeft = tRect.left - stRect.left + tRect.width / 2 - 12;
+      const targetTop = tRect.top - stRect.top - 22;
+      const token = ++climberAnimToken;
+
+      // Стартовая позиция
+      const curLeft = parseFloat(cl.style.left) || 6;
+      const curTop = parseFloat(cl.style.top) || 0;
+
+      // Фаза 1: подъём вверх (или спуск при падении)
+      cl.style.transition = 'top 0.16s cubic-bezier(0.4, 0, 0.2, 1), left 0.16s cubic-bezier(0.4, 0, 0.2, 1)';
+      cl.style.top = targetTop + 'px';
+
+      requestAnimationFrame(() => {
+        if (token !== climberAnimToken) return;
+        // Небольшой «подпрыг» в момент подъёма
+        cl.classList.remove('step-hop');
+        void cl.offsetWidth;
+        cl.classList.add('step-hop');
+
+        // Фаза 2: горизонтальный шаг с лёгким перелётом
+        setTimeout(() => {
+          if (token !== climberAnimToken) return;
+          cl.style.transition = 'left 0.2s cubic-bezier(0.34, 1.3, 0.64, 1)';
+          cl.style.left = targetLeft + 'px';
+          setTimeout(() => {
+            if (token !== climberAnimToken) return;
+            cl.classList.remove('step-hop');
+          }, 220);
+        }, opts.horizontalDelay || 160);
+      });
     }
 
     function highlightActiveRow() {
-      for (let f = 0; f < ROW_CONFIG.length; f++) {
-        const row = document.getElementById('srow-' + f);
-        if (row) row.classList.toggle('active-row', roundActive && f === currentFloor);
+      // Обновляем только предыдущий и новый активный ряд — без перебора всех 13
+      const prev = highlightActiveRow._prev;
+      if (prev !== undefined && prev !== currentFloor) {
+        const pr = document.getElementById('srow-' + prev);
+        if (pr) pr.classList.remove('active-row');
+      }
+      if (roundActive) {
+        const row = document.getElementById('srow-' + currentFloor);
+        if (row) row.classList.add('active-row');
+        highlightActiveRow._prev = currentFloor;
+      } else {
+        if (prev !== undefined) {
+          const pr = document.getElementById('srow-' + prev);
+          if (pr) pr.classList.remove('active-row');
+        }
+        highlightActiveRow._prev = undefined;
       }
     }
 
     function renderMultStrip() {
       const strip = document.getElementById('multStrip');
-      let html = '';
-      for (let s = 1; s <= ROW_CONFIG.length; s++) {
-        const m = calcTowerMult(trapsCount, s);
-        const cls = s <= currentFloor ? 'done' : (s === currentFloor + 1 ? 'next' : '');
-        html += `<div class="m-pill ${cls}" id="mpill-${s}">x${m}</div>`;
+      // Пересоздаём только если изменилось количество печатей или длины нет
+      const sig = trapsCount + '_' + ROW_CONFIG.length;
+      if (strip.dataset.sig !== sig) {
+        let html = '';
+        for (let s = 1; s <= ROW_CONFIG.length; s++) {
+          const m = calcTowerMult(trapsCount, s);
+          html += `<div class="m-pill" id="mpill-${s}">x${m}</div>`;
+        }
+        strip.innerHTML = html;
+        strip.dataset.sig = sig;
       }
-      strip.innerHTML = html;
+      // Обновляем только классы done/next
+      for (let s = 1; s <= ROW_CONFIG.length; s++) {
+        const el = document.getElementById('mpill-' + s);
+        if (!el) continue;
+        const isDone = s <= currentFloor;
+        const isNext = s === currentFloor + 1;
+        el.classList.toggle('done', isDone);
+        el.classList.toggle('next', isNext);
+      }
       if (currentFloor > 0) {
         const el = document.getElementById('mpill-' + Math.min(ROW_CONFIG.length, currentFloor + 1));
-        if (el) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
       }
     }
 
@@ -1084,21 +1177,45 @@
       }
     }
 
+    // Единое синхронное раскрытие всех печатей ряда (без каскада)
     function markRowTraps(floor, trapsArr, hitCol = -1) {
+      const tiles = [];
       (trapsArr || []).forEach(c => {
         const t = document.getElementById(`stile-${floor}-${c}`);
-        if (t) {
-          t.classList.add('trap-shown');
-          if (c === hitCol) t.classList.add('trap-hit');
-          t.innerHTML = sealIconHtml();
-        }
+        if (t) tiles.push({ el: t, col: c });
+      });
+      if (!tiles.length) return;
+
+      const iconHtml = sealIconHtml();
+      // Применяем классы и разметку в одном кадре, чтобы не было видимого «каскада»
+      requestAnimationFrame(() => {
+        const frag = document.createDocumentFragment();
+        tiles.forEach(({ el, col }) => {
+          el.classList.add('trap-shown');
+          if (col === hitCol) el.classList.add('trap-hit');
+          el.innerHTML = iconHtml;
+        });
       });
     }
 
     function revealAllTowerTraps(layout, hitFloor = -1, hitCol = -1) {
       if (!Array.isArray(layout)) return;
+      // Собираем всё в один requestAnimationFrame — все клетки открываются одновременно
+      const iconHtml = sealIconHtml();
+      const tasks = [];
       layout.forEach((trapsArr, f) => {
-        markRowTraps(f, trapsArr, f === hitFloor ? hitCol : -1);
+        (trapsArr || []).forEach(c => {
+          const el = document.getElementById(`stile-${f}-${c}`);
+          if (el) tasks.push({ el, isHit: f === hitFloor && c === hitCol });
+        });
+      });
+      if (!tasks.length) return;
+      requestAnimationFrame(() => {
+        tasks.forEach(({ el, isHit }) => {
+          el.classList.add('trap-shown');
+          if (isHit) el.classList.add('trap-hit');
+          el.innerHTML = iconHtml;
+        });
       });
     }
 
@@ -1112,6 +1229,7 @@
           return;
         }
 
+        // Двигаем человечка плавно, ДО раскрытия клеток
         moveClimberToTile(floor, col);
 
         if (r.trap) {
@@ -1119,6 +1237,7 @@
           const cl = document.getElementById('climber');
           if (cl) cl.classList.add('fell');
           if (r.revealedFair) lastRevealedFair = r.revealedFair;
+          // Единое раскрытие всех печатей + подсветка попадания
           revealAllTowerTraps(r.layout, floor, col);
           roundActive = false;
           currentMult = 0;
@@ -1131,6 +1250,7 @@
         playTone(520 + currentFloor * 24, 740 + currentFloor * 30, 0.1, 'sine', 0.08);
         const pickedEl = document.getElementById(`stile-${floor}-${col}`);
         if (pickedEl) pickedEl.classList.add('picked-safe');
+        // Единое раскрытие печатей ряда
         markRowTraps(floor, r.rowTraps || []);
 
         currentMult = Number(r.mult || currentMult);
@@ -1208,10 +1328,24 @@
         picks.forEach((col, f) => {
           const el = document.getElementById(`stile-${f}-${col}`);
           if (el) el.classList.add('picked-safe');
-          if (rev[f]) markRowTraps(f, rev[f]);
         });
+        // Восстановленные печати раскрываем синхронно
+        if (rev.length) {
+          const iconHtml = sealIconHtml();
+          requestAnimationFrame(() => {
+            rev.forEach((trapsArr, f) => {
+              (trapsArr || []).forEach(c => {
+                const el = document.getElementById(`stile-${f}-${c}`);
+                if (el) {
+                  el.classList.add('trap-shown');
+                  el.innerHTML = iconHtml;
+                }
+              });
+            });
+          });
+        }
         if (picks.length > 0) {
-          setTimeout(() => moveClimberToTile(picks.length - 1, picks[picks.length - 1]), 50);
+          setTimeout(() => moveClimberToTile(picks.length - 1, picks[picks.length - 1], { horizontalDelay: 80 }), 50);
         }
 
         updateFairFootUI();
