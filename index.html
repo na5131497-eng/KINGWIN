@@ -2213,8 +2213,7 @@
             <div class="swipe-row">
               <div class="chip-item active" onclick="scrollToEl('games-sec')">Игры</div>
               <div class="chip-item" onclick="scrollToEl('tourn-sec')">Турниры</div>
-              <div class="chip-item" onclick="enterGameGuarded('grimoire-eclipse-ready (2) (2).html', 'Гримуар Затмения')">Слоты</div>
-              <div class="chip-item" onclick="switchTab('bonuses')">Бонусы</div>
+                            <div class="chip-item" onclick="switchTab('bonuses')">Бонусы</div>
             </div>
           </section>
 
@@ -2303,22 +2302,7 @@
             </div>
           </section>
 
-          <!-- НОВАЯ ЛИНИЯ: СЛОТЫ -->
-          <section class="section-box" id="slots-sec">
-            <div class="section-header">
-              <div class="section-title">Слоты</div>
-              <button class="btn-all" onclick="enterGameGuarded('grimoire-eclipse-ready (2) (2).html', 'Гримуар Затмения')">Играть</button>
-            </div>
-            <div class="track-outer">
-              <div class="swipe-row" id="homeSlotsTrack">
-                <div class="game-card" onclick="enterGameGuarded('grimoire-eclipse-ready (2) (2).html', 'Гримуар Затмения')">
-                  <img src="4.jpg" data-base="4" onerror="tryNextExt(this)" alt="Гримуар Затмения">
-                  <div class="game-card-top">ГРИМУАР ЗАТМЕНИЯ</div>
-                  <span class="game-hot-badge">HOT</span>
-                </div>
-              </div>
-            </div>
-          </section>
+
 
           <!-- ПОСЛЕДНИЕ ВЫИГРЫШИ -->
           <section class="section-box" id="wins-sec">
@@ -2650,16 +2634,17 @@
               <img src="19.jpg" data-base="19" onerror="tryNextExt(this)" alt="Рыцарь ONEX" class="prof-avatar-img">
               <img src="29.jpg" data-base="29" onerror="tryNextExt(this)" alt="Ранг" class="prof-rank-mini" id="profAvatarRankImg">
             </div>
-            <div class="prof-user-meta">
-              <h2 id="profNicknameDisplay">Kain_77</h2>
+            <div class="prof-user-meta" style="min-width:0;flex:1;">
+              <h2 id="profNicknameDisplay" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;">Игрок</h2>
               <div class="prof-id-row" onclick="copySimpleText(String(appState.publicId || appState.serverId || ''), 'ID скопирован')">
                 <span id="profIdSpan">ID: —</span>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
               </div>
             </div>
           </div>
-          <button class="prof-logout-btn" title="Выход" onclick="logoutUser()">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          <button class="prof-logout-btn" id="profLogoutBtn" title="Выйти из профиля" aria-label="Выйти из профиля" onclick="logoutUser()" style="flex-shrink:0;width:auto;padding:0 11px;gap:6px;color:#fda4af;border-color:rgba(225,29,72,0.45);background:rgba(225,29,72,0.14);">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            <span style="font-size:11.5px;font-weight:800;">Выйти</span>
           </button>
         </div>
 
@@ -2979,9 +2964,7 @@
   }
 
   const PAY_METHODS = [
-    { id: 'T-Bank', name: 'Т-Банк (заглушка)', min: 50, rec: false, stub: true, img: '20', full: false, reqType: 'Т-Банк', number: '', holder: '' },
     { id: 'VTB', name: 'ВТБ', min: 50, rec: true, stub: false, img: '26', full: false, reqType: 'Перевод на карту ВТБ (можно с любого банка)', number: '2200 2418 7810 7212', holder: '' },
-    { id: 'Ozon Bank', name: 'Банк Ozon (заглушка)', min: 50, rec: false, stub: true, img: '22', full: false, reqType: 'Банк Ozon', number: '', holder: '' },
     { id: 'BSC USDT', name: 'Крипта BSC USDT', min: 2, unit: '$', rec: false, stub: false, img: '28', full: false, reqType: 'Сеть BSC (BEP-20) • USDT', number: '0x8ccf8023185a6431f84b86189e51dd3ef1e04133', holder: '' }
   ];
 
@@ -3289,7 +3272,10 @@
     const pBox = document.getElementById('paymentsHistoryList');
     if (pBox) {
       pBox.innerHTML = appState.payments.length ? appState.payments.map((p, idx) => {
-        const m = getMethodById(p.methodId);
+        const pRaw = String(p.methodId || p.method || 'VTB').toLowerCase();
+        const m = pRaw.includes('usdt') || pRaw.includes('bsc') || pRaw.includes('крипт')
+          ? getMethodById('BSC USDT')
+          : getMethodById('VTB');
         return `
           <div class="hist-row-card acc-item ${idx === 0 ? 'open' : ''}">
             <button class="hist-row-head" onclick="toggleAcc(this)">
@@ -3318,7 +3304,10 @@
     const wBox = document.getElementById('withdrawsHistoryList');
     if (wBox) {
       wBox.innerHTML = appState.withdrawals.length ? appState.withdrawals.map((w, idx) => {
-        const m = getMethodById(w.methodId);
+        const wRaw = String(w.methodId || w.method || 'VTB').toLowerCase();
+        const m = wRaw.includes('usdt') || wRaw.includes('bsc') || wRaw.includes('крипт')
+          ? getMethodById('BSC USDT')
+          : getMethodById('VTB');
         return `
           <div class="hist-row-card acc-item ${idx === 0 ? 'open' : ''}">
             <button class="hist-row-head" onclick="toggleAcc(this)">
@@ -3358,7 +3347,11 @@
     const pBon = document.getElementById('profBonusSub');
     if (pBon) pBon.textContent = Number(appState.bonusBalance || 0).toFixed(2);
     const pNick = document.getElementById('profNicknameDisplay');
-    if (pNick) pNick.textContent = appState.nickname;
+    if (pNick) {
+      const rawN = String(appState.nickname || 'Игрок').trim();
+      const cleanShown = rawN.includes('@') ? rawN.split('@')[0] : rawN;
+      pNick.textContent = cleanShown.slice(0, 18) || 'Игрок';
+    }
     const pNickIn = document.getElementById('setNickInput');
     if (pNickIn) pNickIn.value = appState.nickname;
     const sp = document.getElementById('spinsLeftBadge');
@@ -4528,8 +4521,8 @@ async function confirmCancelWithdraw() {
     const bodyEl = document.getElementById('modalBody');
     if (key === 'deposit') refreshDepositView();
     else if (key === 'withdraw') { titleEl.textContent = 'Вывод средств'; bodyEl.innerHTML = renderWithdrawHTML(); }
-    else if (key === 'altar') { titleEl.textContent = 'Алтарь Рун ONEX'; bodyEl.innerHTML = renderAltarHTML(); }
-    else if (MODALS[key]) { titleEl.textContent = MODALS[key].title; bodyEl.innerHTML = MODALS[key].html(); }
+    else if (key === 'altar') { if (!requireAuth('Алтарь Рун')) return; titleEl.textContent = 'Алтарь Рун ONEX'; bodyEl.innerHTML = renderAltarHTML(); }
+    else if (MODALS[key]) { if ((key === 'missions' || key === 'advent') && !requireAuth(MODALS[key].title)) return; titleEl.textContent = MODALS[key].title; bodyEl.innerHTML = MODALS[key].html(); }
     backdrop.classList.add('open');
   }
   function closeModal() { clearTimeout(depState.loaderTimeout); document.getElementById('modalBackdrop').classList.remove('open'); }
@@ -4621,9 +4614,26 @@ async function confirmCancelWithdraw() {
   }
 
   function logoutUser() {
-    appState.loggedIn = false;
-    appState.sessionToken = '';
+    personalCashbackAmount = 0;
+    appState = Object.assign({}, DEFAULT_STATE, {
+      realBalance: 0,
+      bonusBalance: 0,
+      wagerRequired: 0,
+      wagerProgress: 0,
+      xp: 0,
+      gamesPlayed: 0,
+      totalWon: 0,
+      referralsCount: 0,
+      refEarned: 0,
+      lastCashbackDate: '',
+      payments: [],
+      withdrawals: [],
+      notifications: [],
+      loggedIn: false,
+      sessionToken: ''
+    });
     saveState();
+    updateCashbackUI();
     switchTab('home');
     showTopRightToast('Выход выполнен', 'Вы вышли из аккаунта');
   }
@@ -4720,7 +4730,7 @@ async function confirmCancelWithdraw() {
     }
     const d = await apiCall('/api/cashback/status');
     if (d && d.ok) {
-      personalCashbackAmount = Number(d.amount || 0);
+      personalCashbackAmount = Math.max(0, Number(d.amount || 0));
       if (d.claimedToday) {
         appState.lastCashbackDate = getMskDateKey();
       }
@@ -5036,14 +5046,16 @@ async function confirmCancelWithdraw() {
         }));
       }
       if (Array.isArray(d.withdrawals)) {
-        appState.withdrawals = d.withdrawals.map(w => ({
-          id: 'WD-' + w.id,
-          methodId: w.method || 'VTB',
-          amount: Number(w.amount || 0),
-          wallet: w.details || '',
-          date: w.created_at || '',
-          status: w.status === 'approved' ? 'ok' : (w.status === 'rejected' ? 'err' : 'wait')
-        }));
+        appState.withdrawals = d.withdrawals
+          .filter(w => w.status !== 'cancelled')
+          .map(w => ({
+            id: 'WD-' + w.id,
+            methodId: w.method || 'VTB',
+            amount: Number(w.amount || 0),
+            wallet: w.details || '',
+            date: w.created_at || '',
+            status: w.status === 'approved' ? 'ok' : (w.status === 'rejected' ? 'err' : 'wait')
+          }));
       }
       if (Array.isArray(d.bets)) {
         GAMES_HIST.length = 0;
@@ -5308,7 +5320,7 @@ async function confirmCancelWithdraw() {
   loadDynamicTournaments();
   loadLiveBigWins();
   loadLiveHighWins();
-  setInterval(() => { refreshUserFromServer(); loadDynamicTournaments(); loadLiveBigWins(); loadLiveHighWins(); }, 6000);
+  setInterval(() => { refreshUserFromServer(); syncPersonalCashback(); loadDynamicTournaments(); loadLiveBigWins(); loadLiveHighWins(); }, 6000);
 </script>
 </body>
 </html>
