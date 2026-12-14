@@ -353,21 +353,40 @@
 
             <section id="tab-issue" class="section">
         <div class="card">
-          <h3>Гибкий конструктор офферов и выдача баланса</h3>
-          <p class="muted" style="margin-bottom:12px;">Соберите персональное предложение под игрока или отправьте напрямую на сервер: задайте название, сумму бонуса, множитель вейджера и осколки рун.</p>
+          <h3>Управление балансом игрока (выдача и списание)</h3>
+          <p class="muted" style="margin-bottom:12px;">Выберите игрока и введите сумму: можно выдать (<b>+</b>) или списать (<b>−</b>) реальные рубли, бонусный баланс и осколки рун. В поле суммы можно ввести как положительное число (напр. <code>500</code>), так и отрицательное (напр. <code>-500</code>).</p>
           <div class="row">
-            <select id="issuePlayerSelect" style="min-width:240px;"></select>
-            <input id="offerTitleInput" type="text" placeholder="Название оффера (напр. Дар Ордена)" value="Персональное предложение" style="min-width:190px;" />
-            <input id="issueRealAmt" type="number" step="10" min="0" value="0" placeholder="Реальный ₽" />
-            <input id="issueBonusAmt" type="number" step="10" min="0" value="50" placeholder="Бонусный ₽" />
+            <select id="issuePlayerSelect" style="min-width:260px;"></select>
+            <input id="issueRealAmt" type="number" step="10" value="0" placeholder="Реальный ₽ (+ / −)" />
+            <input id="issueBonusAmt" type="number" step="10" value="0" placeholder="Бонусный ₽ (+ / −)" />
+            <input id="issueSpinsAmt" type="number" step="1" value="0" placeholder="Осколки (+ / −)" style="width:120px;" />
+            <button type="button" class="btn btn-ok" onclick="applyBalanceDelta(1)">Выдать (+)</button>
+            <button type="button" class="btn btn-err" onclick="applyBalanceDelta(-1)">Списать (−)</button>
+            <button type="button" class="btn btn-primary" onclick="issuePlayerBalances()">Применить как введено</button>
+          </div>
+          <div class="row" style="margin-bottom:0;margin-top:8px;">
+            <span class="muted">Быстрое списание реала выбранному игроку:</span>
+            <button type="button" class="btn btn-err btn-sm" onclick="quickDeductReal(100)">−100 ₽</button>
+            <button type="button" class="btn btn-err btn-sm" onclick="quickDeductReal(500)">−500 ₽</button>
+            <button type="button" class="btn btn-err btn-sm" onclick="quickDeductReal(1000)">−1 000 ₽</button>
+            <button type="button" class="btn btn-err btn-sm" onclick="quickDeductAllReal()">Списать весь реал</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Конструктор офферов</h3>
+          <p class="muted" style="margin-bottom:12px;">Начисление бонусного баланса с вейджером и осколков рун.</p>
+          <div class="row">
+            <input id="offerTitleInput" type="text" placeholder="Название оффера (напр. Дар Ордена)" value="Персональное предложение" style="min-width:200px;" />
+            <input id="offerBonusAmt" type="number" step="10" min="0" value="50" placeholder="Бонусный ₽" />
             <select id="offerWagerSelect" title="Вейджер">
               <option value="2">Вейджер x2</option>
               <option value="5" selected>Вейджер x5</option>
               <option value="10">Вейджер x10</option>
               <option value="15">Вейджер x15</option>
             </select>
-            <input id="issueSpinsAmt" type="number" step="1" min="0" value="1" placeholder="Осколки" style="width:105px;" />
-            <button class="btn btn-primary" onclick="issuePlayerBalances()">Применить оффер</button>
+            <input id="offerSpinsAmt" type="number" step="1" min="0" value="1" placeholder="Осколки" style="width:105px;" />
+            <button type="button" class="btn btn-primary" onclick="applyCustomOffer()">Выдать оффер</button>
           </div>
         </div>
       </section>
@@ -842,7 +861,8 @@
             <td class="muted">${m.suggestion}</td>
             <td>
               <div class="row" style="margin:0;gap:5px;">
-                <button class="btn btn-primary btn-sm" onclick="giveQuickOffer(${u.id})">+50₽ оффер</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="giveQuickOffer(${u.id})">+50₽ оффер</button>
+                <button type="button" class="btn btn-err btn-sm" onclick="openDeductForUser(${u.id}, ${Number(u.realBalance || 0)})">Списать ₽</button>
                 <button class="btn btn-err btn-sm" onclick="toggleBanUser(${u.id}, ${!u.isBanned})">${u.isBanned ? 'Разбан' : 'Бан'}</button>
                 <button class="btn btn-err btn-sm" onclick="deletePlayer(${u.id})">Удалить</button>
               </div>
@@ -915,23 +935,94 @@
         : '<option value="">Нет игроков</option>';
     }
 
+    async function applyBalanceDelta(sign) {
+      const selEl = document.getElementById('issuePlayerSelect');
+      const userId = selEl ? selEl.value : '';
+      if (!userId) { showToast('Сначала выберите игрока из списка', 'error'); return; }
+      const rVal = Math.abs(Number((document.getElementById('issueRealAmt') || {}).value || 0)) * sign;
+      const bVal = Math.abs(Number((document.getElementById('issueBonusAmt') || {}).value || 0)) * sign;
+      const sVal = Math.round(Math.abs(Number((document.getElementById('issueSpinsAmt') || {}).value || 0))) * sign;
+      if (!rVal && !bVal && !sVal) { showToast('Введите сумму больше 0', 'error'); return; }
+      try {
+        const res = await adminApi('/api/admin/balance', { userId, realDelta: rVal, bonusDelta: bVal, spinsDelta: sVal });
+        if (res && res.user) {
+          const idx = (overviewData.users || []).findIndex(u => Number(u.id) === Number(userId));
+          if (idx !== -1) overviewData.users[idx] = res.user;
+        }
+        const actionTxt = sign < 0 ? 'Списано с баланса игрока' : 'Начислено на баланс игрока';
+        showToast(`${actionTxt}: реал ${rVal >= 0 ? '+' : ''}${rVal.toFixed(2)} ₽, бонус ${bVal >= 0 ? '+' : ''}${bVal.toFixed(2)} ₽`);
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
     async function issuePlayerBalances() {
       const selEl = document.getElementById('issuePlayerSelect');
       const userId = selEl ? selEl.value : '';
-      const offerTitle = String((document.getElementById('offerTitleInput') || {}).value || 'Персональное предложение').trim();
-      const realAmount = Number(document.getElementById('issueRealAmt').value || 0);
-      const bonusAmount = Number(document.getElementById('issueBonusAmt').value || 0);
-      const wagerMult = Number((document.getElementById('offerWagerSelect') || {}).value || 5);
-      const spinsAmount = Number((document.getElementById('issueSpinsAmt') || {}).value || 0);
       if (!userId) { showToast('Сначала выберите игрока из списка', 'error'); return; }
+      const realDelta = Number((document.getElementById('issueRealAmt') || {}).value || 0);
+      const bonusDelta = Number((document.getElementById('issueBonusAmt') || {}).value || 0);
+      const spinsDelta = Math.round(Number((document.getElementById('issueSpinsAmt') || {}).value || 0));
+      if (!realDelta && !bonusDelta && !spinsDelta) {
+        showToast('Укажите сумму изменения баланса (можно со знаком минус)', 'error');
+        return;
+      }
       try {
-        if (spinsAmount > 0 || bonusAmount > 0) {
-          await adminApi('/api/admin/user-offer', { userId, title: offerTitle, bonusRub: bonusAmount, wagerMult, spinsAdd: spinsAmount });
-        }
-        if (realAmount > 0) {
-          await adminApi('/api/admin/balance', { userId, realDelta: realAmount, bonusDelta: 0, spinsDelta: 0 });
-        }
-        showToast(`Оффер «${offerTitle}» применён`);
+        await adminApi('/api/admin/balance', { userId, realDelta, bonusDelta, spinsDelta });
+        showToast(`Баланс обновлён: реал ${realDelta >= 0 ? '+' : ''}${realDelta.toFixed(2)} ₽, бонус ${bonusDelta >= 0 ? '+' : ''}${bonusDelta.toFixed(2)} ₽`);
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    async function quickDeductReal(amt) {
+      const selEl = document.getElementById('issuePlayerSelect');
+      const userId = selEl ? selEl.value : '';
+      if (!userId) { showToast('Сначала выберите игрока из списка', 'error'); return; }
+      const delta = -Math.abs(Number(amt || 0));
+      if (!delta) return;
+      try {
+        await adminApi('/api/admin/balance', { userId, realDelta: delta, bonusDelta: 0, spinsDelta: 0 });
+        showToast(`Списано ${Math.abs(delta).toFixed(2)} ₽ с реального баланса`);
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    async function quickDeductAllReal() {
+      const selEl = document.getElementById('issuePlayerSelect');
+      const userId = selEl ? selEl.value : '';
+      if (!userId) { showToast('Сначала выберите игрока из списка', 'error'); return; }
+      const u = (overviewData.users || []).find(item => Number(item.id) === Number(userId));
+      const curReal = Number((u && u.realBalance) || 0);
+      if (curReal <= 0) { showToast('Реальный баланс игрока уже 0.00 ₽', 'error'); return; }
+      try {
+        await adminApi('/api/admin/balance', { userId, realDelta: -curReal, bonusDelta: 0, spinsDelta: 0 });
+        showToast(`Списан весь реальный баланс (${curReal.toFixed(2)} ₽)`);
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    function openDeductForUser(userId, curReal) {
+      switchTab('issue');
+      const selEl = document.getElementById('issuePlayerSelect');
+      if (selEl) selEl.value = String(userId);
+      const rInp = document.getElementById('issueRealAmt');
+      if (rInp) rInp.value = String(Math.min(100, Math.max(0, Number(curReal || 0))) || 100);
+      const bInp = document.getElementById('issueBonusAmt');
+      if (bInp) bInp.value = '0';
+      const sInp = document.getElementById('issueSpinsAmt');
+      if (sInp) sInp.value = '0';
+    }
+
+    async function applyCustomOffer() {
+      const selEl = document.getElementById('issuePlayerSelect');
+      const userId = selEl ? selEl.value : '';
+      if (!userId) { showToast('Сначала выберите игрока из списка', 'error'); return; }
+      const offerTitle = String((document.getElementById('offerTitleInput') || {}).value || 'Персональное предложение').trim();
+      const bonusRub = Number((document.getElementById('offerBonusAmt') || {}).value || 0);
+      const wagerMult = Number((document.getElementById('offerWagerSelect') || {}).value || 5);
+      const spinsAdd = Math.round(Number((document.getElementById('offerSpinsAmt') || {}).value || 0));
+      try {
+        await adminApi('/api/admin/user-offer', { userId, title: offerTitle, bonusRub, wagerMult, spinsAdd });
+        showToast(`Оффер «${offerTitle}» выдан`);
         refreshAll();
       } catch (e) { showToast(e.message, 'error'); }
     }
