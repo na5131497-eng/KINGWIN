@@ -1724,6 +1724,34 @@
     .pc-main-col .daily-buff-card { margin: 0 !important; }
   }
 
+
+  .game-maint-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: rgba(9, 8, 14, 0.72);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px;
+    pointer-events: none;
+  }
+  .game-maint-badge {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.94), rgba(180, 83, 9, 0.96));
+    color: #140c02;
+    font-size: 10px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    padding: 5px 9px;
+    border-radius: 99px;
+    border: 1px solid rgba(255, 232, 175, 0.85);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.75);
+    text-align: center;
+    line-height: 1.2;
+  }
+
   /* ===== HOT BADGE ON GAME CARDS ===== */
   .game-hot-badge {
     position: absolute;
@@ -2210,9 +2238,10 @@
                   <div class="game-card-top">ГРИМУАР</div>
                   <span class="game-hot-badge">HOT</span>
                 </div>
-                <div class="game-card tower-card" onclick="enterGameGuarded('tower.html', 'Башня Теней')">
+                <div class="game-card tower-card" data-maintenance="1" onclick="showTowerMaintenanceToast(event)">
                   <img src="6.jpg" data-base="6" onerror="tryNextExt(this)" alt="Башня Теней">
                   <div class="game-card-top">БАШНЯ ТЕНЕЙ</div>
+                  <div class="game-maint-overlay"><span class="game-maint-badge">тех.работы</span></div>
                 </div>
                 <div class="game-card" onclick="enterGameGuarded('keno.html', 'Плита Пророчеств')">
                   <img src="game_keno.jpg" data-base="game_keno" onerror="tryNextExt(this)" alt="Плита Пророчеств">
@@ -3415,7 +3444,17 @@
     return true;
   }
 
+  function showTowerMaintenanceToast(ev) {
+    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    showTopRightToast('Тех.работы', 'Лесенка (Башня Теней) временно закрыта — ведутся тех.работы', true);
+    return false;
+  }
+
   function enterGameGuarded(url, gameTitle) {
+    if (String(url || '').includes('tower.html') || String(gameTitle || '').includes('Башня Теней')) {
+      showTowerMaintenanceToast();
+      return;
+    }
     if (!requireAuth(gameTitle)) return;
     window.location.href = url;
   }
@@ -4667,25 +4706,42 @@ async function confirmCancelWithdraw() {
     const p = n => String(n).padStart(2, '0');
     return `${m.getUTCFullYear()}-${p(m.getUTCMonth() + 1)}-${p(m.getUTCDate())}`;
   }
+  let personalCashbackAmount = 0;
+
   function getAccumulatedCashback() {
-    return 35 + Math.min(500, Math.round(Number(appState.xp || 0) / 1000));
+    return Math.max(0, Number(personalCashbackAmount || 0));
+  }
+
+  async function syncPersonalCashback() {
+    if (!appState.loggedIn || !appState.sessionToken) {
+      personalCashbackAmount = 0;
+      updateCashbackUI();
+      return;
+    }
+    const d = await apiCall('/api/cashback/status');
+    if (d && d.ok) {
+      personalCashbackAmount = Number(d.amount || 0);
+      if (d.claimedToday) {
+        appState.lastCashbackDate = getMskDateKey();
+      }
+      updateCashbackUI();
+    }
   }
 
   function updateCashbackUI() {
     const btn = document.getElementById('claimCashbackBtn');
     const pill = document.getElementById('cashbackAmountPill');
     const acc = getAccumulatedCashback();
-    if (pill) pill.textContent = `Накоплено: ${acc} ₽`;
+    if (pill) pill.textContent = `Ваш кэшбэк: ${acc.toFixed(2)} ₽`;
     if (btn) {
       const claimedToday = appState.lastCashbackDate === getMskDateKey();
       btn.textContent = claimedToday ? 'Получено ✓' : 'Забрать';
-      btn.disabled = claimedToday;
+      btn.disabled = claimedToday || acc <= 0;
     }
   }
 
   async function claimMondayCashback() {
     if (!requireAuth('Кэшбэк')) return;
-    const cbAmount = getAccumulatedCashback();
     if (!appState.sessionToken) {
       showTopRightToast('Требуется вход', 'Войдите в аккаунт для получения кэшбэка', true);
       return;
@@ -4695,13 +4751,14 @@ async function confirmCancelWithdraw() {
       showTopRightToast('Кэшбэк недоступен', (r && r.error) || 'Забрать кэшбэк можно только в понедельник по МСК', true);
       return;
     }
+    personalCashbackAmount = 0;
     appState.bonusBalance = Number(r.user.bonusBalance || 0);
     appState.wagerRequired = Number(r.user.wagerRequired || 0);
     appState.wagerProgress = Number(r.user.wagerProgress || 0);
     appState.lastCashbackDate = r.user.lastCashbackDate || getMskDateKey();
-    appState.activeBonuses = [{ uid: 'cb_' + Date.now(), title: 'Кэшбэк (вейджер x2)', amount: Number(r.amount || cbAmount), wager: 'x2', date: getDateNowStr() }];
+    appState.activeBonuses = [{ uid: 'cb_' + Date.now(), title: 'Кэшбэк (вейджер x2)', amount: Number(r.amount || 0), wager: 'x2', date: getDateNowStr() }];
     saveState();
-    showTopRightToast('Кэшбэк начислен', `+${Number(r.amount || cbAmount).toFixed(2)} ₽ на бонусный баланс (вейджер x2)`);
+    showTopRightToast('Кэшбэк начислен', `+${Number(r.amount || 0).toFixed(2)} ₽ на бонусный баланс (вейджер x2)`);
   }
 
   async function claimRealAdvent() {
@@ -5247,7 +5304,7 @@ async function confirmCancelWithdraw() {
   renderTournamentsTab();
   renderHomeTournaments();
   loadDailyBuff();
-  refreshUserFromServer();
+  refreshUserFromServer(); syncPersonalCashback();
   loadDynamicTournaments();
   loadLiveBigWins();
   loadLiveHighWins();
