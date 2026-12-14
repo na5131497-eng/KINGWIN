@@ -2152,9 +2152,22 @@
                   <button class="hero-btn" onclick="switchTab('tournaments')">К турнирам</button>
                 </div>
               </div>
+
+              <div class="hero-card">
+                <div class="hero-art-wrap">
+                  <img src="17.jpg" data-base="17" onerror="tryNextExt(this)" alt="Награда за найденные ошибки ONEX">
+                  <span class="hero-tag">Охота за ошибками</span>
+                </div>
+                <div class="hero-body">
+                  <h2 class="hero-title">Награда за найденные ошибки</h2>
+                  <p class="hero-sub">За нахождение ошибок вы можете получить денежное вознаграждение или бесплатные деньги, промокоды, руны. Нашли ошибку — напишите в поддержку, выберите тип «Ошибка» и опишите суть ошибки: наша администрация поможет пофиксить её в скорейшем времени.</p>
+                  <button class="hero-btn gold-btn" onclick="openBugReportChat()">Сообщить об ошибке</button>
+                </div>
+              </div>
             </div>
             <div class="hero-dots" id="heroDots">
               <span class="hero-dot active"></span>
+              <span class="hero-dot"></span>
               <span class="hero-dot"></span>
             </div>
           </section>
@@ -2371,6 +2384,7 @@
                 <ul>
                   <li><button onclick="openModal('terms')">Общие положения и условия</button></li>
                   <li><button onclick="openModal('responsible')">Ответственная игра</button></li>
+                  <li><button onclick="openModal('bugs_exploits')">Баги и лазейки</button></li>
                   <li><button onclick="openModal('privacy')">Политика конфиденциальности</button></li>
                   <li><button onclick="openModal('aml')">AML Policy</button></li>
                   <li><button onclick="openModal('kyc')">KYC Policy</button></li>
@@ -3807,7 +3821,7 @@
           </div>
         </div>
         ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ${m.unit || '₽'} на бонусный счёт</div>` : ''}
-        ${m.unit === '$' ? `<div style="font-size:12px;color:#4ade80;text-align:center;margin-bottom:8px;">Будет зачислено: <b>${(amt * 75).toFixed(2)} ₽</b> (курс 75 ₽ / $)</div>` : ''}
+        ${m.unit === '$' ? `<div style="font-size:12px;color:#4ade80;text-align:center;margin-bottom:8px;">Будет зачислено: <b>${(amt * 74.67).toFixed(2)} ₽</b> (курс 74.67 ₽ / $)</div>` : ''}
         <button class="hero-btn gold-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Пополнить ${amt} ${m.unit || '₽'}</button>
       `;
     }
@@ -3899,6 +3913,47 @@ async function confirmCancelWithdraw() {
     document.getElementById('modalTitle').textContent = 'Вывод: ' + getMethodById(id).name;
     document.getElementById('modalBody').innerHTML = renderWithdrawHTML();
   }
+  const CRYPTO_RATE_RUB = 74.67;
+  const WITHDRAW_FEE_RATE = 0.20;
+
+  function calcWithdrawBreakdown(m, rawVal) {
+    const isCrypto = m && m.unit === '$';
+    const cleanVal = Math.max(0, Number(rawVal || 0));
+    const debitRub = isCrypto ? +(cleanVal * CRYPTO_RATE_RUB).toFixed(2) : +cleanVal.toFixed(2);
+    const feeRub = +(debitRub * WITHDRAW_FEE_RATE).toFixed(2);
+    const netRub = Math.max(0, +(debitRub - feeRub).toFixed(2));
+    const netUsd = +(netRub / CRYPTO_RATE_RUB).toFixed(2);
+    return { isCrypto, cleanVal, debitRub, feeRub, netRub, netUsd };
+  }
+
+  function updateWithdrawPreview() {
+    const m = getMethodById(wdState.methodId);
+    const inp = document.getElementById('wdAmountInput');
+    const prev = document.getElementById('wdCalcPreview');
+    if (!inp || !prev) return;
+    const b = calcWithdrawBreakdown(m, inp.value);
+    if (b.isCrypto) {
+      prev.innerHTML =
+        `Спишется с баланса: <b>${b.debitRub.toFixed(2)} ₽</b> (${b.cleanVal.toFixed(2)} $ × ${CRYPTO_RATE_RUB})<br>` +
+        `Комиссия 20%: <b>-${b.feeRub.toFixed(2)} ₽</b><br>` +
+        `К получению в рублях: <b style="color:#4ade80;font-size:14px;">${b.netRub.toFixed(2)} ₽</b>`;
+    } else {
+      prev.innerHTML =
+        `Сумма вывода: <b>${b.debitRub.toFixed(2)} ₽</b><br>` +
+        `Комиссия 20%: <b>-${b.feeRub.toFixed(2)} ₽</b><br>` +
+        `К получению на счёт: <b style="color:#4ade80;font-size:14px;">${b.netRub.toFixed(2)} ₽</b>`;
+    }
+  }
+
+  function openBugReportChat() {
+    openChat();
+    setTimeout(() => {
+      appendChatMsg('bot', 'Выберите тип обращения: <b>Ошибка</b> — и напишите подробную суть ошибки. Администрация проверит и исправит её в ближайшее время!');
+      const inp = document.getElementById('chatInput');
+      if (inp && !inp.value) inp.value = '[Тип: Ошибка] ';
+    }, 220);
+  }
+
   function renderWithdrawHTML() {
     const m = getMethodById(wdState.methodId);
     if (wdState.step === 1) {
@@ -3908,59 +3963,77 @@ async function confirmCancelWithdraw() {
             <div class="method-tile" onclick="selectWdMethod('${pm.id}')">
               <div class="method-card-art-wrap"><img src="${pm.img}.jpg" data-base="${pm.img}" onerror="tryNextExt(this)" alt="${pm.name}"></div>
               <div class="method-tile-name">${pm.name}</div>
-              <div class="method-tile-min">${pm.unit === '$' ? 'от 2$ до 1000$' : 'от 2 000 ₽ до 20 000 ₽'}</div>
+              <div class="method-tile-min">${pm.unit === '$' ? 'от 15$ (комиссия 20%)' : 'от 1 000 ₽ до 20 000 ₽ (ком. 20%)'}</div>
             </div>
           `).join('')}
         </div>
       `;
     }
+    const isCrypto = m.unit === '$';
+    const defVal = isCrypto ? 20 : 1000;
+    const b = calcWithdrawBreakdown(m, defVal);
     return `
       <label class="set-field-label">Реквизиты (${m.name})</label>
-      <input type="text" class="set-input" id="wdWalletInput" placeholder="Номер карты, телефона или кошелька">
-      <label class="set-field-label">Сумма вывода</label>
-      <input type="number" class="set-input" id="wdAmountInput" value="2000">
+      <input type="text" class="set-input" id="wdWalletInput" placeholder="${isCrypto ? 'Адрес кошелька BSC USDT (BEP-20)' : 'Номер карты, телефона или кошелька'}">
+      <label class="set-field-label">${isCrypto ? 'Сумма в долларах ($)' : 'Сумма вывода (₽, мин. 1 000 ₽)'}</label>
+      <input type="number" class="set-input" id="wdAmountInput" min="${isCrypto ? 15 : 1000}" step="${isCrypto ? '0.1' : '1'}" value="${defVal}" oninput="updateWithdrawPreview()">
+      <div id="wdCalcPreview" style="background:var(--bg-elevated);border:1px solid var(--border-rune);border-radius:12px;padding:11px 12px;margin-bottom:12px;font-size:12px;line-height:1.55;color:#e6dff5;">
+        ${isCrypto
+          ? `Спишется с баланса: <b>${b.debitRub.toFixed(2)} ₽</b> (${b.cleanVal.toFixed(2)} $ × ${CRYPTO_RATE_RUB})<br>Комиссия 20%: <b>-${b.feeRub.toFixed(2)} ₽</b><br>К получению в рублях: <b style="color:#4ade80;font-size:14px;">${b.netRub.toFixed(2)} ₽</b>`
+          : `Сумма вывода: <b>${b.debitRub.toFixed(2)} ₽</b><br>Комиссия 20%: <b>-${b.feeRub.toFixed(2)} ₽</b><br>К получению на счёт: <b style="color:#4ade80;font-size:14px;">${b.netRub.toFixed(2)} ₽</b>`}
+      </div>
       <button class="hero-btn gold-btn" onclick="submitWithdraw()">Создать заявку на вывод</button>
     `;
   }
 
   async function submitWithdraw() {
     const wallet = String((document.getElementById('wdWalletInput') || {}).value || '').trim();
-    const amt = Number((document.getElementById('wdAmountInput') || {}).value || 0);
+    const rawAmt = Number((document.getElementById('wdAmountInput') || {}).value || 0);
     const m = getMethodById(wdState.methodId);
     if (!wallet) {
       showTopRightToast('Укажите реквизиты', 'Введите номер карты или кошелька', true);
       return;
     }
-    if (amt < 2000) {
-      showTopRightToast('Минимальная сумма', 'Вывод доступен от 2 000 ₽', true);
-      return;
+    const isCrypto = m && m.unit === '$';
+    if (isCrypto) {
+      if (rawAmt < 15) {
+        showTopRightToast('Минимальная сумма', 'Вывод на крипту доступен от 15$', true);
+        return;
+      }
+    } else {
+      if (rawAmt < 1000) {
+        showTopRightToast('Минимальная сумма', 'Вывод доступен от 1 000 ₽', true);
+        return;
+      }
     }
-    if (Number(appState.realBalance || 0) < amt) {
+    const b = calcWithdrawBreakdown(m, rawAmt);
+    const debitRub = b.debitRub;
+    if (Number(appState.realBalance || 0) < debitRub) {
       showTopRightToast('Недостаточно средств', 'На основном балансе недостаточно средств', true);
       return;
     }
     if (appState.sessionToken) {
-      const r = await apiCall('/api/withdraw-request', { method: m.name, amount: amt, wallet });
+      const r = await apiCall('/api/withdraw-request', { method: m.name, amount: debitRub, wallet });
       if (r && !r.ok) {
         showTopRightToast('Ошибка вывода', r.error || 'Не удалось создать заявку', true);
         return;
       }
       if (r && r.user) appState.realBalance = Number(r.user.realBalance || 0);
     } else {
-      appState.realBalance = +(Number(appState.realBalance || 0) - amt).toFixed(2);
+      appState.realBalance = +(Number(appState.realBalance || 0) - debitRub).toFixed(2);
     }
     appState.withdrawals = appState.withdrawals || [];
     appState.withdrawals.unshift({
       id: 'WD-' + String(Math.floor(100000 + Math.random() * 900000)),
       methodId: wdState.methodId,
-      amount: amt,
-      wallet,
+      amount: b.netRub,
+      wallet: `${wallet} (ком. 20%: -${b.feeRub.toFixed(2)} ₽)`,
       date: getDateNowStr(),
       status: 'wait'
     });
     saveState();
     closeModal();
-    showTopRightToast('Заявка на вывод', 'Заявка принята в обработку');
+    showTopRightToast('Заявка на вывод', `К получению: ${b.netRub.toFixed(2)} ₽ (комиссия 20%)`);
   }
 
   // ===== АЛТАРЬ РУН =====
@@ -4327,6 +4400,14 @@ async function confirmCancelWithdraw() {
         <p>Относитесь к играм ONEX как к досугу. Заранее определяйте сумму, которую готовы потратить без ущерба для бюджета, и не пытайтесь отыграться любой ценой.</p>
         <h4>Полезные правила контроля</h4>
         <p>• Делайте регулярные перерывы и следите за временем сессии.<br>• Не играйте в состоянии усталости или сильных эмоций.<br>• Используйте лимит ставки и при необходимости обратитесь в поддержку для блокировки аккаунта.</p>
+      `
+    },
+    bugs_exploits: {
+      title: 'Баги и лазейки',
+      html: () => `
+        <h4>Аннулирование выигрышей при багах и лазейках</h4>
+        <p>Мы вправе аннулировать вам выигрыш из-за нахождения багов. Если вы используете лазейки, выигрыш будет аннулирован полностью, а возвращён только начальный депозит.</p>
+        <p style="margin-top:10px;">Спасибо за понимание — это связано с тем, что мы только открылись.</p>
       `
     },
     privacy: {
