@@ -209,6 +209,7 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS advent_last_date TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS missions_state TEXT NOT NULL DEFAULT '{}'`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reg_ip TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_qualified INTEGER NOT NULL DEFAULT 0`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS cashback_claimed_weeks (
@@ -332,13 +333,11 @@ async function initDb() {
   const existingTourns = await sql`SELECT COUNT(*)::int AS cnt FROM tournaments WHERE status = 'active'`;
   if (!existingTourns[0] || existingTourns[0].cnt === 0) {
     const nowMs = Date.now();
-    const p3d = randomTournamentPrizeRub();
-    const p7d = randomTournamentPrizeRub();
     await sql`
       INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
       VALUES
-        ('Турнир 3 дня: Бездна', 'Бездна (Краш)', ${p3d + ' ₽'}, 10, 'Турнир на 3 дня — набери максимум выигрышей и раздели фонд (150–300 ₽)!', '7', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()}),
-        ('Турнир 7 дней: Алтарь', 'Алтарь Рун', ${p7d + ' ₽'}, 10, 'Турнир на 7 дней — борись за топ весь цикл и раздели фонд (150–300 ₽)!', '8', ${nowMs + 7 * 86400000}, 'active', ${nowFormatted()})
+        ('Ежедневный турнир: Бездна', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
+        ('Турнир 3 дня: Гримуар', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня. Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
     `;
   }
 }
@@ -536,17 +535,17 @@ async function updateMissionProgress(userId, type) {
     m.crashBets = (m.crashBets || 0) + 1;
     if (m.crashBets >= 10) {
       m.crashDone = true;
-      await pushUserNotification(userId, 'Миссия выполнена!', '«Испытание Бездны» готова — заберите +12.50 ₽ и 1 осколок в разделе Миссии.');
+      await pushUserNotification(userId, 'Миссия выполнена!', '«Испытание Бездны» готова — заберите +10 ₽ бонус и 1 осколок в разделе Миссии.');
     }
   } else if (type === 'miner' && !m.minerDone) {
     m.minerRounds = (m.minerRounds || 0) + 1;
     if (m.minerRounds >= 5) {
       m.minerDone = true;
-      await pushUserNotification(userId, 'Миссия выполнена!', '«Страницы Гримуара» готова — заберите +18.40 ₽ и 1 осколок в разделе Миссии.');
+      await pushUserNotification(userId, 'Миссия выполнена!', '«Страницы Гримуара» готова — заберите +7 ₽ бонус и 1 осколок в разделе Миссии.');
     }
   } else if (type === 'deposit' && !m.depDone) {
     m.depDone = true;
-    await pushUserNotification(userId, 'Миссия выполнена!', '«Дар сокровищницы» готова — заберите +27.90 ₽ и 1 осколок в разделе Миссии.');
+    await pushUserNotification(userId, 'Миссия выполнена!', '«Дар сокровищницы» готова — заберите +10 ₽ бонус и 1 осколок в разделе Миссии.');
   }
   await sql`
     UPDATE users
@@ -557,9 +556,9 @@ async function updateMissionProgress(userId, type) {
 }
 
 const MISSION_REWARDS = {
-  crash: { rub: 20, wagerMult: 10, spins: 1, title: 'Испытание Бездны', check: m => (m.crashDone || (m.crashBets || 0) >= 10) && !m.crashClaimed, mark: m => { m.crashDone = true; m.crashClaimed = true; } },
-  miner: { rub: 15, wagerMult: 10, spins: 1, title: 'Страницы Гримуара', check: m => (m.minerDone || (m.minerRounds || 0) >= 5) && !m.minerClaimed, mark: m => { m.minerDone = true; m.minerClaimed = true; } },
-  deposit: { rub: 20, wagerMult: 10, spins: 1, title: 'Дар сокровищницы', check: m => m.depDone && !m.depClaimed, mark: m => { m.depDone = true; m.depClaimed = true; } }
+  crash: { rub: 10, wagerMult: 10, spins: 1, title: 'Испытание Бездны', check: m => (m.crashDone || (m.crashBets || 0) >= 10) && !m.crashClaimed, mark: m => { m.crashDone = true; m.crashClaimed = true; } },
+  miner: { rub: 7, wagerMult: 10, spins: 1, title: 'Страницы Гримуара', check: m => (m.minerDone || (m.minerRounds || 0) >= 5) && !m.minerClaimed, mark: m => { m.minerDone = true; m.minerClaimed = true; } },
+  deposit: { rub: 10, wagerMult: 10, spins: 1, title: 'Дар сокровищницы', check: m => m.depDone && !m.depClaimed, mark: m => { m.depDone = true; m.depClaimed = true; } }
 };
 
 app.post('/api/missions/claim', requireUser, async (req, res) => {
@@ -857,7 +856,7 @@ app.post('/api/auth/verify-register', async (req, res) => {
     `;
     const user = created[0];
     if (cleanRef && cleanRef !== user.id) {
-      await sql`UPDATE users SET referrals_count = referrals_count + 1 WHERE id = ${cleanRef}`;
+      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +10 ₽ бонус (x15) и +1 осколок руны.');
     }
     await pushUserNotification(user.id, 'Добро пожаловать в ONEX', 'Аккаунт создан! Заберите подарок дня в 7-дневном Адвенте.');
     res.json({ ok: true, user: formatUserPayload(user, true) });
@@ -916,7 +915,7 @@ app.post('/api/auth/register-direct', async (req, res) => {
     `;
     const user = created[0];
     if (cleanRef && cleanRef !== user.id) {
-      await sql`UPDATE users SET referrals_count = referrals_count + 1 WHERE id = ${cleanRef}`;
+      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +10 ₽ бонус (x15) и +1 осколок руны.');
     }
     await pushUserNotification(user.id, 'Добро пожаловать в ONEX', 'Аккаунт создан! Заберите подарок дня в 7-дневном Адвенте.');
     res.json({ ok: true, user: formatUserPayload(user, true) });
@@ -1102,9 +1101,9 @@ async function rotateExpiredTournaments() {
   const activeRows = await sql`SELECT * FROM tournaments WHERE status = 'active' ORDER BY id ASC`;
   for (const t of activeRows) {
     if (Number(t.ends_at || 0) <= nowMs) {
-      const isWeekly = String(t.title || '').toLowerCase().includes('недел') || String(t.rule || '').includes('7 дней');
-      const durMs = (isWeekly ? 7 : 3) * 86400000;
-      const nextPrize = rollPrize150to300();
+      const isDaily = String(t.title || '').toLowerCase().includes('ежеднев') || String(t.rule || '').includes('24 ч');
+      const durMs = (isDaily ? 1 : 3) * 86400000;
+      const nextPrize = isDaily ? '40 ₽' : '100 ₽';
       await sql`UPDATE tournaments SET status = 'done' WHERE id = ${t.id}`;
       await sql`
         INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
@@ -1112,9 +1111,9 @@ async function rotateExpiredTournaments() {
           ${t.title},
           ${t.game_name},
           ${nextPrize},
-          ${Number(t.places || 10)},
+          3,
           ${t.rule},
-          ${t.img_base || '7'},
+          ${t.img_base || (isDaily ? '3' : '5')},
           ${nowMs + durMs},
           'active',
           ${nowFormatted()}
@@ -1134,8 +1133,8 @@ app.get('/api/tournaments', async (req, res) => {
       await sql`
         INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
         VALUES
-          ('Турнир 3 дня: Бездна', 'Бездна (Краш)', ${rollPrize150to300()}, 10, 'Турнир на 3 дня — набери максимум выигрышей и раздели фонд (150–300 ₽)!', '7', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()}),
-          ('Турнир 7 дней: Алтарь', 'Алтарь Рун', ${rollPrize150to300()}, 10, 'Турнир на 7 дней — борись за топ весь цикл и раздели фонд (150–300 ₽)!', '8', ${nowMs + 7 * 86400000}, 'active', ${nowFormatted()})
+          ('Ежедневный турнир: Бездна', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
+          ('Турнир 3 дня: Гримуар', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня. Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
       `;
     }
     const rows = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
@@ -1148,15 +1147,26 @@ app.get('/api/tournaments', async (req, res) => {
         GROUP BY username ORDER BY total_score DESC LIMIT 10
       `;
       let joinedCnt = 0;
+      const joinedUsersList = [];
       for (const u of allUsers) {
         const jArr = parseJsonArr(u.joined_tournaments);
-        if (jArr.includes('db_' + t.id) || jArr.includes(String(t.id))) joinedCnt++;
+        if (jArr.includes('db_' + t.id) || jArr.includes(String(t.id))) {
+          joinedCnt++;
+          joinedUsersList.push(u.username);
+        }
       }
       const cntRows = await sql`SELECT COUNT(DISTINCT username)::int AS cnt FROM bets_log WHERE game_name = ${t.game_name}`;
       const betPlayers = cntRows[0] ? Number(cntRows[0].cnt || 0) : 0;
+      const leadersMapped = lb.map(r => ({ name: maskUsername(r.username), score: Number(r.total_score || 0).toFixed(1) + ' ₽' }));
+      for (const ju of joinedUsersList) {
+        const maskedJu = maskUsername(ju);
+        if (leadersMapped.length < 10 && !leadersMapped.some(x => x.name === maskedJu)) {
+          leadersMapped.push({ name: maskedJu, score: '0.0 ₽' });
+        }
+      }
       enriched.push(Object.assign({}, t, {
         real_players: Math.max(joinedCnt, betPlayers),
-        leaders: lb.map(r => ({ name: maskUsername(r.username), score: Number(r.total_score || 0).toFixed(1) + ' ₽' }))
+        leaders: leadersMapped
       }));
     }
     res.json({ ok: true, tournaments: enriched });
@@ -1194,7 +1204,7 @@ async function calcPersonalCashbackForUser(u) {
     return { amount: 0, netLoss: 0, totalBet: 0, totalWin: 0, rankPct: 5 };
   }
   const xp = Math.max(0, Number((u && u.xp) || 0));
-  const rankPct = xp >= 100000 ? 0.15 : (xp >= 35000 ? 0.10 : (xp >= 10000 ? 0.05 : 0.05));
+  const rankPct = xp >= 100000 ? 0.07 : (xp >= 35000 ? 0.05 : (xp >= 10000 ? 0.03 : 0.02));
 
   let totalBet = 0;
   let totalWin = 0;
@@ -1291,7 +1301,7 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
     if (cbAmount <= 0) {
       return res.status(400).json({ ok: false, error: 'У вас пока нет накопленного чистого проигрыша для кэшбэка' });
     }
-    const wagerAdd = +(cbAmount * 2).toFixed(2);
+    const wagerAdd = +(cbAmount * 15).toFixed(2);
     await sql`
       INSERT INTO cashback_claimed_weeks (user_id, week_key, amount, claimed_at)
       VALUES (${req.user.id}, ${wk}, ${cbAmount}, ${nowFormatted()})
@@ -1304,7 +1314,7 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
           last_cashback_date = ${todayMsk}
       WHERE id = ${req.user.id} RETURNING *
     `;
-    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ начислены на бонусный баланс (вейджер x2).`);
+    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ начислены на бонусный баланс (вейджер x15).`);
     res.json({ ok: true, amount: cbAmount, netLoss: info.netLoss, rankPct: info.rankPct, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка начисления кэшбэка' });
@@ -1458,29 +1468,52 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
 
 app.post('/api/withdraw-request', requireUser, async (req, res) => {
   try {
-    const { method, amount, wallet } = req.body || {};
+    const { method, amount, wallet, usdAmount, bankName } = req.body || {};
     const amt = Number(amount || 0);
     const mStr = String(method || 'VTB');
+    const cleanWallet = String(wallet || '').trim();
     const isCrypto = mStr.toLowerCase().includes('крипт') || mStr.toLowerCase().includes('usdt') || mStr.toLowerCase().includes('ton') || mStr.toLowerCase().includes('bsc');
-    if (!wallet) return res.status(400).json({ ok: false, error: 'Укажите реквизиты для вывода' });
+    if (!cleanWallet) return res.status(400).json({ ok: false, error: 'Укажите реквизиты для вывода' });
+
+    let feeRate = 0.20;
+    let walletFormatted = cleanWallet;
+
     if (isCrypto) {
-      if (amt < 15 || amt > 1000) return res.status(400).json({ ok: false, error: 'Вывод на крипту: от 15$ до 1000$' });
+      if (!/^0x[a-fA-F0-9]{40}$/.test(cleanWallet)) {
+        return res.status(400).json({ ok: false, error: 'Некорректный адрес BSC (BEP-20). Адрес должен начинаться с 0x и содержать 42 символа.' });
+      }
+      const usdVal = Number(usdAmount || +(amt / 74.67).toFixed(2));
+      if (usdVal < 5 || usdVal > 100) {
+        return res.status(400).json({ ok: false, error: 'Вывод на крипту доступен от 5$ до 100$' });
+      }
+      feeRate = 0.07;
     } else {
-      if (amt < 1000 || amt > 20000) return res.status(400).json({ ok: false, error: 'Вывод на банк: от 1 000 ₽ до 20 000 ₽' });
+      const allowedBanks = ['ВТБ', 'OZON'];
+      const chosenBank = allowedBanks.includes(String(bankName || '').toUpperCase()) ? String(bankName).toUpperCase() : 'ВТБ';
+      const digitsOnly = cleanWallet.replace(/[\s\-]/g, '');
+      if (!/^\d{16}$/.test(digitsOnly)) {
+        return res.status(400).json({ ok: false, error: 'Некорректный номер карты! Введите ровно 16 цифр карты ВТБ или OZON Банка.' });
+      }
+      if (amt < 1000 || amt > 20000) {
+        return res.status(400).json({ ok: false, error: 'Вывод на карту (ВТБ / OZON): от 1 000 ₽ до 20 000 ₽' });
+      }
+      walletFormatted = `${chosenBank} • ${digitsOnly.replace(/(\d{4})(?=\d)/g, '$1 ')}`;
     }
+
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
-    const fee = +(amt * 0.20).toFixed(2);
+    const fee = +(amt * feeRate).toFixed(2);
     const payoutAmt = +(amt - fee).toFixed(2);
-    const detailsWithFee = `${String(wallet)} | Комиссия 20%: -${fee.toFixed(2)} | К выплате: ${payoutAmt.toFixed(2)}`;
+    const feePctLabel = Math.round(feeRate * 100);
+    const detailsWithFee = `${walletFormatted} | Комиссия ${feePctLabel}%: -${fee.toFixed(2)} ₽ | К выплате: ${payoutAmt.toFixed(2)} ₽`;
 
     await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
       VALUES (${req.user.id}, ${req.user.username}, 'withdraw', ${mStr}, ${payoutAmt}, 'pending', ${detailsWithFee}, ${nowFormatted()})
     `;
-    notifyAdminTg(`💸 <b>Новая заявка на ВЫВОД</b>\nИгрок: <b>${req.user.username}</b> (ID ${req.user.id})\nЗапрошено: <b>${amt}</b> • Комиссия 20%: <b>-${fee}</b> • К выплате: <b>${payoutAmt}</b> (${mStr})\nРеквизиты: <code>${wallet}</code>`);
-    res.json({ ok: true, fee, payoutAmount: payoutAmt, user: formatUserPayload(spent.user) });
+    notifyAdminTg(`💸 <b>Новая заявка на ВЫВОД</b>\nИгрок: <b>${req.user.username}</b> (ID ${req.user.id})\nЗапрошено: <b>${amt.toFixed(2)} ₽</b> • Комиссия ${feePctLabel}%: <b>-${fee.toFixed(2)} ₽</b> • К выплате: <b>${payoutAmt.toFixed(2)} ₽</b> (${mStr})\nРеквизиты: <code>${walletFormatted}</code>`);
+    res.json({ ok: true, fee, feePct: feePctLabel, payoutAmount: payoutAmt, user: formatUserPayload(spent.user) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка создания заявки на вывод' });
   }
@@ -2295,20 +2328,39 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
         `;
         if (Number(tx.amount) >= 100) await updateMissionProgress(Number(tx.user_id), 'deposit');
         await pushUserNotification(Number(tx.user_id), 'Депозит зачислен', `Пополнение на ${Number(tx.amount).toFixed(2)} ₽ (${tx.method}) одобрено.`);
-        if (uUpd[0] && uUpd[0].referred_by) {
+        const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 50);
+        if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef) {
           const refRows = await sql`SELECT id, partner_pct FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
           if (refRows[0]) {
+            const firstRefDep = Number(uUpd[0].ref_qualified || 0) === 0;
+            if (firstRefDep) {
+              await sql`
+                UPDATE users
+                SET ref_qualified = 1,
+                    bonus_balance = bonus_balance + 10,
+                    wager_required = wager_required + 150,
+                    spins = spins + 1
+                WHERE id = ${Number(tx.user_id)}
+              `;
+              await sql`UPDATE users SET referrals_count = referrals_count + 1 WHERE id = ${Number(refRows[0].id)}`;
+              await pushUserNotification(Number(tx.user_id), 'Подарок по реф-ссылке!', 'За первый депозит по приглашению начислено +10 ₽ на бонусный счёт (вейджер x15) и +1 осколок руны.');
+              await pushUserNotification(Number(refRows[0].id), 'Новый активный реферал!', 'Приглашённый игрок сделал минимальный депозит — реферал засчитан, вам начислена награда!');
+            }
             const pPct = Number(refRows[0].partner_pct || 0);
             if (pPct > 0) {
-              const partnerCut = +(Number(tx.amount) * (pPct / 100)).toFixed(2);
+              const partnerCut = +(creditRub * (pPct / 100)).toFixed(2);
               await sql`
                 UPDATE users SET real_balance = real_balance + ${partnerCut}, ref_earned = ref_earned + ${partnerCut}
                 WHERE id = ${Number(refRows[0].id)}
               `;
             } else {
-              const refBonus = +(Number(tx.amount) * 0.10).toFixed(2);
+              const refBonus = +(creditRub * 0.10).toFixed(2);
               await sql`
-                UPDATE users SET bonus_balance = bonus_balance + ${refBonus}, ref_earned = ref_earned + ${refBonus}, spins = spins + 1
+                UPDATE users
+                SET bonus_balance = bonus_balance + ${refBonus},
+                    wager_required = wager_required + ${+(refBonus * 15).toFixed(2)},
+                    ref_earned = ref_earned + ${refBonus},
+                    spins = spins + 1
                 WHERE id = ${Number(refRows[0].id)}
               `;
             }
@@ -2434,7 +2486,7 @@ app.post('/api/admin/tournaments/finish', requireAdmin, async (req, res) => {
       GROUP BY user_id, username ORDER BY total_score DESC LIMIT 3
     `;
 
-    const splits = leaders.length === 1 ? [1.0] : (leaders.length === 2 ? [0.65, 0.35] : [0.5, 0.3, 0.2]);
+    const splits = leaders.length === 1 ? [1.0] : (leaders.length === 2 ? [0.67, 0.33] : [0.6, 0.3, 0.1]);
     const paidOut = [];
     for (let i = 0; i < leaders.length; i++) {
       const share = +(prizeNum * splits[i]).toFixed(2);
@@ -2562,13 +2614,13 @@ app.post('/api/admin/wipe-data', requireAdmin, async (req, res) => {
 });
 // ===== 7-DAY ADVENT LOGIN STREAK (SERVER-AUTHORITATIVE) =====
 const ADVENT_REWARDS = [
-  { day: 1, type: 'bonus', val: 15, label: '+15 ₽ бонус', img: '33', runeName: 'Руна Огня' },
+  { day: 1, type: 'bonus', val: 3,  label: '+3 ₽ бонус (x20)', img: '33', runeName: 'Руна Огня' },
   { day: 2, type: 'spins', val: 1,  label: '+1 Осколок руны', img: '34', runeName: 'Руна Тени' },
-  { day: 3, type: 'bonus', val: 25, label: '+25 ₽ бонус', img: '35', runeName: 'Руна Крови' },
-  { day: 4, type: 'spins', val: 2,  label: '+2 Осколка рун', img: '36', runeName: 'Руна Бездны' },
-  { day: 5, type: 'bonus', val: 40, label: '+40 ₽ бонус', img: '34', runeName: 'Руна Тени' },
-  { day: 6, type: 'spins', val: 3,  label: '+3 Осколка рун', img: '35', runeName: 'Руна Крови' },
-  { day: 7, type: 'bonus', val: 75, label: '+75 ₽ бонус', img: '36', runeName: 'Руна Бездны' }
+  { day: 3, type: 'bonus', val: 5,  label: '+5 ₽ бонус (x20)', img: '35', runeName: 'Руна Крови' },
+  { day: 4, type: 'spins', val: 1,  label: '+1 Осколок руны', img: '36', runeName: 'Руна Бездны' },
+  { day: 5, type: 'bonus', val: 10, label: '+10 ₽ бонус (x20)', img: '34', runeName: 'Руна Тени' },
+  { day: 6, type: 'spins', val: 2,  label: '+2 Осколка рун', img: '35', runeName: 'Руна Крови' },
+  { day: 7, type: 'bonus', val: 20, label: '+20 ₽ бонус (x20)', img: '36', runeName: 'Руна Бездны' }
 ];
 
 function getDailyDepositOffers() {
@@ -2625,7 +2677,7 @@ app.post('/api/advent/claim', requireUser, async (req, res) => {
       SET advent_streak = ${nextStreak},
           advent_last_date = ${today},
           bonus_balance = bonus_balance + ${bonusAdd},
-          wager_required = wager_required + ${+(bonusAdd * 2).toFixed(2)},
+          wager_required = wager_required + ${+(bonusAdd * 20).toFixed(2)},
           spins = spins + ${spinsAdd}
       WHERE id = ${u.id} RETURNING *
     `;
@@ -2910,15 +2962,16 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-function computeGlobalCrashPoint(totalBank, cashbox) {
-  const maxPayout = Math.max(0, cashbox - CASHBOX_MIN_LIMIT);
-  const maxAllowedMult = totalBank > 0 ? Math.floor((maxPayout / totalBank) * 100) / 100 : 99.99;
-  if (totalBank > 0 && maxAllowedMult < 1.05) return 0.00;
-  const u = Math.random();
-  if (u < 0.07) return 0.00;
-  const scaled = Math.min(0.999, Math.max(0.001, (u - 0.07) / 0.93));
-  const raw = 0.93 / (1 - scaled);
-  return Math.min(99.99, maxAllowedMult, Math.max(1.01, Math.floor(raw * 100) / 100));
+const CRASH_MAX_WIN_RUB = 2500;
+
+// Честный криптографический расчёт точки краша (НЕ зависит от кассы, RTP ~94%)
+function computeGlobalCrashPoint() {
+  const randInt = crypto.randomBytes(4).readUInt32BE(0);
+  const u = randInt / 0x100000000; // [0, 1)
+  if (u < 0.06) return 0.00; // 6% мгновенный краш (преимущество площадки ~6%)
+  const scaled = Math.min(0.9995, Math.max(0.0005, (u - 0.06) / 0.94));
+  const raw = 0.94 / (1 - scaled);
+  return Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
 }
 
 async function settleBetCashout(b, coeff) {
@@ -2926,7 +2979,7 @@ async function settleBetCashout(b, coeff) {
   b.cashedOut = true;
   b.cashMult = coeff;
   b.cashAtMs = Date.now();
-  b.win = +(b.amount * coeff).toFixed(2);
+  b.win = Math.min(CRASH_MAX_WIN_RUB, +(b.amount * coeff).toFixed(2));
 
   let updatedUser = null;
   if (sql) {
@@ -2962,10 +3015,7 @@ async function tickGlobalCrash() {
         return;
       }
       if (now - GLOBAL_CRASH.phaseStartMs >= CRASH_COUNTDOWN_MS) {
-        let totalBank = 0;
-        for (const b of GLOBAL_CRASH.bets.values()) totalBank += b.amount;
-        const cashbox = await getCashboxBalance();
-        let pt = computeGlobalCrashPoint(totalBank, cashbox);
+        let pt = computeGlobalCrashPoint();
         if (alwaysWinUserId > 0 && GLOBAL_CRASH.bets.has(alwaysWinUserId)) {
           const vipBet = GLOBAL_CRASH.bets.get(alwaysWinUserId);
           const reqMult = (vipBet && Number(vipBet.autoCashout || 0) >= 1.01)
@@ -3413,7 +3463,7 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
     };
 
     let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
-    if (!userAlwaysWinPlinko && winAmt > maxPayable) winAmt = 0;
+    if (!userAlwaysWinKeno && winAmt > maxPayable) winAmt = 0;
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'keno');
 
     let updatedRows;
@@ -3903,7 +3953,7 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
     };
 
     let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
-    if (winAmt > maxPayable) winAmt = 0;
+    if (!userAlwaysWinPlinko && winAmt > maxPayable) winAmt = 0;
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'plinko');
 
     let updatedRows;
@@ -3954,9 +4004,7 @@ app.post('/api/rift/bonus-pick', (req, res) => {
   res.status(503).json({ ok: false, maintenance: true, error: 'Пока что закрыт на обслуживание' });
 });
 
-app.get('/tower.html', (req, res) => {
-  res.status(503).send('<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>Тех.работы</title></head><body style="background:#09080e;color:#ffd982;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;"><div><h2>Башня Теней (Лесенка)</h2><p>Ведутся тех.работы. Переход временно закрыт.</p><a href="/" style="color:#fff;">Вернуться на главную</a></div></body></html>');
-});
+// Башня Теней (tower.html) открыта через express.static
 
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
