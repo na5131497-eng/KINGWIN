@@ -223,9 +223,10 @@
             <div id="statCashbox" class="stat-val" style="color:#ffd982;">1000.00 ₽</div>
             <div class="row" style="margin-top:10px;margin-bottom:0;">
               <input id="cashboxDeltaInput" type="number" step="50" value="500" style="width:95px;padding:6px 8px;" />
-              <button class="btn btn-ok btn-sm" onclick="cashboxOp('in')">Внести</button>
-              <button class="btn btn-err btn-sm" onclick="cashboxOp('out')">Вынести</button>
-              <button class="btn btn-primary btn-sm" onclick="resetCashboxTo1000()">1000 ₽</button>
+              <button type="button" class="btn btn-ok btn-sm" onclick="cashboxOp('in')">Внести</button>
+              <button type="button" class="btn btn-err btn-sm" onclick="cashboxOp('out')">Вынести</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="resetCashboxTo1000()">1000 ₽</button>
+              <button type="button" class="btn btn-err btn-sm" onclick="setExactCashbox(0)">0 ₽</button>
             </div>
           </div>
           <div class="card" style="border-color:rgba(229,184,92,0.5);">
@@ -424,7 +425,8 @@
           <h3>Касса и RTP слота (88 / 92 / 96)</h3>
           <p class="muted" style="margin-bottom:10px;">Сбросьте кассу до 1000 ₽ или переключите RTP слота одной кнопкой (88%, 92%, 96%).</p>
           <div class="row">
-            <button class="btn btn-primary" onclick="resetCashboxTo1000()">Сбросить кассу до 1000 ₽</button>
+            <button type="button" class="btn btn-primary" onclick="resetCashboxTo1000()">Сбросить кассу до 1000 ₽</button>
+            <button type="button" class="btn btn-err" onclick="setExactCashbox(0)">Обнулить кассу (0 ₽)</button>
             <button type="button" class="btn btn-sm" data-rtp-btn="88" onclick="setSlotRtpQuick(88)">RTP 88%</button>
             <button type="button" class="btn btn-sm" data-rtp-btn="92" onclick="setSlotRtpQuick(92)">RTP 92%</button>
             <button type="button" class="btn btn-sm" data-rtp-btn="96" onclick="setSlotRtpQuick(96)">RTP 96%</button>
@@ -604,7 +606,41 @@
     }
 
     async function refreshAll() {
-      
+      if (!adminToken) {
+        overviewData.cashboxBalance = getLocalCashbox();
+        renderStats();
+        return;
+      }
+      try {
+        overviewData = await adminApi('/api/admin/overview');
+        if (overviewData && overviewData.cashboxBalance !== undefined) {
+          setLocalCashbox(Number(overviewData.cashboxBalance));
+        }
+        renderAll();
+      } catch (e) {}
+    }
+
+    async function setExactCashbox(targetVal) {
+      const target = Math.max(0, Math.round(Number(targetVal || 0) * 100) / 100);
+      const cur = Number(overviewData.cashboxBalance ?? getLocalCashbox());
+      const delta = +(target - cur).toFixed(2);
+      if (adminToken) {
+        try {
+          const d = await adminApi('/api/admin/cashbox', { delta });
+          if (d && d.cashboxBalance !== undefined) {
+            overviewData.cashboxBalance = setLocalCashbox(Number(d.cashboxBalance));
+            renderStats();
+            showToast('Касса установлена: ' + Number(overviewData.cashboxBalance).toFixed(2) + ' ₽');
+            refreshAll();
+            return;
+          }
+        } catch (e) { showToast(e.message, 'error'); return; }
+      }
+      overviewData.cashboxBalance = setLocalCashbox(target);
+      renderStats();
+      showToast('Касса установлена: ' + target.toFixed(2) + ' ₽');
+    }
+
     async function cashboxOp(dir) {
       const raw = Math.abs(Number(document.getElementById('cashboxDeltaInput').value || 0));
       if (!raw) { showToast('Введите сумму', 'error'); return; }
