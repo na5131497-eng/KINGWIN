@@ -1159,7 +1159,52 @@ app.post('/api/tournaments/join', requireUser, async (req, res) => {
   }
 });
 
-// ===== CASHBACK (MONDAY 00:00 MSK) =====
+// ===== PER-USER CASHBACK (MONDAY 00:00 MSK, BASED ON ACCOUNT STATS) =====
+async function calcPersonalCashbackForUser(u) {
+  const uid = Number(u.id || 0);
+  const xp = Math.max(0, Number(u.xp || 0));
+  const rankPct = xp >= 100000 ? 0.15 : (xp >= 35000 ? 0.10 : (xp >= 10000 ? 0.05 : 0.05));
+  let netLoss = 0;
+  if (sql && uid > 0) {
+    try {
+      const rows = await sql`
+        SELECT
+          COALESCE(SUM(bet_amount), 0)::numeric(12,2) AS total_bet,
+          COALESCE(SUM(win_amount), 0)::numeric(12,2) AS total_win
+        FROM bets_log
+        WHERE user_id = ${uid}
+      `;
+      const totBet = Number((rows[0] && rows[0].total_bet) || 0);
+      const totWin = Number((rows[0] && rows[0].total_win) || 0);
+      netLoss = Math.max(0, +(totBet - totWin).toFixed(2));
+    } catch (e) {}
+  }
+  const rawCb = netLoss > 0 ? +(netLoss * rankPct).toFixed(2) : 0;
+  return {
+    amount: Math.min(1000, rawCb),
+    netLoss,
+    rankPct: Math.round(rankPct * 100)
+  };
+}
+
+app.get('/api/cashback/status', requireUser, async (req, res) => {
+  try {
+    const todayMsk = getMskDateKey();
+    const claimedToday = String(req.user.last_cashback_date || '') === todayMsk;
+    const info = await calcPersonalCashbackForUser(req.user);
+    res.json({
+      ok: true,
+      isMonday: isMondayMsk(),
+      claimedToday,
+      amount: claimedToday ? 0 : info.amount,
+      netLoss: info.netLoss,
+      rankPct: info.rankPct
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка расчёта кэшбэка' });
+  }
+});
+
 app.post('/api/cashback/claim', requireUser, async (req, res) => {
   try {
     if (!isMondayMsk()) return res.status(400).json({ ok: false, error: 'Забрать кэшбэк можно только в понедельник с 00:00 по МСК' });
@@ -1167,7 +1212,11 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
     if (String(req.user.last_cashback_date || '') === todayMsk) {
       return res.status(400).json({ ok: false, error: 'Кэшбэк за этот понедельник уже получен' });
     }
-    const cbAmount = 35 + Math.min(500, Math.round(Number(req.user.xp || 0) / 1000));
+    const info = await calcPersonalCashbackForUser(req.user);
+    const cbAmount = info.amount;
+    if (cbAmount <= 0) {
+      return res.status(400).json({ ok: false, error: 'Нет чистого проигрыша по вашим ставкам для начисления кэшбэка' });
+    }
     const wagerAdd = +(cbAmount * 2).toFixed(2);
     const updatedRows = await sql`
       UPDATE users
@@ -1176,8 +1225,8 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
           last_cashback_date = ${todayMsk}
       WHERE id = ${req.user.id} RETURNING *
     `;
-    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount} ₽ начислены на бонусный баланс (вейджер x2).`);
-    res.json({ ok: true, amount: cbAmount, user: formatUserPayload(updatedRows[0]) });
+    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ начислены на бонусный баланс (вейджер x2).`);
+    res.json({ ok: true, amount: cbAmount, netLoss: info.netLoss, rankPct: info.rankPct, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка начисления кэшбэка' });
   }
