@@ -1578,10 +1578,34 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
   }
 });
 
-// ===== AUTHORITATIVE TOWER (БАШНЯ ТЕНЕЙ: ANTI-CHEAT + PROVABLY FAIR + RANKS) =====
+// ===== AUTHORITATIVE TOWER (БАШНЯ ТЕНЕЙ: FAST ANTI-CHEAT + CACHED CASHBOX) =====
 const TOWER_MAX_WIN_RUB = 5000;
 const towerStepLocks = new Set();
 const forcedGameModes = { tower: 'auto', miner: 'auto' };
+
+let cachedCashboxVal = null;
+let cachedCashboxAtMs = 0;
+let cashboxSyncInFlight = null;
+
+async function getFastCashbox() {
+  const now = Date.now();
+  if (cachedCashboxVal !== null && (now - cachedCashboxAtMs) < 2500) {
+    return cachedCashboxVal;
+  }
+  if (!cashboxSyncInFlight) {
+    cashboxSyncInFlight = (async () => {
+      try {
+        const val = await getCashboxBalance();
+        cachedCashboxVal = Number(val || 0);
+        cachedCashboxAtMs = Date.now();
+        return cachedCashboxVal;
+      } finally {
+        cashboxSyncInFlight = null;
+      }
+    })();
+  }
+  return cashboxSyncInFlight;
+}
 
 function makeTowerHash(seed, salt, layoutArr) {
   const flat = layoutArr.map(row => [...row].map(Number).sort((a, b) => a - b).join(',')).join('|');
@@ -1635,6 +1659,8 @@ app.post('/api/admin/secret/control', requireAdmin, async (req, res) => {
     if (action === 'reset_cashbox_1000') {
       const cur = await getCashboxBalance();
       const next = await adjustCashbox(+(1000 - cur).toFixed(2));
+      cachedCashboxVal = Number(next || 1000);
+      cachedCashboxAtMs = Date.now();
       return res.json({ ok: true, message: 'Касса сброшена до 1000.00 ₽', cashboxBalance: next });
     }
     res.json({ ok: true, message: 'Команда выполнена' });
@@ -1680,7 +1706,6 @@ app.get('/api/tower/state', requireUser, (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const rd = activeTowerRounds.get(req.user.id);
   if (!rd) return res.json({ ok: true, active: false });
-  // Never expose rd.layout or remaining traps before round ends
   res.json({
     ok: true,
     active: true,
@@ -1717,7 +1742,6 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
 
-    await adjustCashbox(amt);
     const layout = [];
     for (let f = 0; f < TOWER_FLOORS; f++) {
       layout.push(buildTowerFloorTraps(getTowerRowCols(f), trapsCount));
@@ -1738,16 +1762,22 @@ app.post('/api/tower/start', requireUser, async (req, res) => {
       seed,
       salt,
       roundHash,
-      startedAtMs: Date.now(),
       lastStepAtMs: 0
     });
 
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'tower');
-    const updatedRows = await sql`
-      UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
-      WHERE id = ${req.user.id} RETURNING *
-    `;
-    res.json({ ok: true, trapsCount, roundHash, user: formatUserPayload(updatedRows[0]) });
+    const [updatedUser] = await Promise.all([
+      sql`
+        UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `,
+      adjustCashbox(amt).then(next => {
+        cachedCashboxVal = Number(next || 0);
+        cachedCashboxAtMs = Date.now();
+      })
+    ]);
+
+    res.json({ ok: true, trapsCount, roundHash, user: formatUserPayload(updatedUser[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка старта Башни Теней' });
   } finally {
@@ -1770,8 +1800,8 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
     }
 
     const nowMs = Date.now();
-    if (rd.lastStepAtMs && (nowMs - rd.lastStepAtMs) < 180) {
-      return res.status(429).json({ ok: false, error: 'Слишком частые клики — замедлите ход' });
+    if (rd.lastStepAtMs && (nowMs - rd.lastStepAtMs) < 75) {
+      return res.status(429).json({ ok: false, error: 'Слишком частые клики' });
     }
     rd.lastStepAtMs = nowMs;
 
@@ -1783,7 +1813,7 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
 
     const nextMult = calcTowerMult(rd.trapsCount, rd.floor + 1);
     const projectedWin = Math.min(TOWER_MAX_WIN_RUB, +(rd.bet * nextMult).toFixed(2));
-    const cashbox = await getCashboxBalance();
+    const cashbox = await getFastCashbox();
     const cashboxTooLow = (cashbox - projectedWin) < CASHBOX_MIN_LIMIT;
 
     let isTrap = rd.layout[rd.floor].has(col);
@@ -1806,10 +1836,13 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
       const trapsUsed = rd.trapsCount;
       const curFloor = rd.floor;
       activeTowerRounds.delete(req.user.id);
-      await sql`
+
+      // Fire-and-forget log insert so step response returns immediately
+      sql`
         INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
         VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, 0, 0, 0, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
-      `;
+      `.catch(() => {});
+
       return res.json({ ok: true, trap: true, floor: curFloor, col, layout: fullLayout, revealedFair });
     }
 
@@ -1832,16 +1865,22 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
       const trapsUsed = rd.trapsCount;
       activeTowerRounds.delete(req.user.id);
 
-      const updatedRows = await sql`
-        UPDATE users SET real_balance = real_balance + ${win}, total_won = total_won + ${win}
-        WHERE id = ${req.user.id} RETURNING *
-      `;
-      await sql`
-        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
-        VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, ${coeff}, ${win}, 1, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
-      `;
-      await adjustCashbox(-win);
-      await recordWinToFeed(req.user.username, 'Башня Теней', win, '6', req.user.id);
+      const [updatedRows] = await Promise.all([
+        sql`
+          UPDATE users SET real_balance = real_balance + ${win}, total_won = total_won + ${win}
+          WHERE id = ${req.user.id} RETURNING *
+        `,
+        sql`
+          INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+          VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, ${coeff}, ${win}, 1, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
+        `.catch(() => {}),
+        adjustCashbox(-win).then(next => {
+          cachedCashboxVal = Number(next || 0);
+          cachedCashboxAtMs = Date.now();
+        })
+      ]);
+
+      recordWinToFeed(req.user.username, 'Башня Теней', win, '6', req.user.id).catch(() => {});
 
       return res.json({
         ok: true,
@@ -1858,6 +1897,7 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
       });
     }
 
+    // Fast path for normal safe floor: no DB round-trip needed
     res.json({ ok: true, trap: false, mult: rd.mult, floor: rd.floor, col, rowTraps, autoWin: false });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка хода в Башне' });
@@ -1887,16 +1927,23 @@ app.post('/api/tower/cashout', requireUser, async (req, res) => {
     const trapsUsed = rd.trapsCount;
     activeTowerRounds.delete(req.user.id);
 
-    const updatedRows = await sql`
-      UPDATE users SET real_balance = real_balance + ${win}, total_won = total_won + ${win}
-      WHERE id = ${req.user.id} RETURNING *
-    `;
-    await sql`
-      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
-      VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, ${coeff}, ${win}, 1, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
-    `;
-    await adjustCashbox(-win);
-    await recordWinToFeed(req.user.username, 'Башня Теней', win, '6', req.user.id);
+    const [updatedRows] = await Promise.all([
+      sql`
+        UPDATE users SET real_balance = real_balance + ${win}, total_won = total_won + ${win}
+        WHERE id = ${req.user.id} RETURNING *
+      `,
+      sql`
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+        VALUES (${req.user.id}, ${req.user.username}, 'Башня Теней', ${rd.bet}, ${coeff}, ${win}, 1, ${JSON.stringify({ traps: trapsUsed })}, ${nowFormatted()})
+      `.catch(() => {}),
+      adjustCashbox(-win).then(next => {
+        cachedCashboxVal = Number(next || 0);
+        cachedCashboxAtMs = Date.now();
+      })
+    ]);
+
+    recordWinToFeed(req.user.username, 'Башня Теней', win, '6', req.user.id).catch(() => {});
+
     res.json({ ok: true, win, coeff, layout: fullLayout, revealedFair, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка вывода из Башни' });
