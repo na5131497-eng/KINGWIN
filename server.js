@@ -2962,15 +2962,20 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_MAX_WIN_RUB = 2500;
+const CRASH_RTP = 0.87; // Целевой RTP ~87% (преимущество площадки ~13%), без потолка выигрыша
 
-// Честный криптографический расчёт точки краша (НЕ зависит от кассы, RTP ~94%)
-function computeGlobalCrashPoint() {
-  const randInt = crypto.randomBytes(4).readUInt32BE(0);
+// Честный детерминированный расчёт точки краша по SHA-256 (seed + salt), НЕ зависит от кассы
+function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
+  const digest = crypto
+    .createHash('sha256')
+    .update(`crash-point:${seed}:${salt}`)
+    .digest();
+  const randInt = digest.readUInt32BE(0);
   const u = randInt / 0x100000000; // [0, 1)
-  if (u < 0.06) return 0.00; // 6% мгновенный краш (преимущество площадки ~6%)
-  const scaled = Math.min(0.9995, Math.max(0.0005, (u - 0.06) / 0.94));
-  const raw = 0.94 / (1 - scaled);
+  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // ~12% мгновенный краш при RTP 88%
+  if (u < instantCrashProb) return 0.00;
+  const scaled = Math.min(0.9995, Math.max(0.0005, (u - instantCrashProb) / CRASH_RTP));
+  const raw = CRASH_RTP / (1 - scaled);
   return Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
 }
 
@@ -2979,7 +2984,7 @@ async function settleBetCashout(b, coeff) {
   b.cashedOut = true;
   b.cashMult = coeff;
   b.cashAtMs = Date.now();
-  b.win = Math.min(CRASH_MAX_WIN_RUB, +(b.amount * coeff).toFixed(2));
+  b.win = +(b.amount * coeff).toFixed(2);
 
   let updatedUser = null;
   if (sql) {
@@ -3015,7 +3020,8 @@ async function tickGlobalCrash() {
         return;
       }
       if (now - GLOBAL_CRASH.phaseStartMs >= CRASH_COUNTDOWN_MS) {
-        let pt = computeGlobalCrashPoint();
+        const pair = makeRoundSeedPair();
+        let pt = computeGlobalCrashPoint(pair.seed, pair.salt);
         if (alwaysWinUserId > 0 && GLOBAL_CRASH.bets.has(alwaysWinUserId)) {
           const vipBet = GLOBAL_CRASH.bets.get(alwaysWinUserId);
           const reqMult = (vipBet && Number(vipBet.autoCashout || 0) >= 1.01)
@@ -3023,7 +3029,6 @@ async function tickGlobalCrash() {
             : 3.50;
           pt = Math.max(pt, reqMult);
         }
-        const pair = makeRoundSeedPair();
         GLOBAL_CRASH.crashPoint = pt;
         GLOBAL_CRASH.serverSeed = pair.seed;
         GLOBAL_CRASH.serverSalt = pair.salt;
