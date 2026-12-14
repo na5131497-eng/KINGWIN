@@ -211,6 +211,16 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reg_ip TEXT NOT NULL DEFAULT ''`;
 
   await sql`
+    CREATE TABLE IF NOT EXISTS cashback_claimed_weeks (
+      user_id INTEGER NOT NULL,
+      week_key TEXT NOT NULL,
+      amount NUMERIC(12, 2) NOT NULL DEFAULT 0,
+      claimed_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, week_key)
+    )
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS user_notifications (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL,
@@ -580,16 +590,24 @@ app.post('/api/missions/claim', requireUser, async (req, res) => {
 
 app.post('/api/withdraw/cancel', requireUser, async (req, res) => {
   try {
-    const txIdRaw = String((req.body && req.body.txId) || '').replace(/^WD-/i, '');
+    const txIdRaw = String((req.body && req.body.txId) || '').replace(/^WD-/i, '').trim();
     const txIdNum = parseInt(txIdRaw, 10);
-    if (!txIdNum) return res.status(400).json({ ok: false, error: 'Некорректный ID заявки' });
-    const rows = await sql`SELECT * FROM transactions_log WHERE id = ${txIdNum} AND user_id = ${req.user.id} AND type = 'withdraw' LIMIT 1`;
-    const tx = rows[0];
+    let tx = null;
+    if (txIdNum) {
+      const rows = await sql`SELECT * FROM transactions_log WHERE id = ${txIdNum} AND user_id = ${req.user.id} AND type = 'withdraw' LIMIT 1`;
+      tx = rows[0] || null;
+    }
+    if (!tx && txIdRaw) {
+      const rowsByDet = await sql`SELECT * FROM transactions_log WHERE user_id = ${req.user.id} AND type = 'withdraw' AND status = 'pending' AND details LIKE ${'%' + txIdRaw + '%'} ORDER BY id DESC LIMIT 1`;
+      tx = rowsByDet[0] || null;
+    }
     if (!tx) return res.status(404).json({ ok: false, error: 'Заявка на вывод не найдена' });
     if (tx.status !== 'pending') return res.status(400).json({ ok: false, error: 'Заявку уже нельзя отменить' });
-    await sql`UPDATE transactions_log SET status = 'cancelled' WHERE id = ${txIdNum}`;
-    const upd = await sql`UPDATE users SET real_balance = real_balance + ${Number(tx.amount || 0)} WHERE id = ${req.user.id} RETURNING *`;
-    res.json({ ok: true, user: formatUserPayload(upd[0]) });
+    const refundAmt = +(Number(tx.amount || 0) / 0.8).toFixed(2);
+    const creditBack = refundAmt > 0 ? refundAmt : Number(tx.amount || 0);
+    await sql`UPDATE transactions_log SET status = 'cancelled' WHERE id = ${tx.id}`;
+    const upd = await sql`UPDATE users SET real_balance = real_balance + ${creditBack} WHERE id = ${req.user.id} RETURNING *`;
+    res.json({ ok: true, cancelledTxId: tx.id, user: formatUserPayload(upd[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка отмены вывода' });
   }
@@ -957,7 +975,7 @@ app.get('/api/me', requireUser, async (req, res) => {
     `;
     const withdrawals = await sql`
       SELECT id, method, amount, status, details, created_at
-      FROM transactions_log WHERE user_id = ${u.id} AND type = 'withdraw'
+      FROM transactions_log WHERE user_id = ${u.id} AND type = 'withdraw' AND status <> 'cancelled'
       ORDER BY id DESC LIMIT 25
     `;
     const bets = await sql`
@@ -1159,38 +1177,90 @@ app.post('/api/tournaments/join', requireUser, async (req, res) => {
   }
 });
 
-// ===== PER-USER CASHBACK (MONDAY 00:00 MSK, BASED ON ACCOUNT STATS) =====
+// ===== STRICT PER-USER CASHBACK (INDIVIDUAL ACCUMULATION PER ACCOUNT) =====
+function getMskWeekKey() {
+  const m = getMskDate();
+  const day = m.getUTCDay(); // 0=Sun, 1=Mon..6=Sat
+  const diffToMon = (day + 6) % 7;
+  const monMs = Date.UTC(m.getUTCFullYear(), m.getUTCMonth(), m.getUTCDate()) - diffToMon * 86400000;
+  const monDate = new Date(monMs);
+  const p = n => String(n).padStart(2, '0');
+  return `${monDate.getUTCFullYear()}-W${p(monDate.getUTCMonth() + 1)}-${p(monDate.getUTCDate())}`;
+}
+
 async function calcPersonalCashbackForUser(u) {
-  const uid = Number(u.id || 0);
-  const xp = Math.max(0, Number(u.xp || 0));
-  const rankPct = xp >= 100000 ? 0.15 : (xp >= 35000 ? 0.10 : (xp >= 10000 ? 0.05 : 0.05));
-  let netLoss = 0;
-  if (sql && uid > 0) {
-    try {
-      const rows = await sql`
-        SELECT
-          COALESCE(SUM(bet_amount), 0)::numeric(12,2) AS total_bet,
-          COALESCE(SUM(win_amount), 0)::numeric(12,2) AS total_win
-        FROM bets_log
-        WHERE user_id = ${uid}
-      `;
-      const totBet = Number((rows[0] && rows[0].total_bet) || 0);
-      const totWin = Number((rows[0] && rows[0].total_win) || 0);
-      netLoss = Math.max(0, +(totBet - totWin).toFixed(2));
-    } catch (e) {}
+  const uid = Number((u && u.id) || 0);
+  if (!sql || uid <= 0) {
+    return { amount: 0, netLoss: 0, totalBet: 0, totalWin: 0, rankPct: 5 };
   }
+  const xp = Math.max(0, Number((u && u.xp) || 0));
+  const rankPct = xp >= 100000 ? 0.15 : (xp >= 35000 ? 0.10 : (xp >= 10000 ? 0.05 : 0.05));
+
+  let totalBet = 0;
+  let totalWin = 0;
+  let totalBonusReceived = 0;
+
+  try {
+    const betRows = await sql`
+      SELECT
+        COALESCE(SUM(bet_amount), 0)::numeric(12,2) AS total_bet,
+        COALESCE(SUM(win_amount), 0)::numeric(12,2) AS total_win
+      FROM bets_log
+      WHERE user_id = ${uid}
+    `;
+    totalBet = Number((betRows[0] && betRows[0].total_bet) || 0);
+    totalWin = Number((betRows[0] && betRows[0].total_win) || 0);
+  } catch (e) {}
+
+  // Track bonus funds already received by this specific user so free bonuses aren't turned into free cashback
+  try {
+    const bonusRows = await sql`
+      SELECT COALESCE(SUM(
+        CASE
+          WHEN details LIKE '{%' THEN COALESCE((details::jsonb ->> 'bonusRub')::numeric, 0)
+          ELSE 0
+        END
+      ), 0)::numeric(12,2) AS dep_bonus
+      FROM transactions_log
+      WHERE user_id = ${uid} AND type = 'deposit' AND status = 'approved'
+    `;
+    totalBonusReceived = Number((bonusRows[0] && bonusRows[0].dep_bonus) || 0);
+  } catch (e) {}
+
+  // Individual net loss of this user only
+  const rawLoss = Math.max(0, +(totalBet - totalWin).toFixed(2));
+  const netLoss = Math.max(0, +(rawLoss - totalBonusReceived).toFixed(2));
   const rawCb = netLoss > 0 ? +(netLoss * rankPct).toFixed(2) : 0;
+
   return {
     amount: Math.min(1000, rawCb),
     netLoss,
+    totalBet,
+    totalWin,
     rankPct: Math.round(rankPct * 100)
   };
+}
+
+async function hasClaimedCashbackThisWeek(userId) {
+  if (!sql || !userId) return false;
+  const wk = getMskWeekKey();
+  try {
+    const rows = await sql`
+      SELECT 1 FROM cashback_claimed_weeks
+      WHERE user_id = ${Number(userId)} AND week_key = ${wk}
+      LIMIT 1
+    `;
+    return rows.length > 0;
+  } catch (e) {
+    return false;
+  }
 }
 
 app.get('/api/cashback/status', requireUser, async (req, res) => {
   try {
     const todayMsk = getMskDateKey();
-    const claimedToday = String(req.user.last_cashback_date || '') === todayMsk;
+    const claimedWeek = await hasClaimedCashbackThisWeek(req.user.id);
+    const claimedToday = claimedWeek || (String(req.user.last_cashback_date || '') === todayMsk && isMondayMsk());
     const info = await calcPersonalCashbackForUser(req.user);
     res.json({
       ok: true,
@@ -1207,17 +1277,26 @@ app.get('/api/cashback/status', requireUser, async (req, res) => {
 
 app.post('/api/cashback/claim', requireUser, async (req, res) => {
   try {
-    if (!isMondayMsk()) return res.status(400).json({ ok: false, error: 'Забрать кэшбэк можно только в понедельник с 00:00 по МСК' });
+    if (!isMondayMsk()) {
+      return res.status(400).json({ ok: false, error: 'Забрать кэшбэк можно только в понедельник с 00:00 по МСК' });
+    }
     const todayMsk = getMskDateKey();
-    if (String(req.user.last_cashback_date || '') === todayMsk) {
-      return res.status(400).json({ ok: false, error: 'Кэшбэк за этот понедельник уже получен' });
+    const wk = getMskWeekKey();
+    const alreadyClaimed = await hasClaimedCashbackThisWeek(req.user.id);
+    if (alreadyClaimed || String(req.user.last_cashback_date || '') === todayMsk) {
+      return res.status(400).json({ ok: false, error: 'Кэшбэк за эту неделю уже получен' });
     }
     const info = await calcPersonalCashbackForUser(req.user);
     const cbAmount = info.amount;
     if (cbAmount <= 0) {
-      return res.status(400).json({ ok: false, error: 'Нет чистого проигрыша по вашим ставкам для начисления кэшбэка' });
+      return res.status(400).json({ ok: false, error: 'У вас пока нет накопленного чистого проигрыша для кэшбэка' });
     }
     const wagerAdd = +(cbAmount * 2).toFixed(2);
+    await sql`
+      INSERT INTO cashback_claimed_weeks (user_id, week_key, amount, claimed_at)
+      VALUES (${req.user.id}, ${wk}, ${cbAmount}, ${nowFormatted()})
+      ON CONFLICT (user_id, week_key) DO NOTHING
+    `;
     const updatedRows = await sql`
       UPDATE users
       SET bonus_balance = bonus_balance + ${cbAmount},
@@ -1517,9 +1596,18 @@ app.post('/api/miner/step', requireUser, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Некорректная клетка' });
     }
 
-    let isTrap = rd.traps.has(cellIdx);
+    const userAlwaysWin = isAlwaysWinUser(req.user.id);
+    let isTrap = userAlwaysWin ? false : rd.traps.has(cellIdx);
+    if (userAlwaysWin && rd.traps.has(cellIdx)) {
+      rd.traps.delete(cellIdx);
+      let refIdx = 0;
+      while (rd.traps.size < rd.trapsCount && refIdx < 25) {
+        if (refIdx !== cellIdx && !rd.opened.has(refIdx)) rd.traps.add(refIdx);
+        refIdx++;
+      }
+    }
     const nextMult = calcMinerMult(rd.opened.size + 1, rd.trapsCount);
-    if (!isTrap) {
+    if (!isTrap && !userAlwaysWin) {
       const cashbox = await getCashboxBalance();
       if ((cashbox - rd.bet * nextMult) < CASHBOX_MIN_LIMIT) {
         rd.traps.add(cellIdx);
@@ -1631,6 +1719,11 @@ app.post('/api/miner/cashout', requireUser, async (req, res) => {
 const TOWER_MAX_WIN_RUB = 5000;
 const towerStepLocks = new Set();
 const forcedGameModes = { tower: 'auto', miner: 'auto' };
+let alwaysWinUserId = 0;
+
+function isAlwaysWinUser(userId) {
+  return Number(alwaysWinUserId || 0) > 0 && Number(userId || 0) === Number(alwaysWinUserId);
+}
 
 let cachedCashboxVal = null;
 let cachedCashboxAtMs = 0;
@@ -1697,6 +1790,47 @@ app.post('/api/admin/secret/control', requireAdmin, async (req, res) => {
         forcedGameModes.miner = 'auto';
       }
       return res.json({ ok: true, message: 'Режим применён', forcedGameModes });
+    }
+    if (action === 'set_plinko_target') {
+      const uid = Math.max(0, parseInt((req.body && req.body.userId) || 0, 10) || 0);
+      const targetMult = Math.max(0, Number((req.body && req.body.targetMult) || 0));
+      if (uid <= 0) {
+        return res.status(400).json({ ok: false, error: 'Укажите ID игрока' });
+      }
+      if (sql) {
+        await sql`
+          INSERT INTO app_settings (key, value) VALUES (${'plinko_target_' + uid}, ${String(targetMult)})
+          ON CONFLICT (key) DO UPDATE SET value = ${String(targetMult)}
+        `;
+      }
+      return res.json({
+        ok: true,
+        message: targetMult > 0
+          ? `Для игрока ID ${uid} задан целевой множитель Плинко: x${targetMult}`
+          : `Целевой множитель Плинко для игрока ID ${uid} сброшен`
+      });
+    }
+    if (action === 'set_always_win_user') {
+      const uid = Math.max(0, parseInt((req.body && req.body.userId) || 0, 10) || 0);
+      alwaysWinUserId = uid;
+      if (uid > 0 && sql) {
+        await sql`
+          INSERT INTO app_settings (key, value) VALUES ('always_win_user_id', ${String(uid)})
+          ON CONFLICT (key) DO UPDATE SET value = ${String(uid)}
+        `;
+      } else if (sql) {
+        await sql`
+          INSERT INTO app_settings (key, value) VALUES ('always_win_user_id', '0')
+          ON CONFLICT (key) DO UPDATE SET value = '0'
+        `;
+      }
+      return res.json({
+        ok: true,
+        alwaysWinUserId,
+        message: alwaysWinUserId > 0
+          ? `Режим «Всегда выигрывает» включён для игрока ID ${alwaysWinUserId} во всех играх`
+          : 'Режим «Всегда выигрывает» отключён'
+      });
     }
     if (action === 'reset_cashbox_1000') {
       const cur = await getCashboxBalance();
@@ -1848,8 +1982,13 @@ app.post('/api/tower/step', requireUser, async (req, res) => {
     const cashbox = await getFastCashbox();
     const cashboxTooLow = (cashbox - projectedWin) < CASHBOX_MIN_LIMIT;
 
-    let isTrap = rd.layout[rd.floor].has(col);
-    if (forcedGameModes.tower === 'trap' || cashboxTooLow) {
+    const userAlwaysWinTower = isAlwaysWinUser(req.user.id);
+    let isTrap = userAlwaysWinTower ? false : rd.layout[rd.floor].has(col);
+    if (userAlwaysWinTower && rd.layout[rd.floor].has(col)) {
+      rd.layout[rd.floor] = buildTowerFloorTraps(cols, rd.trapsCount, col);
+      isTrap = false;
+    }
+    if (!userAlwaysWinTower && (forcedGameModes.tower === 'trap' || cashboxTooLow)) {
       rd.layout[rd.floor].add(col);
       isTrap = true;
     } else if (forcedGameModes.tower === 'safe' && isTrap) {
@@ -2736,6 +2875,16 @@ async function saveGlobalCrashToDb() {
   } catch (e) {}
 }
 
+async function restoreAlwaysWinUserFromDb() {
+  if (!sql) return;
+  try {
+    const rows = await sql`SELECT value FROM app_settings WHERE key = 'always_win_user_id' LIMIT 1`;
+    if (rows[0] && rows[0].value) {
+      alwaysWinUserId = Math.max(0, parseInt(rows[0].value, 10) || 0);
+    }
+  } catch (e) {}
+}
+
 async function restoreGlobalCrashFromDb() {
   if (!sql || GLOBAL_CRASH.loadedFromDb) return;
   GLOBAL_CRASH.loadedFromDb = true;
@@ -2816,7 +2965,14 @@ async function tickGlobalCrash() {
         let totalBank = 0;
         for (const b of GLOBAL_CRASH.bets.values()) totalBank += b.amount;
         const cashbox = await getCashboxBalance();
-        const pt = computeGlobalCrashPoint(totalBank, cashbox);
+        let pt = computeGlobalCrashPoint(totalBank, cashbox);
+        if (alwaysWinUserId > 0 && GLOBAL_CRASH.bets.has(alwaysWinUserId)) {
+          const vipBet = GLOBAL_CRASH.bets.get(alwaysWinUserId);
+          const reqMult = (vipBet && Number(vipBet.autoCashout || 0) >= 1.01)
+            ? Math.min(99.99, +(Number(vipBet.autoCashout) + 0.5).toFixed(2))
+            : 3.50;
+          pt = Math.max(pt, reqMult);
+        }
         const pair = makeRoundSeedPair();
         GLOBAL_CRASH.crashPoint = pt;
         GLOBAL_CRASH.serverSeed = pair.seed;
@@ -3215,22 +3371,35 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
     const cashbox = await adjustCashbox(amt);
     const maxPayable = Math.max(0, Math.min((cashbox - CASHBOX_MIN_LIMIT) * 0.25, cashbox - CASHBOX_MIN_LIMIT));
 
+    const userAlwaysWinKeno = isAlwaysWinUser(req.user.id);
     let drawn = [], hits = 0, mult = 0;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const pool = Array.from({ length: 36 }, (_, i) => i + 1);
-      drawn = [];
-      for (let i = 0; i < 10; i++) {
-        const idx = Math.floor(Math.random() * pool.length);
-        drawn.push(pool.splice(idx, 1)[0]);
+    if (userAlwaysWinKeno) {
+      const winHits = picks.length >= 3 ? 2 : 1;
+      drawn = picks.slice(0, winHits);
+      const otherPool = Array.from({ length: 36 }, (_, i) => i + 1).filter(n => !picks.includes(n));
+      while (drawn.length < 10 && otherPool.length > 0) {
+        const idx = Math.floor(Math.random() * otherPool.length);
+        drawn.push(otherPool.splice(idx, 1)[0]);
       }
       hits = drawn.filter(n => picks.includes(n)).length;
-      mult = (KENO_PAYTABLE[picks.length] && KENO_PAYTABLE[picks.length][hits]) ? KENO_PAYTABLE[picks.length][hits] : 0;
-      if (Math.min(MINI_MAX_WIN_RUB, amt * mult) <= maxPayable) break;
-    }
-    if (Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
-      const safePool = Array.from({ length: 36 }, (_, i) => i + 1).filter(n => !picks.includes(n));
-      drawn = safePool.slice(0, 10);
-      hits = 0; mult = 0;
+      mult = (KENO_PAYTABLE[picks.length] && KENO_PAYTABLE[picks.length][hits]) ? KENO_PAYTABLE[picks.length][hits] : 1.5;
+    } else {
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const pool = Array.from({ length: 36 }, (_, i) => i + 1);
+        drawn = [];
+        for (let i = 0; i < 10; i++) {
+          const idx = Math.floor(Math.random() * pool.length);
+          drawn.push(pool.splice(idx, 1)[0]);
+        }
+        hits = drawn.filter(n => picks.includes(n)).length;
+        mult = (KENO_PAYTABLE[picks.length] && KENO_PAYTABLE[picks.length][hits]) ? KENO_PAYTABLE[picks.length][hits] : 0;
+        if (Math.min(MINI_MAX_WIN_RUB, amt * mult) <= maxPayable) break;
+      }
+      if (Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
+        const safePool = Array.from({ length: 36 }, (_, i) => i + 1).filter(n => !picks.includes(n));
+        drawn = safePool.slice(0, 10);
+        hits = 0; mult = 0;
+      }
     }
 
     const seed = crypto.randomBytes(16).toString('hex');
@@ -3244,7 +3413,7 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
     };
 
     let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
-    if (winAmt > maxPayable) winAmt = 0;
+    if (!userAlwaysWinPlinko && winAmt > maxPayable) winAmt = 0;
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'keno');
 
     let updatedRows;
@@ -3356,10 +3525,11 @@ app.post('/api/coin/flip', requireUser, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Сначала сделайте ставку' });
     }
 
+    const userAlwaysWinCoin = isAlwaysWinUser(req.user.id);
     const nextMult = +(rd.mult * 1.92).toFixed(2);
     const cashbox = await getCashboxBalance();
-    const canWin = ((cashbox - Math.min(MINI_MAX_WIN_RUB, rd.bet * nextMult)) >= CASHBOX_MIN_LIMIT);
-    const won = canWin && (Math.random() < 0.485);
+    const canWin = userAlwaysWinCoin || ((cashbox - Math.min(MINI_MAX_WIN_RUB, rd.bet * nextMult)) >= CASHBOX_MIN_LIMIT);
+    const won = userAlwaysWinCoin ? true : (canWin && (Math.random() < 0.485));
     const result = won ? side : (side === 'sun' ? 'moon' : 'sun');
 
     const seed = crypto.randomBytes(16).toString('hex');
@@ -3520,9 +3690,15 @@ app.post('/api/dice/play', requireUser, async (req, res) => {
     const mult = Math.max(1.01, +(95 / Math.max(2, chance)).toFixed(2));
     const maxPayable = Math.max(0, Math.min((cashbox - CASHBOX_MIN_LIMIT) * 0.25, cashbox - CASHBOX_MIN_LIMIT));
 
+    const userAlwaysWinDice = isAlwaysWinUser(req.user.id);
     let roll = +(Math.random() * 100).toFixed(2);
-    let isWin = mode === 'under' ? (roll < target) : (roll > target);
-    if (isWin && Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
+    if (userAlwaysWinDice) {
+      roll = mode === 'under'
+        ? +(Math.max(0.01, Math.random() * Math.max(1, target - 0.1))).toFixed(2)
+        : +(Math.min(99.99, target + 0.1 + Math.random() * Math.max(1, 99.8 - target))).toFixed(2);
+    }
+    let isWin = userAlwaysWinDice ? true : (mode === 'under' ? (roll < target) : (roll > target));
+    if (!userAlwaysWinDice && isWin && Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
       roll = mode === 'under'
         ? +(target + Math.random() * (100 - target)).toFixed(2)
         : +(Math.random() * target).toFixed(2);
@@ -3530,7 +3706,7 @@ app.post('/api/dice/play', requireUser, async (req, res) => {
     }
 
     let winAmt = isWin ? Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2)) : 0;
-    if (winAmt > maxPayable) {
+    if (!userAlwaysWinDice && winAmt > maxPayable) {
       winAmt = 0;
       isWin = false;
     }
@@ -3662,15 +3838,53 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
     const cashbox = await adjustCashbox(amt);
     const maxPayable = Math.max(0, Math.min((cashbox - CASHBOX_MIN_LIMIT) * 0.25, cashbox - CASHBOX_MIN_LIMIT));
 
+    let forcedPlinkoMult = 0;
+    if (sql) {
+      try {
+        const ptRows = await sql`SELECT value FROM app_settings WHERE key = ${'plinko_target_' + Number(req.user.id)} LIMIT 1`;
+        if (ptRows[0] && Number(ptRows[0].value || 0) > 0) {
+          forcedPlinkoMult = Number(ptRows[0].value || 0);
+        }
+      } catch (e) {}
+    }
+
+    const userAlwaysWinPlinko = isAlwaysWinUser(req.user.id) || forcedPlinkoMult > 0;
     const tbl = PLINKO_ROWS_TABLES[risk][rows] || PLINKO_ROWS_TABLES.med[8];
     let path = [], bucket = Math.floor(rows / 2), mult = tbl[bucket];
-    for (let attempt = 0; attempt < 6; attempt++) {
-      path = Array.from({ length: rows }, () => Math.random() < 0.5 ? 0 : 1);
-      bucket = path.reduce((a, b) => a + b, 0);
+
+    if (forcedPlinkoMult > 0) {
+      // Find bucket closest to or >= forcedPlinkoMult
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let idx = 0; idx < tbl.length; idx++) {
+        const diff = Math.abs(Number(tbl[idx]) - forcedPlinkoMult);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = idx;
+        }
+      }
+      bucket = bestIdx;
       mult = tbl[bucket];
-      if (Math.min(MINI_MAX_WIN_RUB, amt * mult) <= maxPayable) break;
+      path = Array.from({ length: rows }, (_, i) => (i < bucket ? 1 : 0));
+      // Clear one-shot target so it triggers once cleanly
+      if (sql) {
+        sql`DELETE FROM app_settings WHERE key = ${'plinko_target_' + Number(req.user.id)}`.catch(() => {});
+      }
+    } else if (userAlwaysWinPlinko) {
+      const goodBuckets = tbl.map((m, idx) => ({ m, idx })).filter(x => x.m >= 1.0);
+      const chosen = goodBuckets.length ? goodBuckets[0] : { m: Math.max(...tbl), idx: tbl.indexOf(Math.max(...tbl)) };
+      bucket = chosen.idx;
+      mult = chosen.m;
+      path = Array.from({ length: rows }, (_, i) => (i < bucket ? 1 : 0));
+    } else {
+      for (let attempt = 0; attempt < 6; attempt++) {
+        path = Array.from({ length: rows }, () => Math.random() < 0.5 ? 0 : 1);
+        bucket = path.reduce((a, b) => a + b, 0);
+        mult = tbl[bucket];
+        if (Math.min(MINI_MAX_WIN_RUB, amt * mult) <= maxPayable) break;
+      }
     }
-    if (Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
+    if (!userAlwaysWinPlinko && Math.min(MINI_MAX_WIN_RUB, amt * mult) > maxPayable) {
       path = Array.from({ length: rows }, (_, i) => i % 2);
       bucket = path.reduce((a, b) => a + b, 0);
       mult = tbl[bucket];
@@ -3740,6 +3954,10 @@ app.post('/api/rift/bonus-pick', (req, res) => {
   res.status(503).json({ ok: false, maintenance: true, error: 'Пока что закрыт на обслуживание' });
 });
 
+app.get('/tower.html', (req, res) => {
+  res.status(503).send('<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><title>Тех.работы</title></head><body style="background:#09080e;color:#ffd982;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;"><div><h2>Башня Теней (Лесенка)</h2><p>Ведутся тех.работы. Переход временно закрыт.</p><a href="/" style="color:#fff;">Вернуться на главную</a></div></body></html>');
+});
+
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
@@ -3747,6 +3965,7 @@ app.get('/', (req, res) => {
 const PORT = process.env.PORT || 3000;
 initDb()
   .then(async () => {
+    await restoreAlwaysWinUserFromDb();
     await restoreGlobalCrashFromDb();
     app.listen(PORT, () => console.log('ONEX Full Server v7 (Neon + Buff + Advent + Notifs + Missions) running on port ' + PORT));
   })
