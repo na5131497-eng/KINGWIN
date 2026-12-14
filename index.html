@@ -3488,6 +3488,39 @@
     const d = new Date();
     return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.26 | ${getTimeNow()}`;
   }
+
+  let supportChatPollTimer = null;
+  const renderedSupportMsgIds = new Set();
+
+  function renderSupportMessageItem(m) {
+    const box = document.getElementById('chatMessages');
+    if (!box || !m) return;
+    const mid = m.id !== undefined && m.id !== null ? String(m.id) : '';
+    if (mid && renderedSupportMsgIds.has(mid)) return;
+    if (mid) renderedSupportMsgIds.add(mid);
+
+    const row = document.createElement('div');
+    const isAdmin = m.sender === 'admin';
+    const cls = m.sender === 'user' ? 'user' : 'bot';
+    row.className = 'msg-row ' + cls;
+    const safeText = String(m.message || '').replace(/</g, '&lt;');
+    const prefix = isAdmin ? '<b>Куратор:</b> ' : '';
+    const timeStr = m.created_at ? String(m.created_at).split('|').pop().trim() : getTimeNow();
+    row.innerHTML = `<div class="msg-bubble">${prefix}${safeText}</div><div class="msg-time">${timeStr}</div>`;
+    box.appendChild(row);
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function syncSupportChatFromServer() {
+    if (!appState.sessionToken) return;
+    try {
+      const d = await apiCall('/api/support/messages');
+      if (d && d.ok && Array.isArray(d.messages)) {
+        d.messages.forEach(renderSupportMessageItem);
+      }
+    } catch (e) {}
+  }
+
   function appendChatMsg(sender, html) {
     const box = document.getElementById('chatMessages');
     const row = document.createElement('div');
@@ -3495,10 +3528,6 @@
     row.innerHTML = `<div class="msg-bubble">${html}</div><div class="msg-time">${getTimeNow()}</div>`;
     box.appendChild(row);
     box.scrollTop = box.scrollHeight;
-    if (sender === 'user' && appState.sessionToken) {
-      const plain = String(html || '').replace(/<[^>]+>/g, '');
-      apiCall('/api/support/message', { username: appState.nickname, sender: 'user', message: plain });
-    }
   }
   function getBotReply(text) {
     const t = text.toLowerCase();
@@ -3514,10 +3543,24 @@
       chatInited = true;
       appendChatMsg('bot', 'Привет! Это чат поддержки <b>ONEX</b>. Чем помочь?');
     }
+    syncSupportChatFromServer();
+    clearInterval(supportChatPollTimer);
+    supportChatPollTimer = setInterval(syncSupportChatFromServer, 4000);
   }
-  function closeChat() { document.getElementById('chatBackdrop').classList.remove('open'); }
+  function closeChat() {
+    document.getElementById('chatBackdrop').classList.remove('open');
+    clearInterval(supportChatPollTimer);
+  }
+  async function sendSupportMessageToServer(plainText) {
+    if (!appState.sessionToken) return;
+    try {
+      await apiCall('/api/support/message', { username: appState.nickname, sender: 'user', message: plainText });
+      await syncSupportChatFromServer();
+    } catch (e) {}
+  }
   function sendQuickChat(text) {
     appendChatMsg('user', text);
+    sendSupportMessageToServer(text);
     setTimeout(() => appendChatMsg('bot', getBotReply(text)), 280);
   }
   function handleChatSubmit(e) {
@@ -3527,6 +3570,7 @@
     if (!txt) return;
     inp.value = '';
     appendChatMsg('user', txt.replace(/</g, '&lt;'));
+    sendSupportMessageToServer(txt);
     setTimeout(() => appendChatMsg('bot', getBotReply(txt)), 350);
   }
 
