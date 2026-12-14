@@ -92,19 +92,66 @@
       letter-spacing: 1px;
     }
 
-    .bal-pill {
+    /* Иконка баланса и кнопка + как на главной */
+    .wallet-pill {
+      position: relative;
       display: flex;
       align-items: center;
+      background: linear-gradient(135deg, rgba(38, 28, 62, 0.96) 0%, rgba(18, 14, 30, 0.98) 100%);
+      border: 1.5px solid rgba(253, 224, 71, 0.52);
+      border-radius: 13px;
+      padding: 3px 4px 3px 10px;
       gap: 8px;
-      background: var(--bg-card);
-      border: 1px solid var(--border-rune);
-      border-radius: 10px;
-      padding: 6px 12px;
-      font-weight: 800;
-      font-size: 14px;
-      color: #fff;
-      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), inset 0 0 14px rgba(229, 184, 92, 0.14);
     }
+    .balance-val {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.2px;
+      background: linear-gradient(180deg, #ffffff 0%, #fde68a 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    .balance-coin-ico {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #fef08a, #d97706 75%);
+      color: #1a0f02;
+      font-size: 10px;
+      font-weight: 900;
+      -webkit-text-fill-color: #1a0f02;
+      box-shadow: 0 0 8px rgba(250, 204, 21, 0.55);
+      flex-shrink: 0;
+    }
+    .deposit-plus {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid rgba(254, 240, 138, 0.55);
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 55%, #b45309 100%);
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.5);
+      color: #fff;
+      font-size: 19px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .deposit-plus:active { transform: scale(0.92); }
 
     /* ===== MAIN LAYOUT (Mobile: 1 col, PC: 2 cols) ===== */
     .main-grid {
@@ -185,7 +232,6 @@
       display: block;
     }
 
-    /* Кольцо ожидания в центре */
     .prep-ring-wrap {
       position: absolute;
       inset: 0;
@@ -239,7 +285,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Дракон */
     .dragon-layer {
       position: absolute;
       inset: 0;
@@ -278,7 +323,6 @@
     @keyframes flapL { from { transform: rotate(-18deg); } to { transform: rotate(24deg); } }
     @keyframes flapR { from { transform: rotate(18deg); } to { transform: rotate(-24deg); } }
 
-    /* Центральный множитель */
     .mult-center {
       position: absolute;
       inset: 0;
@@ -312,8 +356,7 @@
       text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
     }
 
-    /* ===== PROVABLY FAIR STRIP & MODAL ===== */
-
+    /* ===== PROVABLY FAIR MODAL ===== */
     .fair-modal-ov {
       position: fixed;
       inset: 0;
@@ -755,7 +798,6 @@
       border-radius: 12px;
     }
 
-    /* ===== DESKTOP / PC ADAPTATION ===== */
     @media (min-width: 860px) {
       .app {
         max-width: 1320px;
@@ -836,7 +878,7 @@
       }
     }
 
-    /* ===== TOAST NOTIFICATIONS (ONEX STYLE) ===== */
+    /* ===== TOAST NOTIFICATIONS ===== */
     .toast-stack {
       position: fixed;
       top: calc(14px + var(--safe-top));
@@ -935,28 +977,30 @@
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <button id="soundToggleBtn" class="back-btn" style="padding:6px 10px;cursor:pointer;" title="Звук" onclick="toggleGameSound()">🔊</button>
-        <div class="bal-pill">
-          <span id="balVal">0.00</span> ₽
+        <div class="wallet-pill" id="crashWalletPill">
+          <span class="balance-val" onclick="openDepositFromCrash()" title="Баланс">
+            <span class="balance-coin-ico" id="balCoinIco">₽</span>
+            <span id="balVal">0.00</span> <span id="balCurrSym">₽</span>
+          </span>
+          <button type="button" class="deposit-plus" title="Пополнить баланс" onclick="openDepositFromCrash()">+</button>
         </div>
       </div>
     </header>
 
     <div class="main-grid">
-      <!-- ЛЕВАЯ КОЛОНКА: История + График + Хэш + Управление -->
+      <!-- ЛЕВАЯ КОЛОНКА: История + График + Управление -->
       <div class="left-col">
         <div class="hist-row" id="histRow"></div>
 
         <section class="stage-card">
           <canvas id="bgCanvas" width="600" height="360"></canvas>
 
-          <!-- Кольцо ожидания / подготовки (скрывается во время полёта) -->
           <div class="prep-ring-wrap" id="prepWrap">
             <div class="prep-ring idle" id="prepRing"></div>
             <div class="prep-status" id="prepStatus">ОЖИДАЕМ ПЕРВУЮ СТАВКУ...</div>
             <div class="prep-timer" id="prepTimer"></div>
           </div>
 
-          <!-- Дракон -->
           <div class="dragon-layer">
             <div id="dragonBox" class="dragon-actor sitting">
               <canvas id="dragonCutoutCanvas" width="136" height="112"></canvas>
@@ -971,14 +1015,12 @@
             </div>
           </div>
 
-          <!-- Центральный белый множитель (во время полёта и при краше) -->
           <div class="mult-center" id="multCenter" style="display:none;">
             <div class="mult-val" id="multVal">1.00x</div>
             <div class="crash-caption" id="crashCaption" style="display:none;">ДРАКОН УПАЛ</div>
           </div>
         </section>
 
-        <!-- Панель ставок -->
         <section class="controls-card">
           <div class="ctrl-top-row">
             <div class="autostop-toggle" id="autoToggle" onclick="toggleAuto()">
@@ -1076,6 +1118,7 @@
 
     let myUserId = null;
     let currentBalance = 0;
+    let displayCurrency = 'RUB';
     let autoCashoutEnabled = false;
     let autoCashoutSentRound = -1;
 
@@ -1101,15 +1144,31 @@
     let dragonPos = { leftPct: 50, topPct: 41 };
     let crashAnim = { active: false, roundId: -1, startPerf: 0, startLeft: 50, startTop: 50 };
 
-    // 2-секундные точки кэшаута игроков прямо на арене
     const cashoutMarkers = [];
     const seenCashouts = new Set();
+
+    function renderBalanceDisplay() {
+      const isUsd = displayCurrency === 'USD';
+      const val = isUsd ? (currentBalance / 74.67) : currentBalance;
+      const sym = isUsd ? '$' : '₽';
+      const valEl = document.getElementById('balVal');
+      const icoEl = document.getElementById('balCoinIco');
+      const symEl = document.getElementById('balCurrSym');
+      if (valEl) valEl.textContent = val.toFixed(2);
+      if (icoEl) icoEl.textContent = sym;
+      if (symEl) symEl.textContent = sym;
+    }
+
+    function openDepositFromCrash() {
+      try { localStorage.setItem('onex_open_deposit_on_home', '1'); } catch (e) {}
+      window.location.href = 'index.html';
+    }
 
     function syncUserBalance(user) {
       if (!user) return;
       if (user.id) myUserId = user.id;
       currentBalance = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
-      document.getElementById('balVal').textContent = currentBalance.toFixed(2);
+      renderBalanceDisplay();
       try {
         const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
         st.realBalance = Number(user.realBalance || 0);
@@ -1123,14 +1182,16 @@
 
     try {
       const cached = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-      if (cached && cached.loggedIn) {
-        currentBalance = Number(cached.realBalance || 0) + Number(cached.bonusBalance || 0);
-        document.getElementById('balVal').textContent = currentBalance.toFixed(2);
-        if (cached.serverId) myUserId = cached.serverId;
+      if (cached) {
+        if (cached.displayCurrency === 'USD') displayCurrency = 'USD';
+        if (cached.loggedIn) {
+          currentBalance = Number(cached.realBalance || 0) + Number(cached.bonusBalance || 0);
+          if (cached.serverId) myUserId = cached.serverId;
+        }
       }
     } catch (e) {}
+    renderBalanceDisplay();
 
-    // Вырезаем чёрный фон у dragon.jpg
     (function initDragonCutout() {
       const img = new Image();
       img.onload = () => {
@@ -1462,7 +1523,6 @@
         }
       }
 
-      // Точки кэшаута на графике (исчезают плавно через 2 секунды)
       (d.bets || []).forEach(b => {
         if (b.cashedOut) {
           const key = `${d.roundId}_${b.userId}`;
@@ -1496,7 +1556,6 @@
       } catch (e) {}
     }
 
-    // Переход с опроса на SSE (/api/crash/stream) с автопереподключением
     let crashES = null;
     let fallbackPollTimer = null;
     function connectCrashStream() {
@@ -1622,13 +1681,11 @@
         }
       }
 
-      // Публичная история последних 15 раундов (без подробностей)
       document.getElementById('histRow').innerHTML = (state.history || [])
         .slice(0, 15)
         .map(x => `<div class="h-pill ${histClass(x)}">${Number(x).toFixed(2)}x</div>`)
         .join('');
 
-      // Список игроков с рангами
       const sortedBets = [...betsArr].sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0));
       document.getElementById('playersList').innerHTML = sortedBets.length
         ? sortedBets.map(b => {
@@ -1721,7 +1778,6 @@
       }
     }
 
-    // Параллакс-фон: горы, готические башни, облака и потоки ветра
     const stars = Array.from({ length: 28 }, () => ({
       x: Math.random(),
       y: Math.random() * 0.65,
@@ -1843,7 +1899,6 @@
         });
       }
 
-      // Точки кэшаута с ником и суммой (плавное исчезновение за 2 секунды)
       for (let i = cashoutMarkers.length - 1; i >= 0; i--) {
         const mk = cashoutMarkers[i];
         const age = now - mk.createdAt;
