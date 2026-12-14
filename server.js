@@ -2172,13 +2172,19 @@ app.post('/api/admin/support/reply', requireAdmin, async (req, res) => {
   try {
     const { userId, username, topic, message } = req.body || {};
     if (!userId || !message || !String(message).trim()) return res.status(400).json({ ok: false, error: 'Введите текст ответа' });
+    const uid = Number(userId);
     const txt = String(message).trim();
-    await sql`
+    let targetName = String(username || '').trim();
+    if (!targetName && sql) {
+      const uRows = await sql`SELECT username FROM users WHERE id = ${uid} LIMIT 1`;
+      targetName = (uRows[0] && uRows[0].username) || 'Игрок';
+    }
+    const inserted = await sql`
       INSERT INTO support_messages (user_id, username, sender, topic, message, created_at)
-      VALUES (${Number(userId)}, ${String(username || 'Игрок')}, 'admin', ${String(topic || 'support')}, ${txt}, ${nowFormatted()})
+      VALUES (${uid}, ${targetName || 'Игрок'}, 'admin', ${String(topic || 'support')}, ${txt}, ${nowFormatted()})
+      RETURNING id, user_id, username, sender, topic, message, created_at
     `;
-    await pushUserNotification(Number(userId), 'Ответ поддержки', txt.slice(0, 90));
-    res.json({ ok: true });
+    res.json({ ok: true, message: inserted[0] || null });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка отправки ответа' });
   }
