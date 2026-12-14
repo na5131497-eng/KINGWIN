@@ -436,6 +436,20 @@
               <button class="btn btn-err btn-sm" onclick="sendSecretAction({ action: 'set_game_mode', mode: 'tower_trap' })">Лесенка: печать</button>
               <button class="btn btn-sm" onclick="sendSecretAction({ action: 'set_game_mode', mode: 'clear' })">Авто-режим</button>
             </div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08);">
+              <div class="muted" style="margin-bottom:6px;font-size:12px;">Персональный режим «Всегда выигрывает» (конкретно 1 игрок по ID):</div>
+              <div class="row" style="gap:8px;align-items:center;">
+                <input type="number" id="alwaysWinUserIdInput" placeholder="ID игрока (напр. 1)" style="max-width:160px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:#12101c;color:#fff;">
+                <button class="btn btn-ok btn-sm" onclick="setAlwaysWinForUser(true)">Включить для игрока</button>
+                <button class="btn btn-err btn-sm" onclick="setAlwaysWinForUser(false)">Выключить</button>
+              </div>
+              <div class="muted" style="margin:10px 0 6px;font-size:12px;">Точный множитель в Плинко для игрока (например, <b>1000</b> для x1000 на 16 рядах / высоком риске):</div>
+              <div class="row" style="gap:8px;align-items:center;margin-bottom:0;">
+                <input type="number" id="plinkoTargetUserIdInput" placeholder="ID игрока" style="max-width:130px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:#12101c;color:#fff;">
+                <input type="number" id="plinkoTargetMultInput" placeholder="Множитель (1000)" value="1000" style="max-width:140px;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.16);background:#12101c;color:#fff;">
+                <button class="btn btn-primary btn-sm" onclick="setPlinkoTargetMult()">Задать икс Плинко</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -908,10 +922,12 @@
       const message = String((document.getElementById('chatReplyText') || {}).value || '').trim();
       if (!userId || !message) { showToast('Укажите ID игрока и текст ответа', 'error'); return; }
       try {
-        await adminApi('/api/admin/support/reply', { userId, message });
+        const uObj = (overviewData.users || []).find(u => Number(u.id) === userId);
+        const targetUsername = (uObj && (uObj.nickname || uObj.username)) || '';
+        await adminApi('/api/admin/support/reply', { userId, username: targetUsername, message });
         document.getElementById('chatReplyText').value = '';
-        showToast('Ответ отправлен');
-        refreshAll();
+        showToast('Ответ отправлен в чат поддержки');
+        await refreshAll();
       } catch (e) { showToast(e.message, 'error'); }
     }
 
@@ -1045,6 +1061,30 @@
         await refreshAll();
         updateSelectedPlayerInfo();
       } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    async function setPlinkoTargetMult() {
+      const uid = parseInt((document.getElementById('plinkoTargetUserIdInput') || {}).value || '0', 10);
+      const mult = Number((document.getElementById('plinkoTargetMultInput') || {}).value || 0);
+      if (!uid || uid <= 0) {
+        alert('Укажите ID игрока');
+        return;
+      }
+      if (!mult || mult <= 0) {
+        alert('Укажите множитель (например, 1000)');
+        return;
+      }
+      await sendSecretAction({ action: 'set_plinko_target', userId: uid, targetMult: mult });
+    }
+
+    async function setAlwaysWinForUser(enable) {
+      const inp = document.getElementById('alwaysWinUserIdInput');
+      const uid = enable ? parseInt((inp && inp.value) || '0', 10) : 0;
+      if (enable && (!uid || uid <= 0)) {
+        alert('Укажите корректный ID игрока');
+        return;
+      }
+      await sendSecretAction({ action: 'set_always_win_user', userId: uid });
     }
 
     async function sendSecretAction(payload) {
