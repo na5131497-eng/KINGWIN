@@ -3038,7 +3038,9 @@ async function restoreGlobalCrashFromDb() {
 }
 
 const CRASH_RTP = 0.85; // Целевой RTP ~85%
-const CASHBOX_CONTROL_CHANCE = 0.45; // Доля раундов под контролем кассы (~45%), остальные идут по честному рандому
+const CASHBOX_CONTROL_CHANCE = 0.35; // Доля раундов под контролем кассы (~35%)
+const CRASH_MAX_SOFT_MULT = 8.50; // Мягкий потолок обычных вылетов, чтобы не было резких скачков 20x после серии низких иксов
+let recentLowStreak = 0;
 
 function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
   const digest = crypto
@@ -3047,11 +3049,24 @@ function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRA
     .digest();
   const randInt = digest.readUInt32BE(0);
   const u = randInt / 0x100000000; // [0, 1)
-  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4);
-  if (u < instantCrashProb) return 0.00;
-  const scaled = Math.min(0.9995, Math.max(0.0005, (u - instantCrashProb) / CRASH_RTP));
-  const raw = CRASH_RTP / (1 - scaled);
-  return Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
+
+  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // ~15%
+  if (u < instantCrashProb) {
+    return 0.00;
+  }
+
+  // Если подряд уже было 3+ низких раунда (<= 1.30x), даём более живой диапазон (1.35x - 3.60x)
+  if (recentLowStreak >= 3) {
+    const t = (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb));
+    const boosted = 1.35 + Math.pow(t, 1.35) * 2.25;
+    return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.35, boosted)).toFixed(2);
+  }
+
+  // Плавное распределение без длинных хвостов на 20x+
+  const norm = Math.min(0.9999, Math.max(0.0001, (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb))));
+  const curved = Math.pow(norm, 1.65);
+  const raw = 1.01 + (curved / Math.max(0.05, (1.02 - curved * 0.88))) * (CRASH_RTP * 2.4);
+  return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.01, Math.floor(raw * 100) / 100)).toFixed(2);
 }
 
 // Смешанный режим: часть раундов идёт по честному рандому, часть — с учётом кассы и RTP
@@ -3064,35 +3079,39 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
       totalBetInRound += Number(b.amount || 0);
     }
   }
-  if (totalBetInRound <= 0) {
-    return pt;
-  }
 
-  // В ~55% раундов (или когда в кассе есть хороший запас) оставляем честный исход без зарезания до 1.01
-  const useCashboxControl = Math.random() < CASHBOX_CONTROL_CHANCE;
-  const cashbox = await getCashboxBalance();
-  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+  let finalPt = pt;
 
-  if (!useCashboxControl) {
-    // Лишь если выплата явно превышает всю свободную кассу, аккуратно сдерживаем до потолка кассы
-    if (maxPayable > 0 && (totalBetInRound * pt) > maxPayable) {
-      const capMult = Math.max(1.05, Math.floor((maxPayable / totalBetInRound) * 100) / 100);
-      return Math.min(pt, capMult);
+  if (totalBetInRound > 0) {
+    const useCashboxControl = recentLowStreak < 3 && (Math.random() < CASHBOX_CONTROL_CHANCE);
+    const cashbox = await getCashboxBalance();
+    const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+
+    if (!useCashboxControl) {
+      if (maxPayable > 0 && (totalBetInRound * pt) > maxPayable) {
+        const capMult = Math.max(1.15, Math.floor((maxPayable / totalBetInRound) * 100) / 100);
+        finalPt = Math.min(pt, capMult);
+      }
+    } else {
+      const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
+      const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
+      const floorSafe = +(1.20 + Math.random() * 0.85).toFixed(2);
+      if (safeCapRub <= 0) {
+        finalPt = Math.min(pt, floorSafe);
+      } else {
+        const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
+        finalPt = Math.min(pt, Math.max(floorSafe, Math.min(CRASH_MAX_SOFT_MULT, maxSafeCoeff)));
+      }
     }
-    return pt;
   }
 
-  // Режим контроля кассы: учитываем бюджет RTP и кассы, но не роняем в 1.01, если касса не пуста
-  const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
-  const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
-  if (safeCapRub <= 0) {
-    return Math.min(pt, +(1.05 + Math.random() * 0.45).toFixed(2));
+  if (finalPt > 0 && finalPt <= 1.25) {
+    recentLowStreak++;
+  } else {
+    recentLowStreak = 0;
   }
-  const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
-  if (maxSafeCoeff < 1.05) {
-    return Math.min(pt, +(1.05 + Math.random() * 0.35).toFixed(2));
-  }
-  return Math.min(pt, Math.min(99.99, maxSafeCoeff));
+
+  return +Math.max(0, Math.min(CRASH_MAX_SOFT_MULT, finalPt)).toFixed(2);
 }
 
 async function settleBetCashout(b, coeff) {
