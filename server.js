@@ -346,8 +346,8 @@ async function initDb() {
     await sql`
       INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
       VALUES
-        ('Ежедневный турнир: Бездна (100 ₽)', 'Бездна (Краш)', '100 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
-        ('Ежедневный турнир: Гримуар (40 ₽)', 'Гримуар', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '5', ${nowMs + 86400000}, 'active', ${nowFormatted()})
+        ('Ежедневный турнир: Бездна (40 ₽)', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
+        ('Турнир 3 дня: Гримуар (100 ₽)', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
     `;
   }
 }
@@ -1112,9 +1112,8 @@ async function rotateExpiredTournaments() {
   for (const t of activeRows) {
     if (Number(t.ends_at || 0) <= nowMs) {
       const isDaily = String(t.title || '').toLowerCase().includes('ежеднев') || String(t.rule || '').includes('24 ч');
-      const is40 = String(t.prize || '').includes('40') || String(t.title || '').includes('40');
       const durMs = (isDaily ? 1 : 3) * 86400000;
-      const nextPrize = is40 ? '40 ₽' : '100 ₽';
+      const nextPrize = isDaily ? '40 ₽' : '100 ₽';
       await sql`UPDATE tournaments SET status = 'done' WHERE id = ${t.id}`;
       await sql`
         INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
@@ -1144,8 +1143,8 @@ app.get('/api/tournaments', async (req, res) => {
       await sql`
         INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
         VALUES
-          ('Ежедневный турнир: Бездна (100 ₽)', 'Бездна (Краш)', '100 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
-          ('Ежедневный турнир: Гримуар (40 ₽)', 'Гримуар', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '5', ${nowMs + 86400000}, 'active', ${nowFormatted()})
+          ('Ежедневный турнир: Бездна (40 ₽)', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
+          ('Турнир 3 дня: Гримуар (100 ₽)', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
       `;
     }
     const rows = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
@@ -3038,10 +3037,10 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_RTP = 0.87; // Целевой RTP ~87% под контролем кассы
+const CRASH_RTP = 0.85; // Целевой RTP ~85%
+const CASHBOX_CONTROL_CHANCE = 0.45; // Доля раундов под контролем кассы (~45%), остальные идут по честному рандому
 
-// Расчёт точки краша под RTP и доступную кассу (чтобы выплаты не уводили кассу в минус)
-async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
+function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
   const digest = crypto
     .createHash('sha256')
     .update(`crash-point:${seed}:${salt}`)
@@ -3052,30 +3051,48 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
   if (u < instantCrashProb) return 0.00;
   const scaled = Math.min(0.9995, Math.max(0.0005, (u - instantCrashProb) / CRASH_RTP));
   const raw = CRASH_RTP / (1 - scaled);
-  let pt = Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
+  return Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
+}
 
-  const cashbox = await getCashboxBalance();
-  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+// Смешанный режим: часть раундов идёт по честному рандому, часть — с учётом кассы и RTP
+async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
+  let pt = computeFairCrashPoint(seed, salt);
+
   let totalBetInRound = 0;
   if (betsMap && typeof betsMap.values === 'function') {
     for (const b of betsMap.values()) {
       totalBetInRound += Number(b.amount || 0);
     }
   }
+  if (totalBetInRound <= 0) {
+    return pt;
+  }
+
+  // В ~55% раундов (или когда в кассе есть хороший запас) оставляем честный исход без зарезания до 1.01
+  const useCashboxControl = Math.random() < CASHBOX_CONTROL_CHANCE;
+  const cashbox = await getCashboxBalance();
+  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+
+  if (!useCashboxControl) {
+    // Лишь если выплата явно превышает всю свободную кассу, аккуратно сдерживаем до потолка кассы
+    if (maxPayable > 0 && (totalBetInRound * pt) > maxPayable) {
+      const capMult = Math.max(1.05, Math.floor((maxPayable / totalBetInRound) * 100) / 100);
+      return Math.min(pt, capMult);
+    }
+    return pt;
+  }
+
+  // Режим контроля кассы: учитываем бюджет RTP и кассы, но не роняем в 1.01, если касса не пуста
   const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
   const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
-
-  if (totalBetInRound > 0) {
-    if (safeCapRub <= 0) {
-      return 1.01;
-    }
-    const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
-    if (maxSafeCoeff < 1.01) {
-      return 1.01;
-    }
-    pt = Math.min(pt, Math.min(99.99, maxSafeCoeff));
+  if (safeCapRub <= 0) {
+    return Math.min(pt, +(1.05 + Math.random() * 0.45).toFixed(2));
   }
-  return pt;
+  const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
+  if (maxSafeCoeff < 1.05) {
+    return Math.min(pt, +(1.05 + Math.random() * 0.35).toFixed(2));
+  }
+  return Math.min(pt, Math.min(99.99, maxSafeCoeff));
 }
 
 async function settleBetCashout(b, coeff) {
