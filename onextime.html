@@ -68,12 +68,17 @@
       border-radius: 16px; padding: 10px 8px 12px; display: flex; flex-direction: column;
       align-items: center; justify-content: flex-start; overflow: hidden;
     }
-    .arena-timer-bar {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: rgba(26, 20, 45, 0.95); border: 1px solid rgba(229, 184, 92, 0.45);
-      color: var(--gold-b); font-family: 'Montserrat', sans-serif; font-size: 11.5px; font-weight: 800;
-      padding: 4px 12px; border-radius: 99px; margin-bottom: 6px; font-variant-numeric: tabular-nums;
+    .wheel-arena.rim-flash { box-shadow: 0 0 36px rgba(255, 217, 130, 0.45), inset 0 0 28px rgba(255, 217, 130, 0.2); }
+    .arena-timer-wrap {
+      width: 196px; background: rgba(22, 17, 38, 0.96); border: 1px solid rgba(229, 184, 92, 0.42);
+      border-radius: 12px; padding: 5px 10px 6px; margin-bottom: 6px; display: flex; flex-direction: column; gap: 4px;
     }
+    .arena-timer-txt {
+      color: var(--gold-b); font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 800;
+      text-align: center; font-variant-numeric: tabular-nums;
+    }
+    .arena-timer-track { width: 100%; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden; }
+    .arena-timer-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #8b5cf6, #ffd982); transition: width 0.1s linear; }
     .camera-rig {
       position: relative; width: min(304px, 78vw); height: min(304px, 78vw);
       margin: 2px auto 0; display: flex; align-items: center; justify-content: center;
@@ -104,10 +109,11 @@
     }
     .win-combo-banner.visible { display: inline-block; opacity: 1; }
     .betting-panel { width: 100%; background: rgba(14, 11, 22, 0.96); border: 1.5px solid var(--border); border-radius: 16px; padding: 9px; display: flex; flex-direction: column; gap: 7px; }
+    .betting-panel.locked-spin { opacity: 0.78; }
     .bet-grid-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
     @media (min-width: 520px) { .bet-grid-main { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; } }
     .bet-zone-card {
-      position: relative; border-radius: 9px; padding: 6px 5px; min-height: 46px; min-width: 0;
+      position: relative; border-radius: 9px; padding: 6px 5px; min-height: 50px; min-width: 0;
       cursor: pointer; display: flex; flex-direction: column; align-items: center;
       justify-content: center; gap: 1px; border: 1.5px solid rgba(255, 255, 255, 0.16);
       transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease; user-select: none; text-align: center;
@@ -125,7 +131,19 @@
     .z-onextime { background: linear-gradient(180deg, #e11d48, #881337); }
     .z-title { font-family: 'Montserrat', sans-serif; font-size: 12.5px; font-weight: 900; letter-spacing: 0.3px; line-height: 1.1; }
     .z-sub { font-size: 8.5px; font-weight: 700; opacity: 0.92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-    .z-chip-badge { margin-top: 2px; background: rgba(9, 7, 14, 0.9); border: 1px solid var(--gold-b); color: var(--gold-b); font-family: 'Montserrat', sans-serif; font-size: 10px; font-weight: 900; padding: 1px 6px; border-radius: 99px; }
+    .placed-chips-stack {
+      display: inline-flex; align-items: center; gap: 3px; margin-top: 2px; flex-wrap: wrap; justify-content: center;
+    }
+    .placed-mini-chip {
+      min-width: 20px; height: 20px; padding: 0 4px; border-radius: 50%;
+      border: 1.5px dashed #fff3cc; font-family: 'Montserrat', sans-serif; font-size: 8.5px; font-weight: 900;
+      color: #fff; display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.65);
+    }
+    .z-chip-badge {
+      background: rgba(9, 7, 14, 0.92); border: 1px solid var(--gold-b); color: var(--gold-b);
+      font-family: 'Montserrat', sans-serif; font-size: 10px; font-weight: 900; padding: 1px 6px; border-radius: 99px;
+    }
     .panel-bottom-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
     .chips-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
     .chip-coin {
@@ -135,16 +153,20 @@
       box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6); transition: transform 0.12s ease, box-shadow 0.15s ease;
     }
     .chip-coin.selected { transform: translateY(-2px) scale(1.06); box-shadow: 0 0 12px rgba(255, 217, 130, 0.85); border-style: solid; }
+    .chip-coin:disabled, .ctrl-action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .c-1 { background: radial-gradient(circle at 35% 30%, #60a5fa, #1d4ed8); }
     .c-5 { background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c); }
     .c-10 { background: radial-gradient(circle at 35% 30%, #4ade80, #15803d); }
     .c-25 { background: radial-gradient(circle at 35% 30%, #c084fc, #6d28d9); }
     .c-100 { background: radial-gradient(circle at 35% 30%, #fde047, #b45309); color: #160c02; }
     .ctrl-action-btn { background: #231c38; border: 1px solid rgba(229, 184, 92, 0.35); color: #f3effa; border-radius: 8px; padding: 5px 8px; font-size: 10.5px; font-weight: 800; cursor: pointer; }
+    .bet-summary-right { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
     .total-bet-box { font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 800; color: var(--gold-b); }
+    .potential-hint { font-size: 10px; font-weight: 700; color: #86efac; }
     .live-history-grid { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-top: 3px; }
     .live-history-grid::-webkit-scrollbar { display: none; }
-    .lh-pill { flex: 0 0 auto; min-width: 28px; height: 23px; padding: 0 7px; border-radius: 7px; font-family: 'Montserrat', sans-serif; font-size: 10px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, 0.14); }
+    .lh-pill { position: relative; flex: 0 0 auto; min-width: 28px; height: 23px; padding: 0 7px; border-radius: 7px; font-family: 'Montserrat', sans-serif; font-size: 10px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, 0.14); }
+    .lh-pill.my-bet-mark::after { content: "•"; position: absolute; top: -5px; right: 2px; color: #4ade80; font-size: 12px; }
     .lh-1 { background: #1d4ed8; color: #fff; }
     .lh-2 { background: #eab308; color: #140d02; }
     .lh-5 { background: #db2777; color: #fff; }
@@ -176,8 +198,11 @@
       </div>
     </header>
     <div class="game-layout">
-      <section class="wheel-arena">
-        <div class="arena-timer-bar" id="arenaTimerBar">Ожидание ставок: 15.0с</div>
+      <section class="wheel-arena" id="wheelArena">
+        <div class="arena-timer-wrap">
+          <div class="arena-timer-txt" id="arenaTimerBar">Ожидание ставок: 15.0с</div>
+          <div class="arena-timer-track"><div class="arena-timer-fill" id="arenaTimerFill"></div></div>
+        </div>
         <div class="camera-rig" id="cameraRig">
           <canvas id="wheelCanvas" width="540" height="540"></canvas>
           <div class="center-emblem"><strong>ONEX</strong><span>TIME</span></div>
@@ -187,16 +212,16 @@
           <div class="round-banner" id="roundBanner">Идёт приём ставок на следующий раунд (15 сек)</div>
         </div>
       </section>
-      <section class="betting-panel">
+      <section class="betting-panel" id="bettingPanel">
         <div class="bet-grid-main" id="betGrid">
-          <div class="bet-zone-card z-1" data-zone="1" onclick="placeChip('1')"><div class="z-title">1</div><div class="z-sub">Выплата 1x</div><div class="z-chip-badge" id="badge-1" style="display:none;">0 ₽</div></div>
-          <div class="bet-zone-card z-2" data-zone="2" onclick="placeChip('2')"><div class="z-title">2</div><div class="z-sub">Выплата 2x</div><div class="z-chip-badge" id="badge-2" style="display:none;">0 ₽</div></div>
-          <div class="bet-zone-card z-5" data-zone="5" onclick="placeChip('5')"><div class="z-title">5</div><div class="z-sub">Выплата 5x</div><div class="z-chip-badge" id="badge-5" style="display:none;">0 ₽</div></div>
-          <div class="bet-zone-card z-10" data-zone="10" onclick="placeChip('10')"><div class="z-title">10</div><div class="z-sub">Выплата 10x</div><div class="z-chip-badge" id="badge-10" style="display:none;">0 ₽</div></div>
-          <div class="bet-zone-card z-pechat" data-zone="pechat" onclick="placeChip('pechat')"><div class="z-title">ПЕЧАТЬ</div><div class="z-sub">Бонус-бросок</div><div class="z-chip-badge" id="badge-pechat" style="display:none;">0 ₽</div></div>
-          <div class="bet-zone-card z-ohota" data-zone="ohota" onclick="placeChip('ohota')"><div class="z-title">ОХОТА ТЕНЕЙ</div><div class="z-sub">Выбор рун</div><div class="z-chip-badge" id="badge-ohota" style="display:none;">0 ₽</div></div>
-          <div class="bet-zone-card z-grim" data-zone="grim" onclick="placeChip('grim')"><div class="z-title">ГРИМУАР</div><div class="z-sub">Скрижали</div><div class="z-chip-badge" id="badge-grim" style="display:none;">0 ₽</div></div>
-          <div class="bet-zone-card z-onextime" data-zone="onextime" onclick="placeChip('onextime')"><div class="z-title">ONEX TIME</div><div class="z-sub">Супер-колесо</div><div class="z-chip-badge" id="badge-onextime" style="display:none;">0 ₽</div></div>
+          <div class="bet-zone-card z-1" data-zone="1" onclick="placeChip('1')"><div class="z-title">1</div><div class="z-sub">Выплата 1x</div><div class="placed-chips-stack" id="stack-1"></div><div class="z-chip-badge" id="badge-1" style="display:none;">0 ₽</div></div>
+          <div class="bet-zone-card z-2" data-zone="2" onclick="placeChip('2')"><div class="z-title">2</div><div class="z-sub">Выплата 2x</div><div class="placed-chips-stack" id="stack-2"></div><div class="z-chip-badge" id="badge-2" style="display:none;">0 ₽</div></div>
+          <div class="bet-zone-card z-5" data-zone="5" onclick="placeChip('5')"><div class="z-title">5</div><div class="z-sub">Выплата 5x</div><div class="placed-chips-stack" id="stack-5"></div><div class="z-chip-badge" id="badge-5" style="display:none;">0 ₽</div></div>
+          <div class="bet-zone-card z-10" data-zone="10" onclick="placeChip('10')"><div class="z-title">10</div><div class="z-sub">Выплата 10x</div><div class="placed-chips-stack" id="stack-10"></div><div class="z-chip-badge" id="badge-10" style="display:none;">0 ₽</div></div>
+          <div class="bet-zone-card z-pechat" data-zone="pechat" onclick="placeChip('pechat')"><div class="z-title">ПЕЧАТЬ</div><div class="z-sub">Бонус-бросок</div><div class="placed-chips-stack" id="stack-pechat"></div><div class="z-chip-badge" id="badge-pechat" style="display:none;">0 ₽</div></div>
+          <div class="bet-zone-card z-ohota" data-zone="ohota" onclick="placeChip('ohota')"><div class="z-title">ОХОТА ТЕНЕЙ</div><div class="z-sub">Выбор рун</div><div class="placed-chips-stack" id="stack-ohota"></div><div class="z-chip-badge" id="badge-ohota" style="display:none;">0 ₽</div></div>
+          <div class="bet-zone-card z-grim" data-zone="grim" onclick="placeChip('grim')"><div class="z-title">ГРИМУАР</div><div class="z-sub">Скрижали</div><div class="placed-chips-stack" id="stack-grim"></div><div class="z-chip-badge" id="badge-grim" style="display:none;">0 ₽</div></div>
+          <div class="bet-zone-card z-onextime" data-zone="onextime" onclick="placeChip('onextime')"><div class="z-title">ONEX TIME</div><div class="z-sub">Супер-колесо</div><div class="placed-chips-stack" id="stack-onextime"></div><div class="z-chip-badge" id="badge-onextime" style="display:none;">0 ₽</div></div>
         </div>
         <div class="panel-bottom-bar">
           <div class="chips-row">
@@ -205,11 +230,14 @@
             <button type="button" class="chip-coin c-10" data-chip="10" onclick="selectChip(10)">10</button>
             <button type="button" class="chip-coin c-25" data-chip="25" onclick="selectChip(25)">25</button>
             <button type="button" class="chip-coin c-100" data-chip="100" onclick="selectChip(100)">100</button>
-            <button type="button" class="ctrl-action-btn" onclick="repeatLastBets()">Повтор</button>
-            <button type="button" class="ctrl-action-btn" onclick="doubleCurrentBets()">x2</button>
-            <button type="button" class="ctrl-action-btn" onclick="clearAllBets()">Очистить</button>
+            <button type="button" class="ctrl-action-btn" id="repeatBtn" onclick="repeatLastBets()">Повтор</button>
+            <button type="button" class="ctrl-action-btn" id="doubleBtn" onclick="doubleCurrentBets()">x2</button>
+            <button type="button" class="ctrl-action-btn" id="clearBtn" onclick="clearAllBets()">Очистить</button>
           </div>
-          <div class="total-bet-box">Ставка: <span id="totalBetSum">0</span> ₽</div>
+          <div class="bet-summary-right">
+            <div class="total-bet-box">Ставка: <span id="totalBetSum">0</span> ₽</div>
+            <div class="potential-hint" id="potentialHint">Потенциал: 0 ₽</div>
+          </div>
         </div>
         <div class="live-history-grid" id="liveHistoryGrid"></div>
       </section>
@@ -283,8 +311,10 @@
     ];
     const N_SEGS = WHEEL_54.length;
     const STEP_RAD = (Math.PI * 2) / N_SEGS;
+    const ZONE_MULT_PREVIEW = { '1': 1, '2': 2, '5': 5, '10': 10, 'pechat': 4, 'ohota': 6, 'grim': 8, 'onextime': 15 };
     let selectedChip = 5;
     let betsByZone = {};
+    let chipsByZone = {};
     let lastPlacedBets = {};
     let wheelAngle = 0;
     let flapperAngle = 0;
@@ -293,7 +323,21 @@
     let roundPhase = 'countdown';
     let countdownSec = 15.0;
     let highlightedSegIdx = -1;
-    let historyList = ['2', '1', 'ГРИМУАР', '5', '1', '2', 'ПЕЧАТЬ', '1', '10', '2', '1', '5'];
+    let pointerSegIdx = -1;
+    let historyList = [
+      { label: '2', isMine: false },
+      { label: '1', isMine: false },
+      { label: 'ГРИМУАР', isMine: false },
+      { label: '5', isMine: false },
+      { label: '1', isMine: false },
+      { label: '2', isMine: false },
+      { label: 'ПЕЧАТЬ', isMine: false },
+      { label: '1', isMine: false },
+      { label: '10', isMine: false },
+      { label: '2', isMine: false },
+      { label: '1', isMine: false },
+      { label: '5', isMine: false }
+    ];
     let balance = 0;
     let bonusSettledForRound = false;
     let soundEnabled = true;
@@ -336,21 +380,45 @@
       document.querySelectorAll('.chip-coin').forEach(c => c.classList.toggle('selected', Number(c.dataset.chip) === selectedChip));
     }
     function getTotalBet() { return Object.values(betsByZone).reduce((a, b) => a + Number(b || 0), 0); }
+    function setSpinControlsLocked(locked) {
+      const panel = document.getElementById('bettingPanel');
+      if (panel) panel.classList.toggle('locked-spin', locked);
+      document.querySelectorAll('.chip-coin, .ctrl-action-btn').forEach(btn => { btn.disabled = locked; });
+    }
     function refreshBetBadges(hitZoneId) {
-      let sum = 0; Object.keys(betsByZone).forEach(z => { sum += Number(betsByZone[z] || 0); });
+      let sum = 0;
+      let maxPot = 0;
+      Object.keys(betsByZone).forEach(z => {
+        const val = Number(betsByZone[z] || 0);
+        sum += val;
+        const m = ZONE_MULT_PREVIEW[z] || 1;
+        if (val * m > maxPot) maxPot = val * m;
+      });
       document.getElementById('totalBetSum').textContent = sum.toFixed(0);
+      document.getElementById('potentialHint').textContent = `Потенциал: до ${maxPot.toFixed(0)} ₽`;
       document.querySelectorAll('.bet-zone-card').forEach(card => {
-        const z = card.dataset.zone; const val = Number(betsByZone[z] || 0);
+        const z = card.dataset.zone;
+        const val = Number(betsByZone[z] || 0);
         const badge = document.getElementById('badge-' + z);
+        const stack = document.getElementById('stack-' + z);
         card.classList.toggle('has-bet', val > 0);
         card.classList.toggle('hit-zone', Boolean(hitZoneId && hitZoneId === z));
-        if (badge) { badge.style.display = val > 0 ? 'inline-block' : 'none'; badge.textContent = val + ' ₽'; }
+        if (badge) {
+          badge.style.display = val > 0 ? 'inline-block' : 'none';
+          badge.textContent = val + ' ₽';
+        }
+        if (stack) {
+          const arr = chipsByZone[z] || [];
+          stack.innerHTML = arr.slice(-4).map(den => `<span class="placed-mini-chip c-${den}">${den}</span>`).join('');
+        }
       });
     }
     function placeChip(zone) {
       if (roundPhase === 'spinning') { document.getElementById('roundBanner').textContent = 'Ставки закрыты — идёт прокрут'; return; }
       if (balance > 0 && getTotalBet() + selectedChip > balance) { document.getElementById('roundBanner').textContent = 'Недостаточно средств на балансе'; return; }
       betsByZone[zone] = Math.min(200, Number(betsByZone[zone] || 0) + selectedChip);
+      if (!chipsByZone[zone]) chipsByZone[zone] = [];
+      chipsByZone[zone].push(selectedChip);
       refreshBetBadges();
     }
     function repeatLastBets() {
@@ -358,6 +426,8 @@
       const lastSum = Object.values(lastPlacedBets).reduce((a, b) => a + Number(b || 0), 0);
       if (balance > 0 && lastSum > balance) { document.getElementById('roundBanner').textContent = 'Недостаточно средств для повтора ставки'; return; }
       betsByZone = Object.assign({}, lastPlacedBets);
+      chipsByZone = {};
+      Object.keys(betsByZone).forEach(z => { chipsByZone[z] = [betsByZone[z]]; });
       refreshBetBadges();
     }
     function doubleCurrentBets() {
@@ -365,15 +435,22 @@
       const curSum = getTotalBet();
       if (curSum <= 0) return;
       if (balance > 0 && curSum * 2 > balance) { document.getElementById('roundBanner').textContent = 'Недостаточно средств для x2'; return; }
-      Object.keys(betsByZone).forEach(z => { betsByZone[z] = Math.min(200, Number(betsByZone[z] || 0) * 2); });
+      Object.keys(betsByZone).forEach(z => {
+        betsByZone[z] = Math.min(200, Number(betsByZone[z] || 0) * 2);
+        if (chipsByZone[z] && chipsByZone[z].length) chipsByZone[z].push(betsByZone[z]);
+      });
       refreshBetBadges();
     }
-    function clearAllBets() { if (roundPhase !== 'spinning') { betsByZone = {}; refreshBetBadges(); } }
+    function clearAllBets() {
+      if (roundPhase !== 'spinning') { betsByZone = {}; chipsByZone = {}; refreshBetBadges(); }
+    }
     function renderHistoryBar() {
       const el = document.getElementById('liveHistoryGrid'); if (!el) return;
-      el.innerHTML = historyList.slice(0, 18).map(lbl => {
+      el.innerHTML = historyList.slice(0, 18).map(item => {
+        const lbl = typeof item === 'string' ? item : item.label;
+        const isMine = typeof item === 'object' && item.isMine;
         let cls = 'lh-bonus'; if (lbl === '1') cls = 'lh-1'; else if (lbl === '2') cls = 'lh-2'; else if (lbl === '5') cls = 'lh-5'; else if (lbl === '10') cls = 'lh-10';
-        return `<span class="lh-pill ${cls}">${lbl}</span>`;
+        return `<span class="lh-pill ${cls} ${isMine ? 'my-bet-mark' : '\}">${lbl}</span>`;
       }).join('');
     }
     function drawWheelScene() {
@@ -404,9 +481,13 @@
         gloss.addColorStop(0.5, 'rgba(255,255,255,0.04)');
         gloss.addColorStop(1, 'rgba(0,0,0,0.22)');
         ctx.fillStyle = gloss; ctx.fill();
-        ctx.lineWidth = i === highlightedSegIdx ? 4 : 1.2;
-        ctx.strokeStyle = i === highlightedSegIdx ? '#ffffff' : 'rgba(255, 255, 255, 0.38)';
-        ctx.stroke();
+        if (i === highlightedSegIdx) {
+          ctx.save(); ctx.fillStyle = 'rgba(255, 255, 255, 0.24)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#ffffff'; ctx.stroke(); ctx.restore();
+        } else if (i === pointerSegIdx && roundPhase === 'spinning') {
+          ctx.save(); ctx.fillStyle = 'rgba(255, 240, 170, 0.16)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffd982'; ctx.stroke(); ctx.restore();
+        } else {
+          ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)'; ctx.stroke();
+        }
         const labelR = seg.isBonus ? (outerR + innerR) * 0.56 : numR;
         const tx = cx + Math.cos(midA) * labelR;
         const ty = cy + Math.sin(midA) * labelR;
@@ -450,8 +531,9 @@
       const dAngle = wheelAngle - prevWheelAngle;
       prevWheelAngle = wheelAngle;
       const omega = dt > 0 ? dAngle / dt : 0;
+      const normTop = (((-wheelAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      pointerSegIdx = Math.floor((normTop / STEP_RAD) % N_SEGS);
       if (Math.abs(dAngle) > 0.000001) {
-        const normTop = (((-wheelAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         const relInStep = (((normTop + STEP_RAD / 2) % STEP_RAD) + STEP_RAD) % STEP_RAD;
         const distToPeg = Math.min(relInStep, STEP_RAD - relInStep);
         const pegZone = STEP_RAD * 0.55;
@@ -475,7 +557,9 @@
     }
     function showOutcomeWithWin(seg, winVal, coeffVal) {
       const comboEl = document.getElementById('winComboBanner');
+      const arenaEl = document.getElementById('wheelArena');
       const hitTxt = seg.isBonus ? `Сектор «${seg.label}»` : `Число ${seg.label}x`;
+      if (arenaEl) { arenaEl.classList.add('rim-flash'); setTimeout(() => arenaEl.classList.remove('rim-flash'), 900); }
       clearTimeout(winBannerTimeout);
       if (winVal > 0) {
         comboEl.textContent = `Поздравляем! Выпало ${hitTxt} • Выигрыш +${Number(winVal).toFixed(2)} ₽ (${Number(coeffVal || 1).toFixed(2)}x)`;
@@ -543,10 +627,12 @@
     }
     async function runLiveRoundSpin() {
       roundPhase = 'spinning'; bonusSettledForRound = false;
+      setSpinControlsLocked(true);
       clearOutcomeState();
       const totalBet = getTotalBet();
       if (totalBet > 0) lastPlacedBets = Object.assign({}, betsByZone);
       document.getElementById('arenaTimerBar').textContent = 'Колесо вращается';
+      document.getElementById('arenaTimerFill').style.width = '100%';
       document.getElementById('roundBanner').textContent = 'Раунд начался — колесо в движении!';
       const zonesPicked = Object.keys(betsByZone).filter(z => Number(betsByZone[z] || 0) > 0);
       const chosenZone = zonesPicked[0] || '1';
@@ -586,9 +672,12 @@
         if (p < 1) {
           requestAnimationFrame(frame);
         } else {
-          wheelAngle = baseEndAngle; flapperAngle = 0; flapperVel = 0; highlightedSegIdx = targetIdx; drawWheelScene();
+          wheelAngle = baseEndAngle; flapperAngle = 0; flapperVel = 0; highlightedSegIdx = targetIdx; pointerSegIdx = targetIdx; drawWheelScene();
           document.getElementById('cameraRig').classList.remove('zoomed');
-          const landedSeg = WHEEL_54[targetIdx]; historyList.unshift(landedSeg.label); renderHistoryBar();
+          const landedSeg = WHEEL_54[targetIdx];
+          const hadAnyBet = totalBet > 0;
+          historyList.unshift({ label: landedSeg.label, isMine: hadAnyBet });
+          renderHistoryBar();
           refreshBetBadges(landedSeg.id);
           const winVal = apiOutcome && apiOutcome.ok ? Number(apiOutcome.win || 0) : 0;
           const coeffVal = apiOutcome && apiOutcome.ok ? Number(apiOutcome.coeff || 0) : 0;
@@ -601,7 +690,9 @@
           } else {
             document.getElementById('roundBanner').textContent = `Выпал сектор «${landedSeg.label}» — следующий раунд через 15 сек`;
           }
-          betsByZone = {}; refreshBetBadges(landedSeg.id); roundPhase = 'countdown'; countdownSec = 15.0;
+          betsByZone = {}; chipsByZone = {}; refreshBetBadges(landedSeg.id);
+          setSpinControlsLocked(false);
+          roundPhase = 'countdown'; countdownSec = 15.0;
         }
       }
       requestAnimationFrame(frame);
@@ -610,6 +701,9 @@
       if (roundPhase === 'countdown') {
         countdownSec = Math.max(0, +(countdownSec - 0.1).toFixed(1));
         document.getElementById('arenaTimerBar').textContent = `Ожидание ставок: ${countdownSec.toFixed(1)}с`;
+        const pct = Math.max(0, Math.min(100, (countdownSec / 15.0) * 100));
+        const fillEl = document.getElementById('arenaTimerFill');
+        if (fillEl) fillEl.style.width = pct.toFixed(1) + '%';
         if (countdownSec <= 0) runLiveRoundSpin();
       }
     }, 100);
