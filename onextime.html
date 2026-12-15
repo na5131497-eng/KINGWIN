@@ -3,279 +3,438 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#08060e" />
+  <meta name="theme-color" content="#07050d" />
   <link rel="icon" type="image/jpeg" href="favicon.jpg">
   <link rel="apple-touch-icon" href="favicon.jpg">
   <title>ONEX — ONEX TIME</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Montserrat:wght@700;800;900&family=Inter:wght@500;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Montserrat:wght@600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap');
     :root {
-      --bg: #08060e;
-      --panel: #13101f;
-      --card: #1a152b;
-      --border: rgba(212, 168, 83, 0.34);
+      --bg: #07050d;
+      --panel: #120e1e;
+      --card: #1a142d;
+      --border: rgba(229, 184, 92, 0.36);
       --gold: #e5b85c;
       --gold-b: #ffd982;
-      --muted: #9b93b3;
-      --text: #f3effa;
+      --purple: #8b5cf6;
+      --text: #f4effc;
+      --muted: #9b92b5;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
-      background: radial-gradient(circle at 50% 0%, #241342 0%, var(--bg) 68%);
+      background: var(--bg);
       color: var(--text);
       font-family: 'Inter', sans-serif;
       min-height: 100dvh;
-      padding: 12px 12px 36px;
+      padding: calc(8px + var(--safe-top)) 10px calc(32px + var(--safe-bottom));
+      overflow-x: clip;
     }
-    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
     .topbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      background: rgba(19, 16, 31, 0.95); border: 1px solid var(--border);
-      border-radius: 14px; padding: 10px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(18, 14, 30, 0.95); border: 1px solid var(--border);
+      border-radius: 14px; padding: 8px 12px;
     }
+    .top-left { display: flex; align-items: center; gap: 10px; }
     .back-btn {
       text-decoration: none; color: var(--gold-b); font-weight: 800; font-size: 13px;
-      padding: 6px 11px; border-radius: 10px; background: rgba(212, 168, 83, 0.12);
+      padding: 6px 11px; border-radius: 10px; background: rgba(229, 184, 92, 0.12);
       border: 1px solid var(--border);
     }
-    .title { font-family: 'Cinzel', serif; font-size: 16px; font-weight: 900; color: var(--gold-b); letter-spacing: 1px; }
-    .bal-box {
-      background: #0d0a17; border: 1px solid var(--border); border-radius: 10px;
-      padding: 6px 11px; font-weight: 800; font-size: 13px; color: var(--gold-b);
+    .brand-title {
+      font-family: 'Cinzel', serif; font-size: 16px; font-weight: 900; letter-spacing: 1.5px;
+      background: linear-gradient(180deg, #fff5d6, #e5b85c 60%, #a57018);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    .stage {
-      background: linear-gradient(180deg, #171229 0%, #0d0a18 100%);
-      border: 1px solid var(--border); border-radius: 18px; padding: 16px 12px 18px;
-      display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative;
+    .top-status-pill {
+      background: rgba(139, 92, 246, 0.16); border: 1px solid rgba(192, 132, 252, 0.4);
+      color: #ede9fe; font-size: 11.5px; font-weight: 800; padding: 5px 11px;
+      border-radius: 99px; white-space: nowrap; font-variant-numeric: tabular-nums;
     }
-    .top-boost-banner {
-      background: rgba(139, 92, 246, 0.16); border: 1px solid rgba(192, 132, 252, 0.45);
-      color: #f3e8ff; border-radius: 11px; padding: 7px 12px; font-size: 12px; font-weight: 700;
-      text-align: center; width: 100%;
+    .wallet-pill {
+      display: flex; align-items: center;
+      background: linear-gradient(135deg, rgba(40, 28, 66, 0.96), rgba(16, 12, 28, 0.98));
+      border: 1.5px solid rgba(253, 224, 71, 0.52); border-radius: 12px;
+      padding: 3px 4px 3px 10px; gap: 8px;
     }
-    .wheel-wrap { position: relative; width: 250px; height: 250px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
-    .pointer {
-      position: absolute; top: -8px; left: 50%; transform: translateX(-50%); z-index: 6;
-      width: 0; height: 0; border-left: 13px solid transparent; border-right: 13px solid transparent;
-      border-top: 24px solid var(--gold-b); filter: drop-shadow(0 3px 8px rgba(0,0,0,0.8));
+    .bal-val { font-family: 'Montserrat', sans-serif; font-size: 13px; font-weight: 800; color: var(--gold-b); white-space: nowrap; }
+    .plus-btn {
+      width: 28px; height: 28px; border-radius: 8px; border: none;
+      background: linear-gradient(135deg, #f59e0b, #b45309);
+      color: #fff; font-size: 18px; font-weight: 800; cursor: pointer;
     }
-    #wheelCanvas { width: 240px; height: 240px; border-radius: 50%; border: 3px solid var(--gold); box-shadow: 0 0 28px rgba(139,92,246,0.45); }
-    .res-box { font-family: 'Montserrat', sans-serif; font-size: 14px; font-weight: 800; color: var(--gold-b); min-height: 22px; text-align: center; }
-    .zones-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-    .zone-btn {
-      background: var(--card); border: 1px solid rgba(255,255,255,0.1); border-radius: 11px;
-      padding: 9px 6px; color: #fff; font-weight: 800; font-size: 12px; cursor: pointer;
-      display: flex; flex-direction: column; align-items: center; gap: 2px;
+    .wheel-arena {
+      position: relative; background: #090710; border: 1.5px solid var(--border);
+      border-radius: 18px; padding: 14px 10px 16px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; overflow: hidden; min-height: 360px;
     }
-    .zone-btn.active { border-color: var(--gold-b); background: rgba(217, 119, 6, 0.24); color: var(--gold-b); }
-    .zone-btn small { font-size: 10px; color: var(--muted); font-weight: 600; }
-    .ctrl-card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .ctrl-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
-    .inp {
-      width: 100%; background: #0b0813; border: 1px solid rgba(255,255,255,0.14);
-      border-radius: 11px; padding: 11px 12px; color: #fff; font-size: 15px; font-weight: 800; outline: none;
+    .top-slot-overlay {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      margin-bottom: 8px; z-index: 6; background: rgba(14, 10, 24, 0.9);
+      border: 1px solid rgba(229, 184, 92, 0.45); border-radius: 12px; padding: 6px 14px;
     }
-    .spin-btn {
-      width: 100%; border: 1px solid rgba(255,224,150,0.6); border-radius: 12px;
-      background: linear-gradient(135deg, #d97706, #b45309); color: #fff;
-      font-family: 'Montserrat', sans-serif; font-size: 14px; font-weight: 900; cursor: pointer; padding: 12px;
+    .top-slot-txt { font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 800; color: var(--gold-b); }
+    .camera-rig {
+      position: relative; width: 320px; height: 320px; display: flex;
+      align-items: center; justify-content: center; transform: scale(1);
+      transform-origin: 50% 4%; transition: transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
     }
-    .spin-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .q-btn { background: #1e1930; border: 1px solid rgba(255,255,255,0.08); color: #e6dff5; border-radius: 9px; padding: 7px 4px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .camera-rig.zoomed { transform: scale(1.36); }
+    #wheelCanvas { width: 312px; height: 312px; border-radius: 50%; display: block; box-shadow: 0 10px 36px rgba(0, 0, 0, 0.85); }
+    .center-emblem {
+      position: absolute; width: 78px; height: 78px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ffe699, #b45309 62%, #241038 100%);
+      border: 2.5px solid #fff3cc; box-shadow: 0 0 24px rgba(229, 184, 92, 0.65);
+      z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      pointer-events: none; text-align: center;
+    }
+    .center-emblem strong { font-family: 'Cinzel', serif; font-size: 12px; font-weight: 900; color: #160c02; line-height: 1.05; letter-spacing: 0.6px; }
+    .center-emblem span { font-family: 'Montserrat', sans-serif; font-size: 8.5px; font-weight: 900; color: #2b1202; letter-spacing: 0.8px; }
+    .round-banner { margin-top: 8px; font-family: 'Montserrat', sans-serif; font-size: 13px; font-weight: 800; color: var(--gold-b); text-align: center; z-index: 6; min-height: 22px; }
+    .betting-panel { background: rgba(14, 11, 22, 0.96); border: 1.5px solid var(--border); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .bet-grid-main { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+    @media (max-width: 560px) { .bet-grid-main { grid-template-columns: repeat(2, 1fr); } }
+    .bet-zone-card {
+      position: relative; border-radius: 10px; padding: 9px 8px; min-height: 64px;
+      cursor: pointer; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 2px; border: 1.5px solid rgba(255, 255, 255, 0.16);
+      transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease; user-select: none;
+    }
+    .bet-zone-card:active { transform: scale(0.97); }
+    .bet-zone-card.has-bet { border-color: var(--gold-b); box-shadow: 0 0 16px rgba(255, 217, 130, 0.35); }
+    .z-1 { background: linear-gradient(180deg, #1d4ed8, #1e3a8a); }
+    .z-2 { background: linear-gradient(180deg, #eab308, #a16207); color: #140d02; }
+    .z-5 { background: linear-gradient(180deg, #db2777, #9d174d); }
+    .z-10 { background: linear-gradient(180deg, #7c3aed, #5b21b6); }
+    .z-pechat { background: linear-gradient(180deg, #0284c7, #0369a1); }
+    .z-ohota { background: linear-gradient(180deg, #dc2626, #991b1b); }
+    .z-grim { background: linear-gradient(180deg, #9333ea, #581c87); }
+    .z-onextime { background: linear-gradient(180deg, #ea580c, #9a3412); }
+    .z-title { font-family: 'Montserrat', sans-serif; font-size: 14px; font-weight: 900; letter-spacing: 0.4px; }
+    .z-sub { font-size: 9.5px; font-weight: 700; opacity: 0.9; }
+    .z-chip-badge { margin-top: 3px; background: rgba(9, 7, 14, 0.88); border: 1px solid var(--gold-b); color: var(--gold-b); font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 900; padding: 2px 8px; border-radius: 99px; }
+    .panel-bottom-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+    .chips-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .chip-coin {
+      width: 34px; height: 34px; border-radius: 50%; border: 2.5px dashed #fff3cc;
+      font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 900; color: #fff;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6); transition: transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    .chip-coin.selected { transform: translateY(-3px) scale(1.08); box-shadow: 0 0 14px rgba(255, 217, 130, 0.85); border-style: solid; }
+    .c-1 { background: radial-gradient(circle at 35% 30%, #60a5fa, #1d4ed8); }
+    .c-5 { background: radial-gradient(circle at 35% 30%, #f87171, #b91c1c); }
+    .c-10 { background: radial-gradient(circle at 35% 30%, #4ade80, #15803d); }
+    .c-25 { background: radial-gradient(circle at 35% 30%, #c084fc, #6d28d9); }
+    .c-100 { background: radial-gradient(circle at 35% 30%, #fde047, #b45309); color: #160c02; }
+    .ctrl-action-btn { background: #231c38; border: 1px solid rgba(229, 184, 92, 0.35); color: #f3effa; border-radius: 9px; padding: 6px 10px; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .total-bet-box { font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 800; color: var(--gold-b); }
+    .live-history-grid { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; padding-top: 4px; }
+    .live-history-grid::-webkit-scrollbar { display: none; }
+    .lh-pill { flex: 0 0 auto; min-width: 30px; height: 26px; padding: 0 7px; border-radius: 7px; font-family: 'Montserrat', sans-serif; font-size: 10.5px; font-weight: 900; display: inline-flex; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, 0.14); }
+    .lh-1 { background: #1d4ed8; color: #fff; }
+    .lh-2 { background: #eab308; color: #140d02; }
+    .lh-5 { background: #db2777; color: #fff; }
+    .lh-10 { background: #7c3aed; color: #fff; }
+    .lh-bonus { background: linear-gradient(135deg, #f59e0b, #9333ea); color: #fff; border-color: var(--gold-b); }
+    .bonus-ov { position: fixed; inset: 0; background: rgba(5, 3, 12, 0.86); backdrop-filter: blur(8px); z-index: 2500; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .bonus-ov.open { display: flex; }
+    .bonus-card { width: 100%; max-width: 400px; background: radial-gradient(circle at 50% 10%, #2d1654 0%, #0f0b1c 82%); border: 1.5px solid var(--gold-b); border-radius: 22px; padding: 20px 16px; text-align: center; box-shadow: 0 0 48px rgba(139, 92, 246, 0.55); }
+    .bonus-card h3 { font-family: 'Cinzel', serif; font-size: 18px; color: var(--gold-b); margin-bottom: 6px; }
+    .bonus-card p { font-size: 12.5px; color: #e2daf5; margin-bottom: 12px; line-height: 1.45; }
+    .pick-cards-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+    .pick-rune-btn { background: #1d1633; border: 1.5px solid var(--border); border-radius: 12px; padding: 12px 6px; color: var(--gold-b); font-family: 'Montserrat', sans-serif; font-size: 13px; font-weight: 900; cursor: pointer; }
+    .pick-rune-btn.picked { background: linear-gradient(135deg, #15803d, #22c55e); color: #fff; border-color: #86efac; }
+    .close-bonus-btn { width: 100%; border: 1px solid rgba(255, 224, 150, 0.6); border-radius: 12px; background: linear-gradient(135deg, #d97706, #b45309); color: #fff; font-family: 'Montserrat', sans-serif; font-size: 13px; font-weight: 900; padding: 11px; cursor: pointer; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header class="topbar">
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div class="top-left">
         <a href="index.html" class="back-btn">‹ Назад</a>
-        <div class="title">ONEX TIME</div>
+        <div class="brand-title">ONEX TIME</div>
       </div>
-      <div class="bal-box"><span id="balVal">0.00</span> ₽</div>
+      <div class="top-status-pill" id="roundStatusPill">Ставки: 15.0с</div>
+      <div class="wallet-pill">
+        <span class="bal-val" id="balVal">0.00 ₽</span>
+        <button type="button" class="plus-btn" onclick="goDeposit()" title="Пополнить">+</button>
+      </div>
     </header>
-
-    <section class="stage">
-      <div class="top-boost-banner" id="boostBanner">Бонус сектора: ожидает вращения</div>
-      <div class="wheel-wrap">
-        <div class="pointer"></div>
-        <canvas id="wheelCanvas" width="240" height="240"></canvas>
+    <section class="wheel-arena">
+      <div class="top-slot-overlay">
+        <span class="top-slot-txt" id="topSlotTxt">ТОП-БУСТ РАУНДА: ОЖИДАНИЕ</span>
       </div>
-      <div class="res-box" id="resBox">Выберите сектор и сделайте ставку (1–200 ₽)</div>
+      <div class="camera-rig" id="cameraRig">
+        <canvas id="wheelCanvas" width="312" height="312"></canvas>
+        <div class="center-emblem"><strong>ONEX</strong><span>TIME</span></div>
+      </div>
+      <div class="round-banner" id="roundBanner">Идёт приём ставок на следующий раунд (15 сек)</div>
     </section>
-
-    <div class="zones-grid" id="zonesGrid">
-      <button type="button" class="zone-btn active" data-zone="x1" onclick="pickZone('x1')"><span>1x</span><small>Частый сектор</small></button>
-      <button type="button" class="zone-btn" data-zone="x2" onclick="pickZone('x2')"><span>2x</span><small>Средний</small></button>
-      <button type="button" class="zone-btn" data-zone="x5" onclick="pickZone('x5')"><span>5x</span><small>Высокий</small></button>
-      <button type="button" class="zone-btn" data-zone="x10" onclick="pickZone('x10')"><span>10x</span><small>Редкий</small></button>
-      <button type="button" class="zone-btn" data-zone="grimoire" onclick="pickZone('grimoire')"><span>ГРИМУАР</span><small>Бонус раунд</small></button>
-      <button type="button" class="zone-btn" data-zone="eclipse" onclick="pickZone('eclipse')"><span>ЗАТМЕНИЕ</span><small>Супер бонус</small></button>
-    </div>
-
-    <section class="ctrl-card">
-      <div class="ctrl-row">
-        <input type="number" class="inp" id="betInput" min="1" max="200" value="25">
-        <button type="button" class="spin-btn" id="spinBtn" onclick="spinWheel()">КРУТИТЬ КОЛЕСО</button>
+    <section class="betting-panel">
+      <div class="bet-grid-main" id="betGrid">
+        <div class="bet-zone-card z-1" data-zone="1" onclick="placeChip('1')"><div class="z-title">1</div><div class="z-sub">Выплата 1x</div><div class="z-chip-badge" id="badge-1" style="display:none;">0 ₽</div></div>
+        <div class="bet-zone-card z-2" data-zone="2" onclick="placeChip('2')"><div class="z-title">2</div><div class="z-sub">Выплата 2x</div><div class="z-chip-badge" id="badge-2" style="display:none;">0 ₽</div></div>
+        <div class="bet-zone-card z-5" data-zone="5" onclick="placeChip('5')"><div class="z-title">5</div><div class="z-sub">Выплата 5x</div><div class="z-chip-badge" id="badge-5" style="display:none;">0 ₽</div></div>
+        <div class="bet-zone-card z-10" data-zone="10" onclick="placeChip('10')"><div class="z-title">10</div><div class="z-sub">Выплата 10x</div><div class="z-chip-badge" id="badge-10" style="display:none;">0 ₽</div></div>
+        <div class="bet-zone-card z-pechat" data-zone="pechat" onclick="placeChip('pechat')"><div class="z-title">ПЕЧАТЬ</div><div class="z-sub">Бонус-бросок</div><div class="z-chip-badge" id="badge-pechat" style="display:none;">0 ₽</div></div>
+        <div class="bet-zone-card z-ohota" data-zone="ohota" onclick="placeChip('ohota')"><div class="z-title">ОХОТА ТЕНЕЙ</div><div class="z-sub">Выбор рун</div><div class="z-chip-badge" id="badge-ohota" style="display:none;">0 ₽</div></div>
+        <div class="bet-zone-card z-grim" data-zone="grim" onclick="placeChip('grim')"><div class="z-title">ГРИМУАР</div><div class="z-sub">Скрижали множителей</div><div class="z-chip-badge" id="badge-grim" style="display:none;">0 ₽</div></div>
+        <div class="bet-zone-card z-onextime" data-zone="onextime" onclick="placeChip('onextime')"><div class="z-title">ONEX TIME</div><div class="z-sub">Супер-колесо</div><div class="z-chip-badge" id="badge-onextime" style="display:none;">0 ₽</div></div>
       </div>
-      <div class="quick-row">
-        <button type="button" class="q-btn" onclick="setBet(10)">10 ₽</button>
-        <button type="button" class="q-btn" onclick="setBet(25)">25 ₽</button>
-        <button type="button" class="q-btn" onclick="setBet(100)">100 ₽</button>
-        <button type="button" class="q-btn" onclick="setBet(200)">Макс 200</button>
+      <div class="panel-bottom-bar">
+        <div class="chips-row">
+          <button type="button" class="chip-coin c-1 selected" data-chip="1" onclick="selectChip(1)">1</button>
+          <button type="button" class="chip-coin c-5" data-chip="5" onclick="selectChip(5)">5</button>
+          <button type="button" class="chip-coin c-10" data-chip="10" onclick="selectChip(10)">10</button>
+          <button type="button" class="chip-coin c-25" data-chip="25" onclick="selectChip(25)">25</button>
+          <button type="button" class="chip-coin c-100" data-chip="100" onclick="selectChip(100)">100</button>
+          <button type="button" class="ctrl-action-btn" onclick="clearAllBets()">Очистить</button>
+        </div>
+        <div class="total-bet-box">Ставка: <span id="totalBetSum">0</span> ₽</div>
       </div>
+      <div class="live-history-grid" id="liveHistoryGrid"></div>
     </section>
   </div>
-
+  <div class="bonus-ov" id="bonusModal" onclick="closeBonusModal()">
+    <div class="bonus-card" onclick="event.stopPropagation()">
+      <h3 id="bonusTitle">БОНУСНЫЙ РАУНД</h3>
+      <p id="bonusDesc">Выберите одну из скрытых рун, чтобы открыть множитель раунда:</p>
+      <div class="pick-cards-grid" id="bonusCardsGrid"></div>
+      <div id="bonusResultLine" style="font-family:'Montserrat',sans-serif;font-size:15px;font-weight:900;color:#4ade80;margin-bottom:12px;"></div>
+      <button type="button" class="close-bonus-btn" onclick="closeBonusModal()">ЗАБРАТЬ И ПРОДОЛЖИТЬ</button>
+    </div>
+  </div>
   <script>
-    const SEGS = [
-      { id: 'x1', label: '1x', color: '#2b2345' },
-      { id: 'x2', label: '2x', color: '#4c1d95' },
-      { id: 'x5', label: '5x', color: '#9f1239' },
-      { id: 'grimoire', label: 'ГРИМУАР', color: '#b45309' },
-      { id: 'x1', label: '1x', color: '#2b2345' },
-      { id: 'x10', label: '10x', color: '#6d28d9' },
-      { id: 'x2', label: '2x', color: '#4c1d95' },
-      { id: 'eclipse', label: 'ЗАТМЕНИЕ', color: '#d97706' }
+    const WHEEL_54 = [
+      { id: 'onextime', label: 'ONEX TIME', isBonus: true,  color: '#ea580c' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: '5',        label: '5',         isBonus: false, color: '#db2777' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '2',        label: '2',         isBonus: false, color: '#eab308' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: 'pechat',   label: 'ПЕЧАТЬ',    isBonus: true,  color: '#0284c7' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '2',        label: '2',         isBonus: false, color: '#ca8a04' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: '5',        label: '5',         isBonus: false, color: '#be185d' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: 'ohota',    label: 'ОХОТА',     isBonus: true,  color: '#dc2626' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: '10',       label: '10',        isBonus: false, color: '#7c3aed' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '2',        label: '2',         isBonus: false, color: '#eab308' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: 'grim',     label: 'ГРИМУАР',   isBonus: true,  color: '#9333ea' },
+      { id: '2',        label: '2',         isBonus: false, color: '#ca8a04' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '5',        label: '5',         isBonus: false, color: '#db2777' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: '2',        label: '2',         isBonus: false, color: '#eab308' },
+      { id: 'pechat',   label: 'ПЕЧАТЬ',    isBonus: true,  color: '#0284c7' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '10',       label: '10',        isBonus: false, color: '#6d28d9' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: '2',        label: '2',         isBonus: false, color: '#ca8a04' },
+      { id: '5',        label: '5',         isBonus: false, color: '#be185d' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '2',        label: '2',         isBonus: false, color: '#eab308' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: 'grim',     label: 'ГРИМУАР',   isBonus: true,  color: '#9333ea' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '5',        label: '5',         isBonus: false, color: '#db2777' },
+      { id: '2',        label: '2',         isBonus: false, color: '#ca8a04' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: '10',       label: '10',        isBonus: false, color: '#7c3aed' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: 'pechat',   label: 'ПЕЧАТЬ',    isBonus: true,  color: '#0284c7' },
+      { id: '2',        label: '2',         isBonus: false, color: '#eab308' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: '5',        label: '5',         isBonus: false, color: '#be185d' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '2',        label: '2',         isBonus: false, color: '#ca8a04' },
+      { id: 'ohota',    label: 'ОХОТА',     isBonus: true,  color: '#dc2626' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: '10',       label: '10',        isBonus: false, color: '#6d28d9' },
+      { id: '1',        label: '1',         isBonus: false, color: '#3b82f6' },
+      { id: '2',        label: '2',         isBonus: false, color: '#eab308' },
+      { id: '5',        label: '5',         isBonus: false, color: '#db2777' },
+      { id: '1',        label: '1',         isBonus: false, color: '#2563eb' },
+      { id: 'pechat',   label: 'ПЕЧАТЬ',    isBonus: true,  color: '#0284c7' }
     ];
-    let selectedZone = 'x1';
-    let curAngle = 0;
-    let spinning = false;
+    const N_SEGS = WHEEL_54.length;
+    const STEP_RAD = (Math.PI * 2) / N_SEGS;
+    let selectedChip = 5;
+    let betsByZone = {};
+    let wheelAngle = 0;
+    let pointerDeflection = 0;
+    let lastPegIdx = -1;
+    let roundPhase = 'countdown';
+    let countdownSec = 15.0;
+    let activeBoostMult = 1;
+    let historyList = ['2', '1', 'ГРИМУАР', '5', '1', '2', 'ПЕЧАТЬ', '1', '10', '2', '1', '5'];
     let balance = 0;
-
+    let bonusSettledForRound = false;
     function getTok() {
-      try {
-        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-        return localStorage.getItem('onex_session_token') || st.sessionToken || '';
-      } catch (e) { return ''; }
+      try { const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}'); return localStorage.getItem('onex_session_token') || st.sessionToken || ''; } catch (e) { return ''; }
     }
-
+    function goDeposit() {
+      try { localStorage.setItem('onex_open_deposit_on_home', '1'); } catch (e) {}
+      window.location.href = 'index.html';
+    }
     function syncBal(u) {
       if (!u) return;
       balance = Number(u.realBalance || 0) + Number(u.bonusBalance || 0);
-      document.getElementById('balVal').textContent = balance.toFixed(2);
-      try {
-        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-        st.realBalance = Number(u.realBalance || 0);
-        st.bonusBalance = Number(u.bonusBalance || 0);
-        localStorage.setItem('onex_state_v3', JSON.stringify(st));
-      } catch (e) {}
+      document.getElementById('balVal').textContent = balance.toFixed(2) + ' ₽';
+      try { const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}'); st.realBalance = Number(u.realBalance || 0); st.bonusBalance = Number(u.bonusBalance || 0); localStorage.setItem('onex_state_v3', JSON.stringify(st)); } catch (e) {}
     }
-
     async function loadMe() {
-      const tok = getTok();
-      if (!tok) return;
-      try {
-        const d = await fetch('/api/me', { headers: { 'x-session-token': tok } }).then(r => r.json());
-        if (d && d.ok && d.user) syncBal(d.user);
-      } catch (e) {}
+      const tok = getTok(); if (!tok) return;
+      try { const d = await fetch('/api/me', { headers: { 'x-session-token': tok } }).then(r => r.json()); if (d && d.ok && d.user) syncBal(d.user); } catch (e) {}
     }
-
-    function drawWheel(angle) {
-      const c = document.getElementById('wheelCanvas');
-      const ctx = c.getContext('2d');
-      const cx = c.width / 2, cy = c.height / 2, r = c.width / 2 - 4;
-      ctx.clearRect(0, 0, c.width, c.height);
-      const step = (Math.PI * 2) / SEGS.length;
-      SEGS.forEach((s, i) => {
-        const a0 = angle + i * step - Math.PI / 2 - step / 2;
-        const a1 = a0 + step;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, r, a0, a1);
-        ctx.closePath();
-        ctx.fillStyle = s.color;
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = 'rgba(255,217,130,0.45)';
-        ctx.stroke();
-
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(a0 + step / 2);
-        ctx.fillStyle = '#ffd982';
-        ctx.font = '800 12px Montserrat, sans-serif';
-        ctx.textAlign = 'right';
-        ctx.fillText(s.label, r - 12, 4);
-        ctx.restore();
+    function selectChip(val) {
+      selectedChip = Number(val || 1);
+      document.querySelectorAll('.chip-coin').forEach(c => c.classList.toggle('selected', Number(c.dataset.chip) === selectedChip));
+    }
+    function getTotalBet() { return Object.values(betsByZone).reduce((a, b) => a + Number(b || 0), 0); }
+    function refreshBetBadges() {
+      let sum = 0; Object.keys(betsByZone).forEach(z => { sum += Number(betsByZone[z] || 0); });
+      document.getElementById('totalBetSum').textContent = sum.toFixed(0);
+      document.querySelectorAll('.bet-zone-card').forEach(card => {
+        const z = card.dataset.zone; const val = Number(betsByZone[z] || 0);
+        const badge = document.getElementById('badge-' + z);
+        card.classList.toggle('has-bet', val > 0);
+        if (badge) { badge.style.display = val > 0 ? 'inline-block' : 'none'; badge.textContent = val + ' ₽'; }
       });
     }
-
-    function pickZone(z) {
-      if (spinning) return;
-      selectedZone = z;
-      document.querySelectorAll('.zone-btn').forEach(b => b.classList.toggle('active', b.dataset.zone === z));
+    function placeChip(zone) { if (roundPhase !== 'spinning') { betsByZone[zone] = Math.min(200, Number(betsByZone[zone] || 0) + selectedChip); refreshBetBadges(); } }
+    function clearAllBets() { if (roundPhase !== 'spinning') { betsByZone = {}; refreshBetBadges(); } }
+    function renderHistoryBar() {
+      const el = document.getElementById('liveHistoryGrid'); if (!el) return;
+      el.innerHTML = historyList.slice(0, 18).map(lbl => {
+        let cls = 'lh-bonus'; if (lbl === '1') cls = 'lh-1'; else if (lbl === '2') cls = 'lh-2'; else if (lbl === '5') cls = 'lh-5'; else if (lbl === '10') cls = 'lh-10';
+        return `<span class="lh-pill ${cls}">${lbl}</span>`;
+      }).join('');
     }
-
-    function setBet(v) {
-      document.getElementById('betInput').value = Math.max(1, Math.min(200, Number(v || 1)));
+    function drawWheelScene() {
+      const c = document.getElementById('wheelCanvas'); const ctx = c.getContext('2d');
+      const W = c.width, H = c.height, cx = W / 2, cy = H / 2, outerR = W / 2 - 12, innerR = 38;
+      ctx.clearRect(0, 0, W, H);
+      ctx.beginPath(); ctx.arc(cx, cy, outerR + 7, 0, Math.PI * 2); ctx.fillStyle = '#241838'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ffd982'; ctx.stroke();
+      for (let i = 0; i < N_SEGS; i++) {
+        const seg = WHEEL_54[i]; const a0 = wheelAngle + i * STEP_RAD - Math.PI / 2 - STEP_RAD / 2; const a1 = a0 + STEP_RAD;
+        ctx.beginPath(); ctx.arc(cx, cy, outerR, a0, a1); ctx.arc(cx, cy, innerR, a1, a0, true); ctx.closePath();
+        ctx.fillStyle = seg.color; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255, 240, 190, 0.35)'; ctx.stroke();
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a0 + STEP_RAD / 2);
+        ctx.fillStyle = seg.isBonus ? '#fff7cc' : '#ffffff';
+        ctx.font = seg.isBonus ? '900 9px Cinzel, serif' : '900 10.5px Montserrat, sans-serif';
+        ctx.textAlign = 'right'; ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 3;
+        ctx.fillText(seg.label, outerR - 8, 3.5); ctx.restore();
+      }
+      for (let i = 0; i < N_SEGS; i++) {
+        const pegAngle = wheelAngle + i * STEP_RAD - Math.PI / 2 - STEP_RAD / 2;
+        const px = cx + Math.cos(pegAngle) * (outerR - 3); const py = cy + Math.sin(pegAngle) * (outerR - 3);
+        ctx.beginPath(); ctx.arc(px, py, 3.4, 0, Math.PI * 2); ctx.fillStyle = '#fff5d6'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = '#78350f'; ctx.stroke();
+      }
+      ctx.save(); ctx.translate(cx, 12); ctx.rotate(pointerDeflection);
+      ctx.beginPath(); ctx.moveTo(-8, -6); ctx.lineTo(8, -6); ctx.lineTo(2.5, 28); ctx.lineTo(-2.5, 28); ctx.closePath();
+      ctx.fillStyle = '#ef4444'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffd982'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -4, 6.5, 0, Math.PI * 2); ctx.fillStyle = '#ffd982'; ctx.fill(); ctx.restore();
     }
-
-    async function spinWheel() {
-      if (spinning) return;
-      const tok = getTok();
-      if (!tok) {
-        document.getElementById('resBox').textContent = 'Войдите в аккаунт на главной странице';
-        return;
+    function updateFlapperPhysics(dt) {
+      const normTop = (((-wheelAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const pegIndex = Math.floor(((normTop + STEP_RAD / 2) % (Math.PI * 2)) / STEP_RAD);
+      if (pegIndex !== lastPegIdx) { lastPegIdx = pegIndex; pointerDeflection = -0.46; }
+      pointerDeflection += (0 - pointerDeflection) * Math.min(1, dt * 16);
+    }
+    function openBonusMiniGame(seg, multVal, winVal) {
+      const modal = document.getElementById('bonusModal');
+      document.getElementById('bonusTitle').textContent = `БОНУС: ${seg.label}`;
+      document.getElementById('bonusDesc').textContent = 'Бонусный раунд активирован! Выберите одну из рун:';
+      document.getElementById('bonusResultLine').textContent = '';
+      const options = [(multVal * 0.75).toFixed(2) + 'x', Number(multVal || 5).toFixed(2) + 'x', (multVal * 1.4).toFixed(2) + 'x'];
+      document.getElementById('bonusCardsGrid').innerHTML = options.map((opt, i) => `<button type="button" class="pick-rune-btn" onclick="revealBonusChoice(this, '${opt}', ${Number(winVal || 0).toFixed(2)})">Руна #${i + 1}</button>`).join('');
+      modal.classList.add('open');
+    }
+    function revealBonusChoice(btn, multStr, winNum) {
+      document.querySelectorAll('.pick-rune-btn').forEach(b => b.classList.remove('picked'));
+      btn.classList.add('picked'); btn.textContent = multStr;
+      document.getElementById('bonusResultLine').textContent = winNum > 0 ? `Итоговый множитель ${multStr} • Выплата +${winNum.toFixed(2)} ₽` : `Множитель ${multStr}`;
+    }
+    function closeBonusModal() { document.getElementById('bonusModal').classList.remove('open'); }
+    async function runLiveRoundSpin() {
+      roundPhase = 'spinning'; bonusSettledForRound = false;
+      activeBoostMult = [1, 1, 2, 2, 3, 5][Math.floor(Math.random() * 6)];
+      document.getElementById('topSlotTxt').textContent = `ТОП-БУСТ РАУНДА: x${activeBoostMult}`;
+      document.getElementById('roundStatusPill').textContent = 'Вращение...';
+      document.getElementById('roundBanner').textContent = 'Колесо раскручивается — следите за стрелкой!';
+      const totalBet = getTotalBet();
+      const zonesPicked = Object.keys(betsByZone).filter(z => Number(betsByZone[z] || 0) > 0);
+      const chosenZone = zonesPicked[0] || '1';
+      const apiZone = chosenZone === 'grim' ? 'grimoire' : (chosenZone === 'onextime' ? 'eclipse' : (chosenZone === '1' ? 'x1' : (chosenZone === '2' ? 'x2' : (chosenZone === '5' ? 'x5' : (chosenZone === '10' ? 'x10' : 'x1')))));
+      let apiOutcome = null; const tok = getTok();
+      if (tok && totalBet > 0) {
+        try { apiOutcome = await fetch('/api/onextime/play', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-session-token': tok }, body: JSON.stringify({ amount: Math.max(1, Math.min(200, totalBet)), zone: apiZone }) }).then(r => r.json()); } catch (e) {}
       }
-      const amt = Number(document.getElementById('betInput').value || 0);
-      if (amt < 1 || amt > 200) {
-        document.getElementById('resBox').textContent = 'Ставка в ONEX TIME от 1 ₽ до 200 ₽';
-        return;
+      let targetIdx = Math.floor(Math.random() * N_SEGS);
+      if (apiOutcome && apiOutcome.ok && apiOutcome.segment) {
+        const matchIndices = [];
+        WHEEL_54.forEach((s, idx) => {
+          const okMatch = (apiOutcome.segment.id === 'x1' && s.id === '1') || (apiOutcome.segment.id === 'x2' && s.id === '2') || (apiOutcome.segment.id === 'x5' && s.id === '5') || (apiOutcome.segment.id === 'x10' && s.id === '10') || (apiOutcome.segment.id === 'grimoire' && s.id === 'grim') || (apiOutcome.segment.id === 'eclipse' && s.id === 'onextime');
+          if (okMatch) matchIndices.push(idx);
+        });
+        if (matchIndices.length) targetIdx = matchIndices[Math.floor(Math.random() * matchIndices.length)];
       }
-      spinning = true;
-      document.getElementById('spinBtn').disabled = true;
-      document.getElementById('resBox').textContent = 'Колесо вращается...';
-
-      const data = await fetch('/api/onextime/play', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-session-token': tok },
-        body: JSON.stringify({ amount: amt, zone: selectedZone })
-      }).then(r => r.json()).catch(() => ({ ok: false, error: 'Ошибка сети' }));
-
-      if (!data || !data.ok) {
-        spinning = false;
-        document.getElementById('spinBtn').disabled = false;
-        document.getElementById('resBox').textContent = (data && data.error) || 'Ошибка';
-        return;
-      }
-
-      const targetIdx = SEGS.findIndex(s => s.id === (data.segment && data.segment.id));
-      const idxSafe = targetIdx >= 0 ? targetIdx : 0;
-      const stepDeg = 360 / SEGS.length;
-      const desiredMod = (360 - idxSafe * stepDeg) % 360;
-      const curMod = ((curAngle * 180 / Math.PI) % 360 + 360) % 360;
-      const deltaDeg = 360 * 4 + ((desiredMod - curMod + 360) % 360);
-      const startAngle = curAngle;
-      const endAngle = curAngle + (deltaDeg * Math.PI / 180);
-      const dur = 2200;
-      const t0 = performance.now();
-
-      document.getElementById('boostBanner').textContent = `Бонус слота: x${data.topBoost || 1} • Выпал сектор ${data.segment.label}`;
-
-      function anim(now) {
-        const p = Math.min(1, (now - t0) / dur);
-        const ease = 1 - Math.pow(1 - p, 3);
-        curAngle = startAngle + (endAngle - startAngle) * ease;
-        drawWheel(curAngle);
-        if (p < 1) {
-          requestAnimationFrame(anim);
-        } else {
-          spinning = false;
-          document.getElementById('spinBtn').disabled = false;
-          if (data.user) syncBal(data.user);
-          if (Number(data.win || 0) > 0) {
-            document.getElementById('resBox').textContent = `Выигрыш: +${Number(data.win).toFixed(2)} ₽ (${Number(data.coeff || 1).toFixed(2)}x)`;
+      const startAngle = wheelAngle;
+      const targetMod = (((-targetIdx * STEP_RAD) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const curMod = ((startAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      let deltaToTarget = targetMod - curMod; if (deltaToTarget < 0) deltaToTarget += Math.PI * 2;
+      const baseEndAngle = startAngle + 8 * Math.PI * 2 + deltaToTarget;
+      const spinDurationMs = 22000; const zoomStartMs = spinDurationMs - 7000;
+      const t0 = performance.now(); let lastT = t0; let zoomedIn = false;
+      const baitMode = Math.random() < 0.65 ? (Math.random() < 0.5 ? 'stop_short' : 'slip_back') : 'none';
+      function frame(now) {
+        const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; const elapsed = now - t0; const p = Math.min(1, elapsed / spinDurationMs);
+        if (elapsed >= zoomStartMs && !zoomedIn) { zoomedIn = true; document.getElementById('cameraRig').classList.add('zoomed'); document.getElementById('roundBanner').textContent = 'Камера приближается — решающие секунды!'; }
+        let eased = 1 - Math.pow(1 - p, 4.2);
+        if (p > 0.85 && p < 0.98) {
+          const baitPhase = (p - 0.85) / 0.13;
+          if (baitMode === 'stop_short') eased -= Math.sin(baitPhase * Math.PI) * 0.008;
+          else if (baitMode === 'slip_back') eased += Math.sin(baitPhase * Math.PI * 1.5) * 0.006;
+        }
+        wheelAngle = startAngle + (baseEndAngle - startAngle) * eased;
+        updateFlapperPhysics(dt); drawWheelScene();
+        if (p < 1) { requestAnimationFrame(frame); } else {
+          wheelAngle = baseEndAngle; pointerDeflection = 0; drawWheelScene();
+          document.getElementById('cameraRig').classList.remove('zoomed');
+          const landedSeg = WHEEL_54[targetIdx]; historyList.unshift(landedSeg.label); renderHistoryBar();
+          const winVal = apiOutcome && apiOutcome.ok ? Number(apiOutcome.win || 0) : 0;
+          const coeffVal = apiOutcome && apiOutcome.ok ? Number(apiOutcome.coeff || 0) : 0;
+          if (apiOutcome && apiOutcome.user) syncBal(apiOutcome.user);
+          if (winVal > 0 && !bonusSettledForRound) {
+            bonusSettledForRound = true;
+            document.getElementById('roundBanner').textContent = `Выпал сектор «${landedSeg.label}» • Выигрыш +${winVal.toFixed(2)} ₽!`;
+            if (landedSeg.isBonus) openBonusMiniGame(landedSeg, coeffVal || 5, winVal);
           } else {
-            document.getElementById('resBox').textContent = `Сектор ${data.segment.label} — без выигрыша по ставке`;
+            document.getElementById('roundBanner').textContent = `Выпал сектор «${landedSeg.label}» — следующий раунд через 15 сек`;
           }
+          betsByZone = {}; refreshBetBadges(); roundPhase = 'countdown'; countdownSec = 15.0;
         }
       }
-      requestAnimationFrame(anim);
+      requestAnimationFrame(frame);
     }
-
-    drawWheel(curAngle);
-    loadMe();
+    setInterval(() => {
+      if (roundPhase === 'countdown') {
+        countdownSec = Math.max(0, +(countdownSec - 0.1).toFixed(1));
+        document.getElementById('roundStatusPill').textContent = `Ставки: ${countdownSec.toFixed(1)}с`;
+        if (countdownSec <= 0) runLiveRoundSpin();
+      }
+    }, 100);
+    (function idleLoop() { if (roundPhase !== 'spinning') drawWheelScene(); requestAnimationFrame(idleLoop); })();
+    renderHistoryBar(); refreshBetBadges(); drawWheelScene(); loadMe();
   </script>
 </body>
 </html>
