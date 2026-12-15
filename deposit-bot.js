@@ -68,6 +68,13 @@ function parseDepositDetails(detailsStr) {
   }
 }
 
+function escHtml(v) {
+  return String(v === undefined || v === null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 function formatTxCardText(tx, user) {
   const isWithdraw = tx.type === 'withdraw';
   const det = !isWithdraw ? parseDepositDetails(tx.details) : null;
@@ -77,31 +84,43 @@ function formatTxCardText(tx, user) {
     rejected: '❌ Отклонён'
   };
   const stLabel = statusMap[tx.status] || tx.status;
-  const isCrypto = String(tx.method || '').toLowerCase().includes('usdt') || String(tx.method || '').toLowerCase().includes('крипт') || String(tx.method || '').toLowerCase().includes('bsc');
+  const methodStr = String(tx.method || 'ONEX');
+  const isCrypto = methodStr.toLowerCase().includes('usdt') || methodStr.toLowerCase().includes('крипт') || methodStr.toLowerCase().includes('bsc');
   const currSym = isCrypto ? '$' : '₽';
   const curReal = user ? Number(user.real_balance || 0).toFixed(2) : '—';
   const curBonus = user ? Number(user.bonus_balance || 0).toFixed(2) : '—';
+  const safeUser = escHtml(tx.username || 'Игрок');
+  const safeMethod = escHtml(methodStr);
+  const safeTime = escHtml(tx.created_at || '');
 
   if (isWithdraw) {
     return [
-      `💸 <b>Вывод #${tx.id}</b> • ${stLabel}`,
-      `Игрок: <b>${tx.username || 'Игрок'}</b> (ID: <code>${tx.user_id || '—'}</code>)`,
-      `К выплате: <b>${Number(tx.amount || 0).toFixed(2)} ${currSym}</b> (${tx.method || 'ONEX'})`,
-      tx.details ? `Реквизиты: <code>${tx.details}</code>` : null,
-      `Баланс игрока сейчас: <b>${curReal} ₽</b> (бонус: ${curBonus} ₽)`,
-      `Время: ${tx.created_at || ''}`
+      `💸 <b>Заявка на вывод #${escHtml(tx.id)}</b>`,
+      `Статус: <b>${escHtml(stLabel)}</b>`,
+      `────────────────────`,
+      `👤 Игрок: <b>${safeUser}</b> (ID: <code>${escHtml(tx.user_id || '—')}</code>)`,
+      `💳 Способ: <b>${safeMethod}</b>`,
+      `💵 К выплате: <b>${Number(tx.amount || 0).toFixed(2)} ${currSym}</b>`,
+      tx.details ? `🏦 Реквизиты: <code>${escHtml(tx.details)}</code>` : null,
+      `💼 Баланс игрока: <b>${curReal} ₽</b> (бонус: ${curBonus} ₽)`,
+      safeTime ? `🕒 Время: ${safeTime}` : null,
+      tx.status === 'pending' ? `<i>Выберите действие кнопкой ниже:</i>` : null
     ].filter(Boolean).join('\n');
   }
 
   return [
-    `💰 <b>Депозит #${tx.id}</b> • ${stLabel}`,
-    `Игрок: <b>${tx.username || 'Игрок'}</b> (ID: <code>${tx.user_id || '—'}</code>)`,
-    `Сумма заявки: <b>${Number(tx.amount || 0).toFixed(2)} ${currSym}</b> (${tx.method || 'ONEX'})`,
-    det && det.orderId ? `ID перевода / заказа: <code>${det.orderId}</code>` : null,
-    det && det.bonusRub > 0 ? `Бонус к заявке: +${det.bonusRub} ₽` : null,
-    det && det.promo ? `Промокод: <code>${det.promo}</code>` : null,
-    `Баланс игрока сейчас: <b>${curReal} ₽</b> (бонус: ${curBonus} ₽)`,
-    `Время: ${tx.created_at || ''}`
+    `💰 <b>Заявка на пополнение #${escHtml(tx.id)}</b>`,
+    `Статус: <b>${escHtml(stLabel)}</b>`,
+    `────────────────────`,
+    `👤 Игрок: <b>${safeUser}</b> (ID: <code>${escHtml(tx.user_id || '—')}</code>)`,
+    `💳 Способ: <b>${safeMethod}</b>`,
+    `💵 Сумма: <b>${Number(tx.amount || 0).toFixed(2)} ${currSym}</b>`,
+    det && det.orderId ? `🧾 № заявки/перевода: <code>${escHtml(det.orderId)}</code>` : null,
+    det && det.bonusRub > 0 ? `🎁 Бонус: <b>+${Number(det.bonusRub).toFixed(2)} ₽</b>` : null,
+    det && det.promo ? `🎟 Промокод: <code>${escHtml(det.promo)}</code>` : null,
+    `💼 Баланс игрока: <b>${curReal} ₽</b> (бонус: ${curBonus} ₽)`,
+    safeTime ? `🕒 Время: ${safeTime}` : null,
+    tx.status === 'pending' ? `<i>Проверьте перевод и нажмите кнопку ниже:</i>` : null
   ].filter(Boolean).join('\n');
 }
 
@@ -165,24 +184,25 @@ async function sendSupportAlertToBot(sql, entry) {
   const recipients = getNotifyRecipients();
   if (!TG_BOT_TOKEN || recipients.length === 0 || !entry) return;
   const uid = Number(entry.user_id || 0);
-  const uname = entry.username || 'Игрок';
+  const uname = escHtml(entry.username || 'Игрок');
   const topic = entry.topic || 'support';
-  const topicTitle = topic === 'partner' ? '🤝 Заявка в Партнёрку' : '💬 Чат поддержки';
+  const topicTitle = topic === 'partner' ? '🤝 Новая заявка в Партнёрку' : '💬 Новое сообщение в поддержку';
 
   let user = null;
   if (sql && uid > 0) {
     const uRows = await sql`SELECT id, username, real_balance, bonus_balance FROM users WHERE id = ${uid} LIMIT 1`;
     user = uRows[0] || null;
   }
-  const balLine = user ? `Баланс игрока: <b>${Number(user.real_balance || 0).toFixed(2)} ₽</b>` : null;
+  const balLine = user ? `💼 Баланс игрока: <b>${Number(user.real_balance || 0).toFixed(2)} ₽</b>` : null;
 
   const text = [
     `<b>${topicTitle}</b>`,
-    `Игрок: <b>${uname}</b> (ID: <code>${uid || '—'}</code>)`,
+    `────────────────────`,
+    `👤 Игрок: <b>${uname}</b> (ID: <code>${uid || '—'}</code>)`,
     balLine,
-    `Сообщение: ${entry.message || ''}`,
-    entry.created_at ? `Время: ${entry.created_at}` : null,
-    `<i>Нажмите «Ответить в чат» и напишите сообщение — оно отправится игроку в чат на сайте.</i>`
+    `✉️ Сообщение:\n<blockquote>${escHtml(entry.message || '')}</blockquote>`,
+    entry.created_at ? `🕒 Время: ${escHtml(entry.created_at)}` : null,
+    `<i>Нажмите «Ответить в чат» и напишите текст — он уйдёт игроку на сайт (/cancel для отмены).</i>`
   ].filter(Boolean).join('\n');
 
   const keyboard = uid > 0 ? buildSupportKeyboard(uid, topic) : { inline_keyboard: [] };
