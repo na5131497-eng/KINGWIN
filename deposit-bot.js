@@ -2,14 +2,37 @@ const crypto = require('crypto');
 
 const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const TG_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || '').trim();
+const TG_ADMIN_IDS_RAW = String(process.env.TELEGRAM_ADMIN_IDS || process.env.TELEGRAM_CHAT_ID || '').trim();
 const SERVER_BASE_URL = String(process.env.SERVER_BASE_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const ADMIN_SECRET = process.env.ADMIN_SECRET || '56upahos_';
 
-function isAuthorizedAdminChat(msg) {
-  const chatId = String((msg && msg.chat && msg.chat.id) || '').trim();
-  const fromId = String((msg && msg.from && msg.from.id) || '').trim();
-  if (!TG_CHAT_ID) return false;
-  return chatId === TG_CHAT_ID || (fromId && fromId === TG_CHAT_ID);
+const ALLOWED_ADMIN_IDS = new Set(
+  TG_ADMIN_IDS_RAW
+    .split(/[,\s;]+/)
+    .map(s => s.trim())
+    .filter(Boolean)
+);
+if (TG_CHAT_ID) {
+  ALLOWED_ADMIN_IDS.add(TG_CHAT_ID);
+}
+
+function getNotifyRecipients() {
+  if (ALLOWED_ADMIN_IDS.size > 0) {
+    return Array.from(ALLOWED_ADMIN_IDS);
+  }
+  return TG_CHAT_ID ? [TG_CHAT_ID] : [];
+}
+
+function isAuthorizedAdminChat(msgOrCb) {
+  if (ALLOWED_ADMIN_IDS.size === 0) return false;
+  const chatId = String((msgOrCb && msgOrCb.chat && msgOrCb.chat.id) || '').trim();
+  const fromId = String((msgOrCb && msgOrCb.from && msgOrCb.from.id) || '').trim();
+  const cbFromId = String((msgOrCb && msgOrCb.message && msgOrCb.message.chat && msgOrCb.message.chat.id) || '').trim();
+  return (
+    (chatId && ALLOWED_ADMIN_IDS.has(chatId)) ||
+    (fromId && ALLOWED_ADMIN_IDS.has(fromId)) ||
+    (cbFromId && ALLOWED_ADMIN_IDS.has(cbFromId))
+  );
 }
 
 async function tgApi(method, payload) {
@@ -77,20 +100,26 @@ function buildDepositKeyboard(txId, status) {
   };
 }
 
-// Вызывайте эту функцию при создании заявки на депозит (вместо/вместе с notifyAdminTg)
+// Отправляет карточку депозита всем разрешённым админам (из TELEGRAM_ADMIN_IDS и TELEGRAM_CHAT_ID)
 async function sendDepositAlertToBot(sql, tx) {
-  if (!TG_BOT_TOKEN || !TG_CHAT_ID) return;
+  const recipients = getNotifyRecipients();
+  if (!TG_BOT_TOKEN || recipients.length === 0) return;
   let user = null;
   if (sql && tx && tx.user_id) {
     const uRows = await sql`SELECT id, username, real_balance, bonus_balance FROM users WHERE id = ${Number(tx.user_id)} LIMIT 1`;
     user = uRows[0] || null;
   }
-  await tgApi('sendMessage', {
-    chat_id: TG_CHAT_ID,
-    text: formatDepositCardText(tx, user),
-    parse_mode: 'HTML',
-    reply_markup: buildDepositKeyboard(tx.id, tx.status)
-  });
+  const cardText = formatDepositCardText(tx, user);
+  const keyboard = buildDepositKeyboard(tx.id, tx.status);
+
+  for (const targetChatId of recipients) {
+    await tgApi('sendMessage', {
+      chat_id: targetChatId,
+      text: cardText,
+      parse_mode: 'HTML',
+      reply_markup: keyboard
+    }).catch(() => {});
+  }
 }
 
 async function applyDepositDecisionViaServer(txId, action) {
@@ -156,7 +185,8 @@ async function handleBotCommand(sql, msg) {
 async function handleBotCallback(sql, cbQuery) {
   const data = String(cbQuery.data || '');
   const msg = cbQuery.message;
-  if (!msg || !isAuthorizedAdminChat(msg)) {
+  const authorized = isAuthorizedAdminChat(msg) || (cbQuery.from && ALLOWED_ADMIN_IDS.has(String(cbQuery.from.id)));
+  if (!msg || !authorized) {
     await tgApi('answerCallbackQuery', {
       callback_query_id: cbQuery.id,
       text: 'Нет доступа',
@@ -201,7 +231,7 @@ async function handleBotCallback(sql, cbQuery) {
         text: formatDepositCardText(tx, user),
         parse_mode: 'HTML',
         reply_markup: buildDepositKeyboard(tx.id, tx.status)
-      });
+      }).catch(() => {});
     }
 
     await tgApi('answerCallbackQuery', {
@@ -239,8 +269,8 @@ async function handleBotCallback(sql, cbQuery) {
 }
 
 function startDepositBotPolling(sql) {
-  if (!TG_BOT_TOKEN || !TG_CHAT_ID) {
-    console.warn('Deposit bot skipped: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID');
+  if (!TG_BOT_TOKEN || ALLOWED_ADMIN_IDS.size === 0) {
+    console.warn('Deposit bot skipped: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID / TELEGRAM_ADMIN_IDS');
     return;
   }
 
