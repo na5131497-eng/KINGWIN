@@ -16,11 +16,21 @@ if (TG_CHAT_ID) {
   ALLOWED_ADMIN_IDS.add(TG_CHAT_ID);
 }
 
+// Состояние ожидания ответа в чат поддержки от конкретного админа: adminUserId -> { targetUserId, topic, username }
+const pendingChatReplies = new Map();
+
 function getNotifyRecipients() {
   if (ALLOWED_ADMIN_IDS.size > 0) {
     return Array.from(ALLOWED_ADMIN_IDS);
   }
   return TG_CHAT_ID ? [TG_CHAT_ID] : [];
+}
+
+function getActorIdFromMsg(msgOrCb) {
+  const fromId = String((msgOrCb && msgOrCb.from && msgOrCb.from.id) || '').trim();
+  const chatId = String((msgOrCb && msgOrCb.chat && msgOrCb.chat.id) || '').trim();
+  const cbChatId = String((msgOrCb && msgOrCb.message && msgOrCb.message.chat && msgOrCb.message.chat.id) || '').trim();
+  return fromId || chatId || cbChatId || '';
 }
 
 function isAuthorizedAdminChat(msgOrCb) {
@@ -58,11 +68,12 @@ function parseDepositDetails(detailsStr) {
   }
 }
 
-function formatDepositCardText(tx, user) {
-  const det = parseDepositDetails(tx.details);
+function formatTxCardText(tx, user) {
+  const isWithdraw = tx.type === 'withdraw';
+  const det = !isWithdraw ? parseDepositDetails(tx.details) : null;
   const statusMap = {
     pending: '⏳ Ожидает проверки',
-    approved: '✅ Зачислен',
+    approved: isWithdraw ? '✅ Выплачено' : '✅ Зачислен',
     rejected: '❌ Отклонён'
   };
   const stLabel = statusMap[tx.status] || tx.status;
@@ -71,46 +82,68 @@ function formatDepositCardText(tx, user) {
   const curReal = user ? Number(user.real_balance || 0).toFixed(2) : '—';
   const curBonus = user ? Number(user.bonus_balance || 0).toFixed(2) : '—';
 
+  if (isWithdraw) {
+    return [
+      `💸 <b>Вывод #${tx.id}</b> • ${stLabel}`,
+      `Игрок: <b>${tx.username || 'Игрок'}</b> (ID: <code>${tx.user_id || '—'}</code>)`,
+      `К выплате: <b>${Number(tx.amount || 0).toFixed(2)} ${currSym}</b> (${tx.method || 'ONEX'})`,
+      tx.details ? `Реквизиты: <code>${tx.details}</code>` : null,
+      `Баланс игрока сейчас: <b>${curReal} ₽</b> (бонус: ${curBonus} ₽)`,
+      `Время: ${tx.created_at || ''}`
+    ].filter(Boolean).join('\n');
+  }
+
   return [
     `💰 <b>Депозит #${tx.id}</b> • ${stLabel}`,
     `Игрок: <b>${tx.username || 'Игрок'}</b> (ID: <code>${tx.user_id || '—'}</code>)`,
     `Сумма заявки: <b>${Number(tx.amount || 0).toFixed(2)} ${currSym}</b> (${tx.method || 'ONEX'})`,
-    det.orderId ? `ID перевода / заказа: <code>${det.orderId}</code>` : null,
-    det.bonusRub > 0 ? `Бонус к заявке: +${det.bonusRub} ₽` : null,
-    det.promo ? `Промокод: <code>${det.promo}</code>` : null,
+    det && det.orderId ? `ID перевода / заказа: <code>${det.orderId}</code>` : null,
+    det && det.bonusRub > 0 ? `Бонус к заявке: +${det.bonusRub} ₽` : null,
+    det && det.promo ? `Промокод: <code>${det.promo}</code>` : null,
     `Баланс игрока сейчас: <b>${curReal} ₽</b> (бонус: ${curBonus} ₽)`,
     `Время: ${tx.created_at || ''}`
   ].filter(Boolean).join('\n');
 }
 
-function buildDepositKeyboard(txId, status) {
+function buildTxKeyboard(txId, status, txType) {
   if (status !== 'pending') {
     return { inline_keyboard: [] };
   }
+  const isWithdraw = txType === 'withdraw';
   return {
     inline_keyboard: [
       [
-        { text: '✅ Пришёл — зачислить', callback_data: `dep_approve:${txId}` },
-        { text: '❌ Не пришёл / отклон.', callback_data: `dep_reject:${txId}` }
+        { text: isWithdraw ? '✅ Выплатить / подтверд.' : '✅ Пришёл — зачислить', callback_data: `tx_approve:${txId}` },
+        { text: isWithdraw ? '❌ Отклонить и вернуть' : '❌ Не пришёл / отклон.', callback_data: `tx_reject:${txId}` }
       ],
       [
-        { text: '🔄 Обновить статус', callback_data: `dep_refresh:${txId}` }
+        { text: '🔄 Обновить статус', callback_data: `tx_refresh:${txId}` }
       ]
     ]
   };
 }
 
-// Отправляет карточку депозита всем разрешённым админам (из TELEGRAM_ADMIN_IDS и TELEGRAM_CHAT_ID)
-async function sendDepositAlertToBot(sql, tx) {
+function buildSupportKeyboard(userId, topic) {
+  const safeTopic = topic || 'support';
+  return {
+    inline_keyboard: [
+      [
+        { text: '✉️ Ответить в чат', callback_data: `chat_reply:${userId}:${safeTopic}` }
+      ]
+    ]
+  };
+}
+
+async function sendTxAlertToBot(sql, tx) {
   const recipients = getNotifyRecipients();
-  if (!TG_BOT_TOKEN || recipients.length === 0) return;
+  if (!TG_BOT_TOKEN || recipients.length === 0 || !tx) return;
   let user = null;
-  if (sql && tx && tx.user_id) {
+  if (sql && tx.user_id) {
     const uRows = await sql`SELECT id, username, real_balance, bonus_balance FROM users WHERE id = ${Number(tx.user_id)} LIMIT 1`;
     user = uRows[0] || null;
   }
-  const cardText = formatDepositCardText(tx, user);
-  const keyboard = buildDepositKeyboard(tx.id, tx.status);
+  const cardText = formatTxCardText(tx, user);
+  const keyboard = buildTxKeyboard(tx.id, tx.status, tx.type);
 
   for (const targetChatId of recipients) {
     await tgApi('sendMessage', {
@@ -122,7 +155,49 @@ async function sendDepositAlertToBot(sql, tx) {
   }
 }
 
-async function applyDepositDecisionViaServer(txId, action) {
+// Совместимость со старым вызовом депозитов
+async function sendDepositAlertToBot(sql, tx) {
+  return sendTxAlertToBot(sql, tx);
+}
+
+// Вызывайте при новом сообщении игрока в чат поддержки / партнёрку
+async function sendSupportAlertToBot(sql, entry) {
+  const recipients = getNotifyRecipients();
+  if (!TG_BOT_TOKEN || recipients.length === 0 || !entry) return;
+  const uid = Number(entry.user_id || 0);
+  const uname = entry.username || 'Игрок';
+  const topic = entry.topic || 'support';
+  const topicTitle = topic === 'partner' ? '🤝 Заявка в Партнёрку' : '💬 Чат поддержки';
+
+  let user = null;
+  if (sql && uid > 0) {
+    const uRows = await sql`SELECT id, username, real_balance, bonus_balance FROM users WHERE id = ${uid} LIMIT 1`;
+    user = uRows[0] || null;
+  }
+  const balLine = user ? `Баланс игрока: <b>${Number(user.real_balance || 0).toFixed(2)} ₽</b>` : null;
+
+  const text = [
+    `<b>${topicTitle}</b>`,
+    `Игрок: <b>${uname}</b> (ID: <code>${uid || '—'}</code>)`,
+    balLine,
+    `Сообщение: ${entry.message || ''}`,
+    entry.created_at ? `Время: ${entry.created_at}` : null,
+    `<i>Нажмите «Ответить в чат» и напишите сообщение — оно отправится игроку в чат на сайте.</i>`
+  ].filter(Boolean).join('\n');
+
+  const keyboard = uid > 0 ? buildSupportKeyboard(uid, topic) : { inline_keyboard: [] };
+
+  for (const targetChatId of recipients) {
+    await tgApi('sendMessage', {
+      chat_id: targetChatId,
+      text,
+      parse_mode: 'HTML',
+      reply_markup: keyboard
+    }).catch(() => {});
+  }
+}
+
+async function applyTxDecisionViaServer(txId, action) {
   const res = await fetch(`${SERVER_BASE_URL}/api/admin/tx-status`, {
     method: 'POST',
     headers: {
@@ -134,25 +209,81 @@ async function applyDepositDecisionViaServer(txId, action) {
   return res.json();
 }
 
-async function listPendingDeposits(sql) {
+async function sendSupportReplyViaServer(userId, username, topic, message) {
+  const res = await fetch(`${SERVER_BASE_URL}/api/admin/support/reply`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-token': ADMIN_SECRET
+    },
+    body: JSON.stringify({
+      userId: Number(userId),
+      username,
+      topic: topic || 'support',
+      message
+    })
+  });
+  return res.json();
+}
+
+async function listPendingByType(sql, txType) {
   if (!sql) return [];
   return sql`
     SELECT * FROM transactions_log
-    WHERE type = 'deposit' AND status = 'pending'
+    WHERE type = ${txType} AND status = 'pending'
     ORDER BY id DESC LIMIT 15
   `;
 }
 
 async function handleBotCommand(sql, msg) {
   const chatId = msg.chat.id;
+  const actorId = getActorIdFromMsg(msg);
   const text = String(msg.text || '').trim();
 
+  if (text === '/cancel') {
+    pendingChatReplies.delete(actorId);
+    await tgApi('sendMessage', {
+      chat_id: chatId,
+      text: '❎ Режим ответа в чат отменён.'
+    });
+    return;
+  }
+
+  // Если админ в режиме ответа игроку — отправляем текст в чат поддержки на сайте
+  const waitingReply = pendingChatReplies.get(actorId);
+  if (waitingReply && !text.startsWith('/')) {
+    pendingChatReplies.delete(actorId);
+    if (!text) {
+      await tgApi('sendMessage', { chat_id: chatId, text: 'Пустое сообщение не отправлено.' });
+      return;
+    }
+    const apiRes = await sendSupportReplyViaServer(
+      waitingReply.targetUserId,
+      waitingReply.username,
+      waitingReply.topic,
+      text
+    );
+    if (apiRes && apiRes.ok) {
+      await tgApi('sendMessage', {
+        chat_id: chatId,
+        text: `✅ Ответ отправлен игроку <b>${waitingReply.username}</b> (ID: <code>${waitingReply.targetUserId}</code>):\n<blockquote>${text}</blockquote>`,
+        parse_mode: 'HTML'
+      });
+    } else {
+      await tgApi('sendMessage', {
+        chat_id: chatId,
+        text: `❌ Не удалось отправить ответ: ${(apiRes && apiRes.error) || 'ошибка сервера'}`
+      });
+    }
+    return;
+  }
+
   if (text === '/start' || text === '/help' || text === '/deposits') {
-    const pending = await listPendingDeposits(sql);
+    const pending = await listPendingByType(sql, 'deposit');
     if (!pending.length) {
       await tgApi('sendMessage', {
         chat_id: chatId,
-        text: '✅ Ожидающих депозитов сейчас нет.\n\nКоманды:\n/deposits — показать ожидающие заявки на депозит\n/last — последние 5 депозитов',
+        text: '✅ Ожидающих депозитов сейчас нет.\n\nКоманды:\n/deposits — ожидающие депозиты\n/withdraws — ожидающие выводы\n/chats — последние сообщения в чат поддержки\n/last — последние 5 депозитов',
         parse_mode: 'HTML'
       });
       return;
@@ -163,7 +294,46 @@ async function handleBotCommand(sql, msg) {
       parse_mode: 'HTML'
     });
     for (const tx of pending) {
-      await sendDepositAlertToBot(sql, tx);
+      await sendTxAlertToBot(sql, tx);
+    }
+    return;
+  }
+
+  if (text === '/withdraws') {
+    const pending = await listPendingByType(sql, 'withdraw');
+    if (!pending.length) {
+      await tgApi('sendMessage', {
+        chat_id: chatId,
+        text: '✅ Ожидающих заявок на вывод сейчас нет.'
+      });
+      return;
+    }
+    await tgApi('sendMessage', {
+      chat_id: chatId,
+      text: `⏳ Ожидающих выводов: <b>${pending.length}</b>`,
+      parse_mode: 'HTML'
+    });
+    for (const tx of pending) {
+      await sendTxAlertToBot(sql, tx);
+    }
+    return;
+  }
+
+  if (text === '/chats') {
+    const rows = sql
+      ? await sql`
+          SELECT id, user_id, username, sender, topic, message, created_at
+          FROM support_messages
+          WHERE sender = 'user'
+          ORDER BY id DESC LIMIT 8
+        `
+      : [];
+    if (!rows.length) {
+      await tgApi('sendMessage', { chat_id: chatId, text: 'Сообщений от игроков пока нет.' });
+      return;
+    }
+    for (const r of rows.reverse()) {
+      await sendSupportAlertToBot(sql, r);
     }
     return;
   }
@@ -177,7 +347,7 @@ async function handleBotCommand(sql, msg) {
       return;
     }
     for (const tx of rows) {
-      await sendDepositAlertToBot(sql, tx);
+      await sendTxAlertToBot(sql, tx);
     }
   }
 }
@@ -185,7 +355,8 @@ async function handleBotCommand(sql, msg) {
 async function handleBotCallback(sql, cbQuery) {
   const data = String(cbQuery.data || '');
   const msg = cbQuery.message;
-  const authorized = isAuthorizedAdminChat(msg) || (cbQuery.from && ALLOWED_ADMIN_IDS.has(String(cbQuery.from.id)));
+  const actorId = getActorIdFromMsg(cbQuery);
+  const authorized = isAuthorizedAdminChat(msg) || (actorId && ALLOWED_ADMIN_IDS.has(actorId));
   if (!msg || !authorized) {
     await tgApi('answerCallbackQuery', {
       callback_query_id: cbQuery.id,
@@ -197,16 +368,42 @@ async function handleBotCallback(sql, cbQuery) {
 
   const parts = data.split(':');
   const cmd = parts[0];
-  const txId = Number(parts[1] || 0);
 
+  if (cmd === 'chat_reply') {
+    const targetUserId = Number(parts[1] || 0);
+    const topic = parts[2] || 'support';
+    if (!targetUserId) {
+      await tgApi('answerCallbackQuery', { callback_query_id: cbQuery.id, text: 'Игрок не найден' });
+      return;
+    }
+    let uname = 'Игрок';
+    if (sql) {
+      const uRows = await sql`SELECT username FROM users WHERE id = ${targetUserId} LIMIT 1`;
+      if (uRows[0] && uRows[0].username) uname = uRows[0].username;
+    }
+    pendingChatReplies.set(actorId, { targetUserId, topic, username: uname });
+    await tgApi('sendMessage', {
+      chat_id: msg.chat.id,
+      text: `✍️ Напишите ответ игроку <b>${uname}</b> (ID: <code>${targetUserId}</code>) следующим сообщением.\nДля отмены отправьте /cancel`,
+      parse_mode: 'HTML'
+    });
+    await tgApi('answerCallbackQuery', {
+      callback_query_id: cbQuery.id,
+      text: 'Ожидаю текст ответа'
+    });
+    return;
+  }
+
+  const txId = Number(parts[1] || 0);
   if (!txId || !sql) {
     await tgApi('answerCallbackQuery', { callback_query_id: cbQuery.id, text: 'Заявка не найдена' });
     return;
   }
 
-  if (cmd === 'dep_approve' || cmd === 'dep_reject') {
-    const action = cmd === 'dep_approve' ? 'approve' : 'reject';
-    const apiRes = await applyDepositDecisionViaServer(txId, action);
+  if (cmd === 'tx_approve' || cmd === 'tx_reject' || cmd === 'dep_approve' || cmd === 'dep_reject') {
+    const isApprove = cmd === 'tx_approve' || cmd === 'dep_approve';
+    const action = isApprove ? 'approve' : 'reject';
+    const apiRes = await applyTxDecisionViaServer(txId, action);
     if (!apiRes || !apiRes.ok) {
       await tgApi('answerCallbackQuery', {
         callback_query_id: cbQuery.id,
@@ -228,20 +425,20 @@ async function handleBotCallback(sql, cbQuery) {
       await tgApi('editMessageText', {
         chat_id: msg.chat.id,
         message_id: msg.message_id,
-        text: formatDepositCardText(tx, user),
+        text: formatTxCardText(tx, user),
         parse_mode: 'HTML',
-        reply_markup: buildDepositKeyboard(tx.id, tx.status)
+        reply_markup: buildTxKeyboard(tx.id, tx.status, tx.type)
       }).catch(() => {});
     }
 
     await tgApi('answerCallbackQuery', {
       callback_query_id: cbQuery.id,
-      text: action === 'approve' ? 'Депозит зачислен!' : 'Депозит отклонён'
+      text: isApprove ? 'Подтверждено!' : 'Отклонено'
     });
     return;
   }
 
-  if (cmd === 'dep_refresh') {
+  if (cmd === 'tx_refresh' || cmd === 'dep_refresh') {
     const txRows = await sql`SELECT * FROM transactions_log WHERE id = ${txId} LIMIT 1`;
     const tx = txRows[0];
     if (!tx) {
@@ -256,9 +453,9 @@ async function handleBotCallback(sql, cbQuery) {
     await tgApi('editMessageText', {
       chat_id: msg.chat.id,
       message_id: msg.message_id,
-      text: formatDepositCardText(tx, user),
+      text: formatTxCardText(tx, user),
       parse_mode: 'HTML',
-      reply_markup: buildDepositKeyboard(tx.id, tx.status)
+      reply_markup: buildTxKeyboard(tx.id, tx.status, tx.type)
     }).catch(() => {});
 
     await tgApi('answerCallbackQuery', {
@@ -307,5 +504,7 @@ function startDepositBotPolling(sql) {
 
 module.exports = {
   sendDepositAlertToBot,
+  sendTxAlertToBot,
+  sendSupportAlertToBot,
   startDepositBotPolling
 };
