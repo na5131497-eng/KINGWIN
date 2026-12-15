@@ -991,10 +991,25 @@ app.get('/api/referrals/info', requireUser, async (req, res) => {
   try {
     const u = req.user;
     const refs = await sql`
-      SELECT id, username, ref_qualified, created_at
-      FROM users
-      WHERE referred_by = ${u.id}
-      ORDER BY id DESC LIMIT 20
+      SELECT
+        u2.id,
+        u2.username,
+        u2.ref_qualified,
+        u2.created_at,
+        COALESCE((
+          SELECT SUM(
+            CASE
+              WHEN LOWER(t.method) LIKE '%usdt%' OR LOWER(t.method) LIKE '%крипт%' OR LOWER(t.method) LIKE '%bsc%'
+              THEN ROUND((t.amount * 74.67)::numeric, 2)
+              ELSE t.amount
+            END
+          )
+          FROM transactions_log t
+          WHERE t.user_id = u2.id AND t.type = 'deposit' AND t.status = 'approved'
+        ), 0)::numeric(12,2) AS total_dep_rub
+      FROM users u2
+      WHERE u2.referred_by = ${u.id}
+      ORDER BY u2.id DESC LIMIT 20
     `;
     const refCount = Number(u.referrals_count || 0);
     const nextMilestone = (Math.floor(refCount / 3) + 1) * 3;
@@ -1009,12 +1024,18 @@ app.get('/api/referrals/info', requireUser, async (req, res) => {
       nextMilestone,
       toMilestone,
       milestoneReward: '+25 ₽ на реал + 2 осколка',
-      invited: refs.map(r => ({
-        id: r.id,
-        maskedUser: maskNumericCode(makeDistinctPublicId(r.id)),
-        qualified: Number(r.ref_qualified || 0) === 1,
-        createdAt: r.created_at
-      }))
+      invited: refs.map(r => {
+        const depRub = Number(r.total_dep_rub || 0);
+        const earnedFromUser = +(depRub * (pct / 100)).toFixed(2);
+        return {
+          id: r.id,
+          maskedUser: maskNumericCode(makeDistinctPublicId(r.id)),
+          qualified: Number(r.ref_qualified || 0) === 1,
+          depositedRub: depRub,
+          earnedRub: earnedFromUser,
+          createdAt: r.created_at
+        };
+      })
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка загрузки рефералов' });
@@ -3197,7 +3218,8 @@ async function restoreGlobalCrashFromDb() {
 
 const CRASH_RTP = 0.85; // Целевой RTP ~85%
 const CASHBOX_CONTROL_CHANCE = 0.35; // Доля раундов под контролем кассы (~35%)
-const CRASH_MAX_SOFT_MULT = 8.50; // Мягкий потолок обычных вылетов, чтобы не было резких скачков 20x после серии низких иксов
+const CRASH_MAX_SOFT_MULT = 8.50;
+const CRASH_MAX_WIN_RUB = 5000; // Максимальная выплата за ставку в Краше — 5000 ₽ // Мягкий потолок обычных вылетов, чтобы не было резких скачков 20x после серии низких иксов
 let recentLowStreak = 0;
 
 function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
@@ -3276,7 +3298,7 @@ async function settleBetCashout(b, coeff) {
   if (!b || b.cashedOut) return null;
   const cashbox = await getCashboxBalance();
   const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
-  let winVal = +(b.amount * coeff).toFixed(2);
+  let winVal = Math.min(CRASH_MAX_WIN_RUB, +(b.amount * coeff).toFixed(2));
   if (winVal > maxPayable) {
     winVal = maxPayable;
   }
