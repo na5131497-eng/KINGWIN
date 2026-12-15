@@ -3216,10 +3216,10 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_RTP = 0.85; // Целевой RTP ~85%
-const CASHBOX_CONTROL_CHANCE = 0.35; // Доля раундов под контролем кассы (~35%)
-const CRASH_MAX_SOFT_MULT = 8.50;
-const CRASH_MAX_WIN_RUB = 5000; // Максимальная выплата за ставку в Краше — 5000 ₽ // Мягкий потолок обычных вылетов, чтобы не было резких скачков 20x после серии низких иксов
+const CRASH_RTP = 0.75; // Расчётный RTP Краша 75% (25% маржа в кассу)
+const CASHBOX_CONTROL_CHANCE = 0.40; // ~40% раундов учитывают кассу, ~60% чистый SHA-256 рандом
+const CRASH_MAX_SOFT_MULT = 7.50; // Базовый мягкий потолок обычных вылетов
+const CRASH_MAX_WIN_RUB = 5000; // Максимальная выплата за ставку в Краше — 5000 ₽
 let recentLowStreak = 0;
 
 function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
@@ -3230,26 +3230,24 @@ function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRA
   const randInt = digest.readUInt32BE(0);
   const u = randInt / 0x100000000; // [0, 1)
 
-  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // ~15%
+  // 25% мгновенных сливов (0.00x) под RTP 75%
+  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // 0.25
   if (u < instantCrashProb) {
     return 0.00;
   }
 
-  // Если подряд уже было 3+ низких раунда (<= 1.30x), даём более живой диапазон (1.35x - 3.60x)
-  if (recentLowStreak >= 3) {
-    const t = (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb));
-    const boosted = 1.35 + Math.pow(t, 1.35) * 2.25;
-    return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.35, boosted)).toFixed(2);
-  }
-
-  // Плавное распределение без длинных хвостов на 20x+
   const norm = Math.min(0.9999, Math.max(0.0001, (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb))));
-  const curved = Math.pow(norm, 1.65);
-  const raw = 1.01 + (curved / Math.max(0.05, (1.02 - curved * 0.88))) * (CRASH_RTP * 2.4);
-  return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.01, Math.floor(raw * 100) / 100)).toFixed(2);
+
+  // Редкий шанс живого заноса (~3% раундов) при достаточной кассе
+  const rareSpike = (norm > 0.97) ? (1.2 + ((norm - 0.97) / 0.03) * 5.8) : 0;
+
+  // Частые скромные и средние иксы (в основном 1.02x - 2.40x), реже выше
+  const curved = Math.pow(norm, 2.25);
+  const baseMult = 1.02 + curved * 3.5 + rareSpike;
+  return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.01, Math.floor(baseMult * 100) / 100)).toFixed(2);
 }
 
-// Смешанный режим: часть раундов идёт по честному рандому, часть — с учётом кассы и RTP
+// Смешанный режим: честный SHA-256 рандом + защита кассы при малом банке
 async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
   let pt = computeFairCrashPoint(seed, salt);
 
@@ -3260,14 +3258,27 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
     }
   }
 
+  const cashbox = await getCashboxBalance();
+  const isSmallCashbox = cashbox < 1200;
+  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+
   let finalPt = pt;
 
   if (totalBetInRound > 0) {
-    const useCashboxControl = recentLowStreak < 3 && (Math.random() < CASHBOX_CONTROL_CHANCE);
-    const cashbox = await getCashboxBalance();
-    const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+    const useCashboxControl = Math.random() < (isSmallCashbox ? 0.70 : CASHBOX_CONTROL_CHANCE);
 
-    if (!useCashboxControl) {
+    if (isSmallCashbox) {
+      const capByCashbox = maxPayable > 0
+        ? Math.max(1.05, Math.floor((Math.min(maxPayable, totalBetInRound * 1.45) / totalBetInRound) * 100) / 100)
+        : 1.05;
+      const smallCap = Math.min(2.40, capByCashbox);
+      if (useCashboxControl) {
+        const tightMax = Math.max(1.04, Math.min(smallCap, +(1.08 + Math.random() * 0.95).toFixed(2)));
+        finalPt = Math.min(pt, tightMax);
+      } else {
+        finalPt = Math.min(pt, smallCap);
+      }
+    } else if (!useCashboxControl) {
       if (maxPayable > 0 && (totalBetInRound * pt) > maxPayable) {
         const capMult = Math.max(1.15, Math.floor((maxPayable / totalBetInRound) * 100) / 100);
         finalPt = Math.min(pt, capMult);
@@ -3275,7 +3286,7 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
     } else {
       const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
       const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
-      const floorSafe = +(1.20 + Math.random() * 0.85).toFixed(2);
+      const floorSafe = +(1.15 + Math.random() * 0.80).toFixed(2);
       if (safeCapRub <= 0) {
         finalPt = Math.min(pt, floorSafe);
       } else {
@@ -3283,6 +3294,8 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
         finalPt = Math.min(pt, Math.max(floorSafe, Math.min(CRASH_MAX_SOFT_MULT, maxSafeCoeff)));
       }
     }
+  } else if (isSmallCashbox && pt > 3.8) {
+    finalPt = +(1.40 + Math.random() * 2.30).toFixed(2);
   }
 
   if (finalPt > 0 && finalPt <= 1.25) {
@@ -3299,6 +3312,12 @@ async function settleBetCashout(b, coeff) {
   const cashbox = await getCashboxBalance();
   const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
   let winVal = Math.min(CRASH_MAX_WIN_RUB, +(b.amount * coeff).toFixed(2));
+  if (cashbox < 1200) {
+    const perRoundSoftCap = Math.max(0, +(cashbox * 0.45).toFixed(2));
+    if (winVal > perRoundSoftCap) {
+      winVal = perRoundSoftCap;
+    }
+  }
   if (winVal > maxPayable) {
     winVal = maxPayable;
   }
@@ -3500,7 +3519,7 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
     const rawAuto = Number((req.body && req.body.autoCashout) || 0);
     const autoCashout = (Number.isFinite(rawAuto) && rawAuto >= 1.01) ? Math.min(99.99, +rawAuto.toFixed(2)) : 0;
 
-    if (amt < 1 || amt > 500) return res.status(400).json({ ok: false, error: 'Ставка в Краше от 1 ₽ до 500 ₽' });
+    if (amt < 1 || amt > 200) return res.status(400).json({ ok: false, error: 'Ставка в Краше от 1 ₽ до 200 ₽' });
 
     const isCurrentBetPhase = (GLOBAL_CRASH.phase === 'waiting' || GLOBAL_CRASH.phase === 'countdown');
     if (isCurrentBetPhase) {
