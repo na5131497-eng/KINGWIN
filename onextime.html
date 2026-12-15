@@ -98,8 +98,7 @@
     }
     .center-emblem strong { font-family: 'Cinzel', serif; font-size: clamp(10px, 2.7vw, 14px); font-weight: 900; color: #ffd982; line-height: 1.05; letter-spacing: 0.7px; }
     .center-emblem span { font-family: 'Montserrat', sans-serif; font-size: clamp(7px, 1.9vw, 9.5px); font-weight: 900; color: #fff3cc; letter-spacing: 1px; margin-top: 1px; }
-    .outcome-showcase { margin-top: 8px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 26px; padding: 0 6px; }
-    .round-banner { font-family: 'Montserrat', sans-serif; font-size: 11.5px; font-weight: 800; color: var(--gold-b); text-align: center; }
+    .outcome-showcase { margin-top: 8px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 24px; padding: 0 6px; }
     .win-combo-banner {
       display: none; padding: 8px 16px; border-radius: 12px;
       background: linear-gradient(135deg, rgba(21, 128, 61, 0.94), rgba(22, 163, 74, 0.94));
@@ -209,7 +208,7 @@
         </div>
         <div class="outcome-showcase">
           <div class="win-combo-banner" id="winComboBanner"></div>
-          <div class="round-banner" id="roundBanner">Идёт приём ставок на следующий раунд (15 сек)</div>
+          <div class="round-banner" id="roundBanner"></div>
         </div>
       </section>
       <section class="betting-panel" id="bettingPanel">
@@ -236,7 +235,7 @@
           </div>
           <div class="bet-summary-right">
             <div class="total-bet-box">Ставка: <span id="totalBetSum">0</span> ₽</div>
-            <div class="potential-hint" id="potentialHint">Потенциал: 0 ₽</div>
+            <div class="potential-hint" id="potentialHint">Потенциал: до 0 ₽</div>
           </div>
         </div>
         <div class="live-history-grid" id="liveHistoryGrid"></div>
@@ -343,6 +342,7 @@
     let soundEnabled = true;
     let audioCtx = null;
     let winBannerTimeout = null;
+
     function playTickSound() {
       if (!soundEnabled) return;
       try {
@@ -354,37 +354,46 @@
         o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.03);
       } catch (e) {}
     }
+
     function toggleSound() {
       soundEnabled = !soundEnabled;
       document.getElementById('soundBtn').textContent = soundEnabled ? '🔊' : '🔇';
     }
+
     function getTok() {
       try { const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}'); return localStorage.getItem('onex_session_token') || st.sessionToken || ''; } catch (e) { return ''; }
     }
+
     function goDeposit() {
       try { localStorage.setItem('onex_open_deposit_on_home', '1'); } catch (e) {}
       window.location.href = 'index.html';
     }
+
     function syncBal(u) {
       if (!u) return;
       balance = Number(u.realBalance || 0) + Number(u.bonusBalance || 0);
       document.getElementById('balVal').textContent = balance.toFixed(2) + ' ₽';
       try { const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}'); st.realBalance = Number(u.realBalance || 0); st.bonusBalance = Number(u.bonusBalance || 0); localStorage.setItem('onex_state_v3', JSON.stringify(st)); } catch (e) {}
     }
+
     async function loadMe() {
       const tok = getTok(); if (!tok) return;
       try { const d = await fetch('/api/me', { headers: { 'x-session-token': tok } }).then(r => r.json()); if (d && d.ok && d.user) syncBal(d.user); } catch (e) {}
     }
+
     function selectChip(val) {
       selectedChip = Number(val || 1);
       document.querySelectorAll('.chip-coin').forEach(c => c.classList.toggle('selected', Number(c.dataset.chip) === selectedChip));
     }
+
     function getTotalBet() { return Object.values(betsByZone).reduce((a, b) => a + Number(b || 0), 0); }
+
     function setSpinControlsLocked(locked) {
       const panel = document.getElementById('bettingPanel');
       if (panel) panel.classList.toggle('locked-spin', locked);
       document.querySelectorAll('.chip-coin, .ctrl-action-btn').forEach(btn => { btn.disabled = locked; });
     }
+
     function refreshBetBadges(hitZoneId) {
       let sum = 0;
       let maxPot = 0;
@@ -413,14 +422,16 @@
         }
       });
     }
+
     function placeChip(zone) {
-      if (roundPhase === 'spinning') { document.getElementById('roundBanner').textContent = 'Ставки закрыты — идёт прокрут'; return; }
+      if (roundPhase === 'spinning') { document.getElementById('roundBanner').textContent = 'Идёт прокрут'; return; }
       if (balance > 0 && getTotalBet() + selectedChip > balance) { document.getElementById('roundBanner').textContent = 'Недостаточно средств на балансе'; return; }
       betsByZone[zone] = Math.min(200, Number(betsByZone[zone] || 0) + selectedChip);
       if (!chipsByZone[zone]) chipsByZone[zone] = [];
       chipsByZone[zone].push(selectedChip);
       refreshBetBadges();
     }
+
     function repeatLastBets() {
       if (roundPhase === 'spinning' || !Object.keys(lastPlacedBets).length) return;
       const lastSum = Object.values(lastPlacedBets).reduce((a, b) => a + Number(b || 0), 0);
@@ -430,6 +441,7 @@
       Object.keys(betsByZone).forEach(z => { chipsByZone[z] = [betsByZone[z]]; });
       refreshBetBadges();
     }
+
     function doubleCurrentBets() {
       if (roundPhase === 'spinning') return;
       const curSum = getTotalBet();
@@ -441,18 +453,21 @@
       });
       refreshBetBadges();
     }
+
     function clearAllBets() {
       if (roundPhase !== 'spinning') { betsByZone = {}; chipsByZone = {}; refreshBetBadges(); }
     }
+
     function renderHistoryBar() {
       const el = document.getElementById('liveHistoryGrid'); if (!el) return;
       el.innerHTML = historyList.slice(0, 18).map(item => {
         const lbl = typeof item === 'string' ? item : item.label;
         const isMine = typeof item === 'object' && item.isMine;
         let cls = 'lh-bonus'; if (lbl === '1') cls = 'lh-1'; else if (lbl === '2') cls = 'lh-2'; else if (lbl === '5') cls = 'lh-5'; else if (lbl === '10') cls = 'lh-10';
-        return `<span class="lh-pill ${cls} ${isMine ? 'my-bet-mark' : '\}">${lbl}</span>`;
+        return `<span class="lh-pill ${cls} ${isMine ? 'my-bet-mark' : ''}">${lbl}</span>`;
       }).join('');
     }
+
     function drawWheelScene() {
       const c = document.getElementById('wheelCanvas'); if (!c) return;
       const ctx = c.getContext('2d'); if (!ctx) return;
@@ -469,6 +484,7 @@
       ctx.beginPath(); ctx.arc(cx, cy, outerR + 16, 0, Math.PI * 2);
       ctx.fillStyle = rimGrad; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = '#fff3cc'; ctx.stroke();
+
       for (let i = 0; i < N_SEGS; i++) {
         const seg = WHEEL_54[i];
         const a0 = wheelAngle + i * STEP_RAD - Math.PI / 2 - STEP_RAD / 2;
@@ -476,11 +492,13 @@
         const midA = a0 + STEP_RAD / 2;
         ctx.beginPath(); ctx.arc(cx, cy, outerR, a0, a1); ctx.arc(cx, cy, innerR, a1, a0, true); ctx.closePath();
         ctx.fillStyle = seg.color; ctx.fill();
+
         const gloss = ctx.createLinearGradient(cx, cy - outerR, cx, cy + outerR);
         gloss.addColorStop(0, 'rgba(255,255,255,0.24)');
         gloss.addColorStop(0.5, 'rgba(255,255,255,0.04)');
         gloss.addColorStop(1, 'rgba(0,0,0,0.22)');
         ctx.fillStyle = gloss; ctx.fill();
+
         if (i === highlightedSegIdx) {
           ctx.save(); ctx.fillStyle = 'rgba(255, 255, 255, 0.24)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#ffffff'; ctx.stroke(); ctx.restore();
         } else if (i === pointerSegIdx && roundPhase === 'spinning') {
@@ -488,12 +506,14 @@
         } else {
           ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)'; ctx.stroke();
         }
+
         const labelR = seg.isBonus ? (outerR + innerR) * 0.56 : numR;
         const tx = cx + Math.cos(midA) * labelR;
         const ty = cy + Math.sin(midA) * labelR;
         let rotA = seg.isBonus ? midA : (midA + Math.PI / 2);
         const normRot = ((rotA % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
         if (normRot > Math.PI * 0.5 && normRot < Math.PI * 1.5) rotA += Math.PI;
+
         ctx.save();
         ctx.translate(tx, ty);
         ctx.rotate(rotA);
@@ -506,6 +526,7 @@
         ctx.fillText(seg.label, 0, 0);
         ctx.restore();
       }
+
       for (let i = 0; i < N_SEGS; i++) {
         const pegAngle = wheelAngle + i * STEP_RAD - Math.PI / 2 - STEP_RAD / 2;
         const px = cx + Math.cos(pegAngle) * (outerR + 5);
@@ -514,6 +535,7 @@
         ctx.fillStyle = '#fff9e6'; ctx.fill();
         ctx.lineWidth = 1.1; ctx.strokeStyle = '#78350f'; ctx.stroke();
       }
+
       ctx.save();
       ctx.translate(cx, 6); ctx.rotate(flapperAngle);
       ctx.beginPath();
@@ -525,8 +547,10 @@
       ctx.fillStyle = '#ffd982'; ctx.fill();
       ctx.strokeStyle = '#78350f'; ctx.lineWidth = 1.2; ctx.stroke();
       ctx.restore();
+
       ctx.restore();
     }
+
     function updateFlapperPhysics(dt) {
       const dAngle = wheelAngle - prevWheelAngle;
       prevWheelAngle = wheelAngle;
@@ -555,6 +579,7 @@
         flapperAngle += flapperVel * dt;
       }
     }
+
     function showOutcomeWithWin(seg, winVal, coeffVal) {
       const comboEl = document.getElementById('winComboBanner');
       const arenaEl = document.getElementById('wheelArena');
@@ -571,11 +596,13 @@
         comboEl.classList.remove('visible');
       }
     }
+
     function clearOutcomeState() {
       highlightedSegIdx = -1;
       refreshBetBadges('');
       document.getElementById('winComboBanner').classList.remove('visible');
     }
+
     function openBonusMiniGame(seg, multVal, winVal) {
       const modal = document.getElementById('bonusModal');
       document.getElementById('bonusTitle').textContent = `БОНУС: ${seg.label}`;
@@ -586,6 +613,7 @@
       document.getElementById('bonusCardsGrid').innerHTML = options.map((opt, i) => `<button type="button" class="pick-rune-btn" data-val="${opt}" onclick="revealBonusChoice(this, ${Number(winVal || 0).toFixed(2)})">Руна #${i + 1}</button>`).join('');
       modal.classList.add('open');
     }
+
     function revealBonusChoice(btn, winNum) {
       const chosenVal = btn.getAttribute('data-val');
       document.querySelectorAll('.pick-rune-btn').forEach(b => {
@@ -597,7 +625,9 @@
       });
       document.getElementById('bonusResultLine').textContent = winNum > 0 ? `Выбрано ${chosenVal} • Начислено +${winNum.toFixed(2)} ₽` : `Выбрано ${chosenVal}`;
     }
+
     function closeBonusModal() { document.getElementById('bonusModal').classList.remove('open'); }
+
     function realisticSpinProgress(p, baitMode) {
       const accelEnd = 0.14;
       const coastEnd = 0.62;
@@ -625,6 +655,7 @@
       }
       return Math.min(1, Math.max(0, normPos));
     }
+
     async function runLiveRoundSpin() {
       roundPhase = 'spinning'; bonusSettledForRound = false;
       setSpinControlsLocked(true);
@@ -633,7 +664,7 @@
       if (totalBet > 0) lastPlacedBets = Object.assign({}, betsByZone);
       document.getElementById('arenaTimerBar').textContent = 'Колесо вращается';
       document.getElementById('arenaTimerFill').style.width = '100%';
-      document.getElementById('roundBanner').textContent = 'Раунд начался — колесо в движении!';
+      document.getElementById('roundBanner').textContent = '';
       const zonesPicked = Object.keys(betsByZone).filter(z => Number(betsByZone[z] || 0) > 0);
       const chosenZone = zonesPicked[0] || '1';
       const apiZone = chosenZone === 'grim' ? 'grimoire' : (chosenZone === 'onextime' ? 'eclipse' : (chosenZone === '1' ? 'x1' : (chosenZone === '2' ? 'x2' : (chosenZone === '5' ? 'x5' : (chosenZone === '10' ? 'x10' : 'x1')))));
@@ -659,12 +690,12 @@
       const zoomStartMs = spinDurationMs - 4000;
       const t0 = performance.now(); let lastT = t0; let zoomedIn = false;
       const baitMode = Math.random() < 0.7 ? (Math.random() < 0.5 ? 'stop_short' : 'slip_back') : 'none';
+
       function frame(now) {
         const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; const elapsed = now - t0; const p = Math.min(1, elapsed / spinDurationMs);
         if (elapsed >= zoomStartMs && !zoomedIn) {
           zoomedIn = true;
           document.getElementById('cameraRig').classList.add('zoomed');
-          document.getElementById('roundBanner').textContent = 'Финишный замедленный ход — камера приближается!';
         }
         const eased = realisticSpinProgress(p, baitMode);
         wheelAngle = startAngle + (baseEndAngle - startAngle) * eased;
@@ -688,7 +719,7 @@
             document.getElementById('roundBanner').textContent = `Выпал сектор «${landedSeg.label}»`;
             if (landedSeg.isBonus) openBonusMiniGame(landedSeg, coeffVal || 5, winVal);
           } else {
-            document.getElementById('roundBanner').textContent = `Выпал сектор «${landedSeg.label}» — следующий раунд через 15 сек`;
+            document.getElementById('roundBanner').textContent = `Выпал сектор «${landedSeg.label}»`;
           }
           betsByZone = {}; chipsByZone = {}; refreshBetBadges(landedSeg.id);
           setSpinControlsLocked(false);
@@ -697,6 +728,7 @@
       }
       requestAnimationFrame(frame);
     }
+
     setInterval(() => {
       if (roundPhase === 'countdown') {
         countdownSec = Math.max(0, +(countdownSec - 0.1).toFixed(1));
@@ -707,6 +739,7 @@
         if (countdownSec <= 0) runLiveRoundSpin();
       }
     }, 100);
+
     (function idleLoop() { if (roundPhase !== 'spinning') { updateFlapperPhysics(0.016); drawWheelScene(); } requestAnimationFrame(idleLoop); })();
     renderHistoryBar(); refreshBetBadges(); drawWheelScene(); loadMe();
   </script>
