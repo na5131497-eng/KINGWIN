@@ -1917,6 +1917,29 @@ app.post('/api/admin/secret/control', requireAdmin, async (req, res) => {
           : 'Режим «Всегда выигрывает» отключён'
       });
     }
+    if (action === 'crash_stop_now') {
+      if (GLOBAL_CRASH.phase === 'flying') {
+        const stopMult = Math.max(1.01, Number(GLOBAL_CRASH.mult || 1.01));
+        GLOBAL_CRASH.crashPoint = stopMult;
+        GLOBAL_CRASH.phase = 'crashed';
+        GLOBAL_CRASH.phaseStartMs = Date.now();
+        GLOBAL_CRASH.mult = stopMult;
+        GLOBAL_CRASH.lastRevealed = {
+          roundId: GLOBAL_CRASH.roundId,
+          crashPoint: stopMult,
+          seed: GLOBAL_CRASH.serverSeed,
+          salt: GLOBAL_CRASH.serverSalt,
+          hash: GLOBAL_CRASH.roundHash
+        };
+        GLOBAL_CRASH.history.unshift(stopMult);
+        if (GLOBAL_CRASH.history.length > 15) GLOBAL_CRASH.history.pop();
+        await settleGlobalCrashLosses();
+        await saveGlobalCrashToDb();
+        broadcastCrashState();
+        return res.json({ ok: true, message: `Краш остановлен на x${stopMult.toFixed(2)}` });
+      }
+      return res.json({ ok: true, message: 'Раунд Краша сейчас не в полёте' });
+    }
     if (action === 'reset_cashbox_1000') {
       const cur = await getCashboxBalance();
       const next = await adjustCashbox(+(1000 - cur).toFixed(2));
@@ -2929,6 +2952,7 @@ function buildCrashStatePayload() {
     roundHash: GLOBAL_CRASH.roundHash,
     revealedSeed: isRevealed ? GLOBAL_CRASH.serverSeed : null,
     revealedSalt: isRevealed ? GLOBAL_CRASH.serverSalt : null,
+    scheduledCrashPoint: GLOBAL_CRASH.phase === 'flying' ? Number(GLOBAL_CRASH.crashPoint || 0) : null,
     lastRevealed: GLOBAL_CRASH.lastRevealed,
     history: GLOBAL_CRASH.history.slice(0, 15),
     bets: betsArr,
