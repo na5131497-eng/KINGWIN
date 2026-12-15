@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#08060e" />
+  <link rel="icon" type="image/jpeg" href="favicon.jpg">
+  <link rel="apple-touch-icon" href="favicon.jpg">
+  <title>ONEX — ONEX TIME</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Montserrat:wght@700;800;900&family=Inter:wght@500;600;700;800&display=swap');
+    :root {
+      --bg: #08060e;
+      --panel: #13101f;
+      --card: #1a152b;
+      --border: rgba(212, 168, 83, 0.34);
+      --gold: #e5b85c;
+      --gold-b: #ffd982;
+      --muted: #9b93b3;
+      --text: #f3effa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 50% 0%, #241342 0%, var(--bg) 68%);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      min-height: 100dvh;
+      padding: 12px 12px 36px;
+    }
+    .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: rgba(19, 16, 31, 0.95); border: 1px solid var(--border);
+      border-radius: 14px; padding: 10px 12px;
+    }
+    .back-btn {
+      text-decoration: none; color: var(--gold-b); font-weight: 800; font-size: 13px;
+      padding: 6px 11px; border-radius: 10px; background: rgba(212, 168, 83, 0.12);
+      border: 1px solid var(--border);
+    }
+    .title { font-family: 'Cinzel', serif; font-size: 16px; font-weight: 900; color: var(--gold-b); letter-spacing: 1px; }
+    .bal-box {
+      background: #0d0a17; border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 11px; font-weight: 800; font-size: 13px; color: var(--gold-b);
+    }
+    .stage {
+      background: linear-gradient(180deg, #171229 0%, #0d0a18 100%);
+      border: 1px solid var(--border); border-radius: 18px; padding: 16px 12px 18px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative;
+    }
+    .top-boost-banner {
+      background: rgba(139, 92, 246, 0.16); border: 1px solid rgba(192, 132, 252, 0.45);
+      color: #f3e8ff; border-radius: 11px; padding: 7px 12px; font-size: 12px; font-weight: 700;
+      text-align: center; width: 100%;
+    }
+    .wheel-wrap { position: relative; width: 250px; height: 250px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+    .pointer {
+      position: absolute; top: -8px; left: 50%; transform: translateX(-50%); z-index: 6;
+      width: 0; height: 0; border-left: 13px solid transparent; border-right: 13px solid transparent;
+      border-top: 24px solid var(--gold-b); filter: drop-shadow(0 3px 8px rgba(0,0,0,0.8));
+    }
+    #wheelCanvas { width: 240px; height: 240px; border-radius: 50%; border: 3px solid var(--gold); box-shadow: 0 0 28px rgba(139,92,246,0.45); }
+    .res-box { font-family: 'Montserrat', sans-serif; font-size: 14px; font-weight: 800; color: var(--gold-b); min-height: 22px; text-align: center; }
+    .zones-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .zone-btn {
+      background: var(--card); border: 1px solid rgba(255,255,255,0.1); border-radius: 11px;
+      padding: 9px 6px; color: #fff; font-weight: 800; font-size: 12px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .zone-btn.active { border-color: var(--gold-b); background: rgba(217, 119, 6, 0.24); color: var(--gold-b); }
+    .zone-btn small { font-size: 10px; color: var(--muted); font-weight: 600; }
+    .ctrl-card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .ctrl-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+    .inp {
+      width: 100%; background: #0b0813; border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 11px; padding: 11px 12px; color: #fff; font-size: 15px; font-weight: 800; outline: none;
+    }
+    .spin-btn {
+      width: 100%; border: 1px solid rgba(255,224,150,0.6); border-radius: 12px;
+      background: linear-gradient(135deg, #d97706, #b45309); color: #fff;
+      font-family: 'Montserrat', sans-serif; font-size: 14px; font-weight: 900; cursor: pointer; padding: 12px;
+    }
+    .spin-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .quick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .q-btn { background: #1e1930; border: 1px solid rgba(255,255,255,0.08); color: #e6dff5; border-radius: 9px; padding: 7px 4px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <a href="index.html" class="back-btn">‹ Назад</a>
+        <div class="title">ONEX TIME</div>
+      </div>
+      <div class="bal-box"><span id="balVal">0.00</span> ₽</div>
+    </header>
+
+    <section class="stage">
+      <div class="top-boost-banner" id="boostBanner">Бонус сектора: ожидает вращения</div>
+      <div class="wheel-wrap">
+        <div class="pointer"></div>
+        <canvas id="wheelCanvas" width="240" height="240"></canvas>
+      </div>
+      <div class="res-box" id="resBox">Выберите сектор и сделайте ставку (1–200 ₽)</div>
+    </section>
+
+    <div class="zones-grid" id="zonesGrid">
+      <button type="button" class="zone-btn active" data-zone="x1" onclick="pickZone('x1')"><span>1x</span><small>Частый сектор</small></button>
+      <button type="button" class="zone-btn" data-zone="x2" onclick="pickZone('x2')"><span>2x</span><small>Средний</small></button>
+      <button type="button" class="zone-btn" data-zone="x5" onclick="pickZone('x5')"><span>5x</span><small>Высокий</small></button>
+      <button type="button" class="zone-btn" data-zone="x10" onclick="pickZone('x10')"><span>10x</span><small>Редкий</small></button>
+      <button type="button" class="zone-btn" data-zone="grimoire" onclick="pickZone('grimoire')"><span>ГРИМУАР</span><small>Бонус раунд</small></button>
+      <button type="button" class="zone-btn" data-zone="eclipse" onclick="pickZone('eclipse')"><span>ЗАТМЕНИЕ</span><small>Супер бонус</small></button>
+    </div>
+
+    <section class="ctrl-card">
+      <div class="ctrl-row">
+        <input type="number" class="inp" id="betInput" min="1" max="200" value="25">
+        <button type="button" class="spin-btn" id="spinBtn" onclick="spinWheel()">КРУТИТЬ КОЛЕСО</button>
+      </div>
+      <div class="quick-row">
+        <button type="button" class="q-btn" onclick="setBet(10)">10 ₽</button>
+        <button type="button" class="q-btn" onclick="setBet(25)">25 ₽</button>
+        <button type="button" class="q-btn" onclick="setBet(100)">100 ₽</button>
+        <button type="button" class="q-btn" onclick="setBet(200)">Макс 200</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const SEGS = [
+      { id: 'x1', label: '1x', color: '#2b2345' },
+      { id: 'x2', label: '2x', color: '#4c1d95' },
+      { id: 'x5', label: '5x', color: '#9f1239' },
+      { id: 'grimoire', label: 'ГРИМУАР', color: '#b45309' },
+      { id: 'x1', label: '1x', color: '#2b2345' },
+      { id: 'x10', label: '10x', color: '#6d28d9' },
+      { id: 'x2', label: '2x', color: '#4c1d95' },
+      { id: 'eclipse', label: 'ЗАТМЕНИЕ', color: '#d97706' }
+    ];
+    let selectedZone = 'x1';
+    let curAngle = 0;
+    let spinning = false;
+    let balance = 0;
+
+    function getTok() {
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        return localStorage.getItem('onex_session_token') || st.sessionToken || '';
+      } catch (e) { return ''; }
+    }
+
+    function syncBal(u) {
+      if (!u) return;
+      balance = Number(u.realBalance || 0) + Number(u.bonusBalance || 0);
+      document.getElementById('balVal').textContent = balance.toFixed(2);
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        st.realBalance = Number(u.realBalance || 0);
+        st.bonusBalance = Number(u.bonusBalance || 0);
+        localStorage.setItem('onex_state_v3', JSON.stringify(st));
+      } catch (e) {}
+    }
+
+    async function loadMe() {
+      const tok = getTok();
+      if (!tok) return;
+      try {
+        const d = await fetch('/api/me', { headers: { 'x-session-token': tok } }).then(r => r.json());
+        if (d && d.ok && d.user) syncBal(d.user);
+      } catch (e) {}
+    }
+
+    function drawWheel(angle) {
+      const c = document.getElementById('wheelCanvas');
+      const ctx = c.getContext('2d');
+      const cx = c.width / 2, cy = c.height / 2, r = c.width / 2 - 4;
+      ctx.clearRect(0, 0, c.width, c.height);
+      const step = (Math.PI * 2) / SEGS.length;
+      SEGS.forEach((s, i) => {
+        const a0 = angle + i * step - Math.PI / 2 - step / 2;
+        const a1 = a0 + step;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, r, a0, a1);
+        ctx.closePath();
+        ctx.fillStyle = s.color;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(255,217,130,0.45)';
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(a0 + step / 2);
+        ctx.fillStyle = '#ffd982';
+        ctx.font = '800 12px Montserrat, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(s.label, r - 12, 4);
+        ctx.restore();
+      });
+    }
+
+    function pickZone(z) {
+      if (spinning) return;
+      selectedZone = z;
+      document.querySelectorAll('.zone-btn').forEach(b => b.classList.toggle('active', b.dataset.zone === z));
+    }
+
+    function setBet(v) {
+      document.getElementById('betInput').value = Math.max(1, Math.min(200, Number(v || 1)));
+    }
+
+    async function spinWheel() {
+      if (spinning) return;
+      const tok = getTok();
+      if (!tok) {
+        document.getElementById('resBox').textContent = 'Войдите в аккаунт на главной странице';
+        return;
+      }
+      const amt = Number(document.getElementById('betInput').value || 0);
+      if (amt < 1 || amt > 200) {
+        document.getElementById('resBox').textContent = 'Ставка в ONEX TIME от 1 ₽ до 200 ₽';
+        return;
+      }
+      spinning = true;
+      document.getElementById('spinBtn').disabled = true;
+      document.getElementById('resBox').textContent = 'Колесо вращается...';
+
+      const data = await fetch('/api/onextime/play', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-session-token': tok },
+        body: JSON.stringify({ amount: amt, zone: selectedZone })
+      }).then(r => r.json()).catch(() => ({ ok: false, error: 'Ошибка сети' }));
+
+      if (!data || !data.ok) {
+        spinning = false;
+        document.getElementById('spinBtn').disabled = false;
+        document.getElementById('resBox').textContent = (data && data.error) || 'Ошибка';
+        return;
+      }
+
+      const targetIdx = SEGS.findIndex(s => s.id === (data.segment && data.segment.id));
+      const idxSafe = targetIdx >= 0 ? targetIdx : 0;
+      const stepDeg = 360 / SEGS.length;
+      const desiredMod = (360 - idxSafe * stepDeg) % 360;
+      const curMod = ((curAngle * 180 / Math.PI) % 360 + 360) % 360;
+      const deltaDeg = 360 * 4 + ((desiredMod - curMod + 360) % 360);
+      const startAngle = curAngle;
+      const endAngle = curAngle + (deltaDeg * Math.PI / 180);
+      const dur = 2200;
+      const t0 = performance.now();
+
+      document.getElementById('boostBanner').textContent = `Бонус слота: x${data.topBoost || 1} • Выпал сектор ${data.segment.label}`;
+
+      function anim(now) {
+        const p = Math.min(1, (now - t0) / dur);
+        const ease = 1 - Math.pow(1 - p, 3);
+        curAngle = startAngle + (endAngle - startAngle) * ease;
+        drawWheel(curAngle);
+        if (p < 1) {
+          requestAnimationFrame(anim);
+        } else {
+          spinning = false;
+          document.getElementById('spinBtn').disabled = false;
+          if (data.user) syncBal(data.user);
+          if (Number(data.win || 0) > 0) {
+            document.getElementById('resBox').textContent = `Выигрыш: +${Number(data.win).toFixed(2)} ₽ (${Number(data.coeff || 1).toFixed(2)}x)`;
+          } else {
+            document.getElementById('resBox').textContent = `Сектор ${data.segment.label} — без выигрыша по ставке`;
+          }
+        }
+      }
+      requestAnimationFrame(anim);
+    }
+
+    drawWheel(curAngle);
+    loadMe();
+  </script>
+</body>
+</html>
