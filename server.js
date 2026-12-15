@@ -313,6 +313,14 @@ async function initDb() {
       created_at TEXT NOT NULL
     )
   `;
+  await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS game_name TEXT NOT NULL DEFAULT 'Бездна (Краш)'`;
+  await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS prize TEXT NOT NULL DEFAULT '150 ₽'`;
+  await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS places INTEGER NOT NULL DEFAULT 10`;
+  await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS rule TEXT NOT NULL DEFAULT 'Набирай очки за выигрыши и забирай призовой фонд!'`;
+  await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS img_base TEXT NOT NULL DEFAULT '1'`;
+  await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS ends_at BIGINT NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'`;
+  await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS created_at TEXT NOT NULL DEFAULT ''`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS app_settings (
