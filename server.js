@@ -336,7 +336,7 @@ async function initDb() {
     await sql`
       INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
       VALUES
-        ('Ежедневный турнир: Бездна', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
+        ('Ежедневный турнир: Бездна', 'Бездна (Краш)', '100 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
         ('Турнир 3 дня: Гримуар', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня. Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
     `;
   }
@@ -1103,7 +1103,7 @@ async function rotateExpiredTournaments() {
     if (Number(t.ends_at || 0) <= nowMs) {
       const isDaily = String(t.title || '').toLowerCase().includes('ежеднев') || String(t.rule || '').includes('24 ч');
       const durMs = (isDaily ? 1 : 3) * 86400000;
-      const nextPrize = isDaily ? '40 ₽' : '100 ₽';
+      const nextPrize = '100 ₽';
       await sql`UPDATE tournaments SET status = 'done' WHERE id = ${t.id}`;
       await sql`
         INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
@@ -1133,7 +1133,7 @@ app.get('/api/tournaments', async (req, res) => {
       await sql`
         INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
         VALUES
-          ('Ежедневный турнир: Бездна', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
+          ('Ежедневный турнир: Бездна', 'Бездна (Краш)', '100 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
           ('Турнир 3 дня: Гримуар', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня. Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
       `;
     }
@@ -2962,7 +2962,7 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_RTP = 0.87; // Целевой RTP ~87% (преимущество площадки ~13%), без потолка выигрыша
+const CRASH_RTP = 0.87; // Целевой отдача ~87% (преимущество площадки ~13%), без потолка выигрыша
 
 // Честный детерминированный расчёт точки краша по SHA-256 (seed + salt), НЕ зависит от кассы
 function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
@@ -2972,7 +2972,7 @@ function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_C
     .digest();
   const randInt = digest.readUInt32BE(0);
   const u = randInt / 0x100000000; // [0, 1)
-  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // ~12% мгновенный краш при RTP 88%
+  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // ~12% мгновенный краш при отдача 88%
   if (u < instantCrashProb) return 0.00;
   const scaled = Math.min(0.9995, Math.max(0.0005, (u - instantCrashProb) / CRASH_RTP));
   const raw = CRASH_RTP / (1 - scaled);
@@ -3267,29 +3267,29 @@ async function getSlotRtpSetting() {
 app.get('/api/grimoire/config', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
-    const rtp = await getSlotRtpSetting();
+    const отдача = await getSlotRtpSetting();
     const cashboxBalance = await getCashboxBalance();
-    res.json({ ok: true, rtp, cashboxBalance, maxWinMult: 100 });
+    res.json({ ok: true, отдача, cashboxBalance, maxWinMult: 100 });
   } catch (err) {
-    res.json({ ok: true, rtp: 92, cashboxBalance: 1000, maxWinMult: 100 });
+    res.json({ ok: true, отдача: 92, cashboxBalance: 1000, maxWinMult: 100 });
   }
 });
 
-app.post('/api/admin/slot-rtp', requireAdmin, async (req, res) => {
+app.post('/api/admin/slot-отдача', requireAdmin, async (req, res) => {
   try {
-    const rtp = Number((req.body && req.body.rtp) || 92);
-    if (!ALLOWED_SLOT_RTPS.includes(rtp)) {
-      return res.status(400).json({ ok: false, error: 'Доступны только RTP: 88, 92 или 96' });
+    const отдача = Number((req.body && req.body.отдача) || 92);
+    if (!ALLOWED_SLOT_RTPS.includes(отдача)) {
+      return res.status(400).json({ ok: false, error: 'Доступны только отдача: 88, 92 или 96' });
     }
     if (sql) {
       await sql`
-        INSERT INTO app_settings (key, value) VALUES ('slot_grimoire_rtp', ${String(rtp)})
-        ON CONFLICT (key) DO UPDATE SET value = ${String(rtp)}
+        INSERT INTO app_settings (key, value) VALUES ('slot_grimoire_rtp', ${String(отдача)})
+        ON CONFLICT (key) DO UPDATE SET value = ${String(отдача)}
       `;
     }
-    res.json({ ok: true, rtp });
+    res.json({ ok: true, отдача });
   } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка сохранения RTP слота' });
+    res.status(500).json({ ok: false, error: 'Ошибка сохранения отдача слота' });
   }
 });
 
