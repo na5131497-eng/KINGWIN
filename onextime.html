@@ -99,6 +99,7 @@
     .center-emblem strong { font-family: 'Cinzel', serif; font-size: clamp(10px, 2.7vw, 14px); font-weight: 900; color: #ffd982; line-height: 1.05; letter-spacing: 0.7px; }
     .center-emblem span { font-family: 'Montserrat', sans-serif; font-size: clamp(7px, 1.9vw, 9.5px); font-weight: 900; color: #fff3cc; letter-spacing: 1px; margin-top: 1px; }
     .outcome-showcase { margin-top: 8px; z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 24px; padding: 0 6px; }
+    .round-banner { font-family: 'Montserrat', sans-serif; font-size: 11.5px; font-weight: 800; color: var(--gold-b); text-align: center; }
     .win-combo-banner {
       display: none; padding: 8px 16px; border-radius: 12px;
       background: linear-gradient(135deg, rgba(21, 128, 61, 0.94), rgba(22, 163, 74, 0.94));
@@ -361,7 +362,10 @@
     }
 
     function getTok() {
-      try { const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}'); return localStorage.getItem('onex_session_token') || st.sessionToken || ''; } catch (e) { return ''; }
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        return localStorage.getItem('onex_session_token') || st.sessionToken || localStorage.getItem('onex_token') || localStorage.getItem('token') || '';
+      } catch (e) { return ''; }
     }
 
     function goDeposit() {
@@ -375,6 +379,15 @@
       document.getElementById('balVal').textContent = balance.toFixed(2) + ' ₽';
       try { const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}'); st.realBalance = Number(u.realBalance || 0); st.bonusBalance = Number(u.bonusBalance || 0); localStorage.setItem('onex_state_v3', JSON.stringify(st)); } catch (e) {}
     }
+
+    (function hydrateCachedBalance() {
+      try {
+        const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+        if (st && (st.realBalance !== undefined || st.bonusBalance !== undefined)) {
+          syncBal(st);
+        }
+      } catch (e) {}
+    })();
 
     async function loadMe() {
       const tok = getTok(); if (!tok) return;
@@ -477,12 +490,10 @@
       const innerR = 64;
       ctx.clearRect(0, 0, W, H);
       ctx.save();
-      const rimGrad = ctx.createRadialGradient(cx, cy, outerR, cx, cy, outerR + 18);
-      rimGrad.addColorStop(0, '#f6dc9f');
-      rimGrad.addColorStop(0.75, '#d4a853');
-      rimGrad.addColorStop(1, '#78350f');
+
+      // Solid metallic gold-cream outer rim
       ctx.beginPath(); ctx.arc(cx, cy, outerR + 16, 0, Math.PI * 2);
-      ctx.fillStyle = rimGrad; ctx.fill();
+      ctx.fillStyle = '#d4a853'; ctx.fill();
       ctx.lineWidth = 3; ctx.strokeStyle = '#fff3cc'; ctx.stroke();
 
       for (let i = 0; i < N_SEGS; i++) {
@@ -490,20 +501,28 @@
         const a0 = wheelAngle + i * STEP_RAD - Math.PI / 2 - STEP_RAD / 2;
         const a1 = a0 + STEP_RAD;
         const midA = a0 + STEP_RAD / 2;
+
         ctx.beginPath(); ctx.arc(cx, cy, outerR, a0, a1); ctx.arc(cx, cy, innerR, a1, a0, true); ctx.closePath();
         ctx.fillStyle = seg.color; ctx.fill();
 
-        const gloss = ctx.createLinearGradient(cx, cy - outerR, cx, cy + outerR);
-        gloss.addColorStop(0, 'rgba(255,255,255,0.24)');
-        gloss.addColorStop(0.5, 'rgba(255,255,255,0.04)');
-        gloss.addColorStop(1, 'rgba(0,0,0,0.22)');
-        ctx.fillStyle = gloss; ctx.fill();
+        // Subtle laminated sheen
+        ctx.beginPath(); ctx.arc(cx, cy, outerR, a0, a1); ctx.arc(cx, cy, innerR, a1, a0, true); ctx.closePath();
+        ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill();
 
         if (i === highlightedSegIdx) {
-          ctx.save(); ctx.fillStyle = 'rgba(255, 255, 255, 0.24)'; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#ffffff'; ctx.stroke(); ctx.restore();
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, cy, outerR, a0, a1); ctx.arc(cx, cy, innerR, a1, a0, true); ctx.closePath();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.25)'; ctx.fill();
+          ctx.lineWidth = 4; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+          ctx.restore();
         } else if (i === pointerSegIdx && roundPhase === 'spinning') {
-          ctx.save(); ctx.fillStyle = 'rgba(255, 240, 170, 0.16)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffd982'; ctx.stroke(); ctx.restore();
+          ctx.save();
+          ctx.beginPath(); ctx.arc(cx, cy, outerR, a0, a1); ctx.arc(cx, cy, innerR, a1, a0, true); ctx.closePath();
+          ctx.fillStyle = 'rgba(255, 240, 170, 0.16)'; ctx.fill();
+          ctx.lineWidth = 2; ctx.strokeStyle = '#ffd982'; ctx.stroke();
+          ctx.restore();
         } else {
+          ctx.beginPath(); ctx.arc(cx, cy, outerR, a0, a1); ctx.arc(cx, cy, innerR, a1, a0, true); ctx.closePath();
           ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)'; ctx.stroke();
         }
 
