@@ -4334,6 +4334,126 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
   }
 });
 
+
+// ===== ONEX TIME (CRAZY TIME STYLE WHEEL GAME) =====
+const ONEX_TIME_MAX_WIN_RUB = 5000;
+const ONEX_TIME_SEGMENTS = [
+  { id: 'x1',      label: '1x',      mult: 1,  weight: 22, isBonus: false, bonusName: '' },
+  { id: 'x2',      label: '2x',      mult: 2,  weight: 14, isBonus: false, bonusName: '' },
+  { id: 'x5',      label: '5x',      mult: 5,  weight: 7,  isBonus: false, bonusName: '' },
+  { id: 'x10',     label: '10x',     mult: 10, weight: 3,  isBonus: false, bonusName: '' },
+  { id: 'grimoire',label: 'ГРИМУАР', mult: 0,  weight: 2,  isBonus: true,  bonusName: 'Тайна Гримуара' },
+  { id: 'eclipse', label: 'ЗАТМЕНИЕ',mult: 0,  weight: 1,  isBonus: true,  bonusName: 'Колесо Затмения' }
+];
+
+function rollOnexTimeSegment() {
+  const total = ONEX_TIME_SEGMENTS.reduce((acc, s) => acc + s.weight, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < ONEX_TIME_SEGMENTS.length; i++) {
+    r -= ONEX_TIME_SEGMENTS[i].weight;
+    if (r <= 0) return { index: i, seg: ONEX_TIME_SEGMENTS[i] };
+  }
+  return { index: 0, seg: ONEX_TIME_SEGMENTS[0] };
+}
+
+function rollTopSlotBoost() {
+  const pool = [1, 1, 1, 2, 2, 3, 5];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+app.post('/api/onextime/play', requireUser, async (req, res) => {
+  try {
+    const rawBet = Number((req.body && req.body.amount) || 0);
+    const amt = Math.round(rawBet * 100) / 100;
+    const betZone = String((req.body && req.body.zone) || 'x1').trim();
+    const validZones = ['x1', 'x2', 'x5', 'x10', 'grimoire', 'eclipse', 'all'];
+    if (!Number.isFinite(amt) || amt < 1 || amt > 200) {
+      return res.status(400).json({ ok: false, error: 'Ставка в ONEX TIME от 1 ₽ до 200 ₽' });
+    }
+    if (!validZones.includes(betZone)) {
+      return res.status(400).json({ ok: false, error: 'Выберите сектор для ставки' });
+    }
+
+    const spent = await spendUserBalance(req.user.id, amt);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    const cashbox = await adjustCashbox(amt);
+    const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+
+    let rolled = rollOnexTimeSegment();
+    let topBoost = rollTopSlotBoost();
+    let effectiveCoeff = 0;
+    let rawWin = 0;
+
+    for (let attempt = 0; attempt < 6; attempt++) {
+      rolled = rollOnexTimeSegment();
+      topBoost = rollTopSlotBoost();
+      const seg = rolled.seg;
+      const matchesZone = (betZone === 'all') || (betZone === seg.id);
+
+      if (!matchesZone) {
+        effectiveCoeff = 0;
+        rawWin = 0;
+      } else if (seg.isBonus) {
+        const bonusBaseMult = seg.id === 'eclipse'
+          ? +(6 + Math.random() * 14).toFixed(2)
+          : +(3 + Math.random() * 7).toFixed(2);
+        effectiveCoeff = +(bonusBaseMult * (topBoost > 1 ? topBoost : 1)).toFixed(2);
+        rawWin = +(amt * effectiveCoeff).toFixed(2);
+      } else {
+        effectiveCoeff = +(seg.mult * (topBoost > 1 && seg.mult >= 2 ? topBoost : 1)).toFixed(2);
+        rawWin = +(amt * effectiveCoeff).toFixed(2);
+      }
+
+      const capped = Math.min(ONEX_TIME_MAX_WIN_RUB, rawWin);
+      if (capped <= maxPayable) {
+        rawWin = capped;
+        break;
+      }
+      rawWin = 0;
+      effectiveCoeff = 0;
+    }
+
+    const winAmt = Math.min(ONEX_TIME_MAX_WIN_RUB, +(rawWin).toFixed(2));
+    const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'grimoire');
+
+    let updatedRows;
+    if (winAmt > 0) {
+      await adjustCashbox(-winAmt);
+      updatedRows = await sql`
+        UPDATE users
+        SET real_balance = real_balance + ${winAmt},
+            total_won = total_won + ${winAmt},
+            xp = xp + ${xpGain},
+            games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      await recordWinToFeed(req.user.username, 'ONEX TIME', winAmt, '12', req.user.id);
+    } else {
+      updatedRows = await sql`
+        UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+    }
+
+    await sql`
+      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'ONEX TIME', ${amt}, ${effectiveCoeff}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${JSON.stringify({ zone: betZone, segment: rolled.seg.label, topBoost })}, ${nowFormatted()})
+    `;
+
+    res.json({
+      ok: true,
+      segmentIndex: rolled.index,
+      segment: rolled.seg,
+      topBoost,
+      coeff: effectiveCoeff,
+      win: winAmt,
+      user: formatUserPayload(updatedRows[0])
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка вращения колеса ONEX TIME' });
+  }
+});
+
 // ===== 6) РАЗЛОМ БЕЗДНЫ — ЗАКРЫТ НА ОБСЛУЖИВАНИЕ =====
 app.get('/api/rift/state', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
