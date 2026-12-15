@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const { neon } = require('@neondatabase/serverless');
+const { sendDepositAlertToBot, startDepositBotPolling } = require('./deposit-bot');
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -1455,11 +1456,16 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
     }
 
     const oid = orderId || String(Date.now()).slice(-8);
-    await sql`
+    const insertedTxRows = await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
       VALUES (${u.id}, ${u.username}, 'deposit', ${mStr}, ${amt}, 'pending', ${JSON.stringify({ orderId: oid, bonusRub: finalBonusRub, promo: promoNote })}, ${nowFormatted()})
+      RETURNING *
     `;
-    notifyAdminTg(`💰 <b>Новая заявка на ПОПОЛНЕНИЕ</b>\nИгрок: <b>${u.username}</b> (ID ${u.id})\nСумма: <b>${amt} ${isCrypto ? '$' : '₽'}</b> (${mStr})\nБонус: ${finalBonusRub} ₽`);
+    if (insertedTxRows[0]) {
+      await sendDepositAlertToBot(sql, insertedTxRows[0]);
+    } else {
+      notifyAdminTg(`💰 <b>Новая заявка на ПОПОЛНЕНИЕ</b>\nИгрок: <b>${u.username}</b> (ID ${u.id})\nСумма: <b>${amt} ${isCrypto ? '$' : '₽'}</b> (${mStr})\nБонус: ${finalBonusRub} ₽`);
+    }
     res.json({ ok: true, message: 'Заявка на пополнение отправлена на проверку' });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка создания заявки' });
@@ -4020,7 +4026,10 @@ initDb()
   .then(async () => {
     await restoreAlwaysWinUserFromDb();
     await restoreGlobalCrashFromDb();
-    app.listen(PORT, () => console.log('ONEX Full Server v7 (Neon + Buff + Advent + Notifs + Missions) running on port ' + PORT));
+    app.listen(PORT, () => {
+      console.log('ONEX Full Server v7 (Neon + Buff + Advent + Notifs + Missions) running on port ' + PORT);
+      startDepositBotPolling(sql);
+    });
   })
   .catch(err => {
     console.error('Failed to init Neon DB:', err);
