@@ -2378,64 +2378,97 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
 
     if (action === 'approve') {
       if (tx.type === 'deposit') {
-        let bonusRub = 0, offerSpins = 0;
+        let bonusRub = 0, offerSpins = 0, bonusIdFromDet = '';
         try {
           const detObj = JSON.parse(tx.details || '{}');
           bonusRub = Number(detObj.bonusRub || 0);
+          bonusIdFromDet = String(detObj.bonusId || '');
+          if (Number(detObj.bonusRunes || 0) > 0) {
+            offerSpins += Number(detObj.bonusRunes || 0);
+          }
           const offers = getDailyDepositOffers();
-          const matched = offers.find(o => o.id === detObj.bonusId);
+          const matched = offers.find(o => o.id === bonusIdFromDet);
           if (matched && Number(tx.amount) >= Number(matched.minDep || 0)) {
-            offerSpins = Number(matched.bonusSpins || 0);
+            offerSpins += Number(matched.bonusSpins || 0);
+          }
+          if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 100) {
+            offerSpins += 1;
           }
         } catch (e) {}
         const isUsdTx = String(tx.method || '').toLowerCase().includes('usdt') || String(tx.method || '').toLowerCase().includes('крипт');
         const creditRub = isUsdTx ? +(Number(tx.amount) * 74.67).toFixed(2) : Number(tx.amount);
+        const autoNinePctBonus = +(creditRub * 0.09).toFixed(2);
+        const totalBonusRub = +(bonusRub + autoNinePctBonus).toFixed(2);
         const addSpins = (creditRub >= 100 ? 1 : 0) + offerSpins;
         const uUpd = await sql`
           UPDATE users
           SET real_balance = real_balance + ${creditRub},
-              bonus_balance = bonus_balance + ${bonusRub},
-              wager_required = wager_required + ${+(bonusRub * 2).toFixed(2)},
+              bonus_balance = bonus_balance + ${totalBonusRub},
+              wager_required = wager_required + ${+(totalBonusRub * 2).toFixed(2)},
               spins = spins + ${addSpins}
           WHERE id = ${Number(tx.user_id)}
           RETURNING *
         `;
         if (Number(tx.amount) >= 100) await updateMissionProgress(Number(tx.user_id), 'deposit');
-        await pushUserNotification(Number(tx.user_id), 'Депозит зачислен', `Пополнение на ${Number(tx.amount).toFixed(2)} ₽ (${tx.method}) одобрено.`);
+        await pushUserNotification(
+          Number(tx.user_id),
+          'Депозит зачислен',
+          `Пополнение на ${Number(tx.amount).toFixed(2)} ₽ (${tx.method}) одобрено. Начислено +${autoNinePctBonus.toFixed(2)} ₽ (9% бонус)${addSpins > 0 ? ` и +${addSpins} осколков рун` : ''}.`
+        );
         const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 50);
-        if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef) {
-          const refRows = await sql`SELECT id, partner_pct FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
+        if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef && Number(uUpd[0].referred_by) !== Number(tx.user_id)) {
+          const refRows = await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
           if (refRows[0]) {
+            const refUserId = Number(refRows[0].id);
             const firstRefDep = Number(uUpd[0].ref_qualified || 0) === 0;
             if (firstRefDep) {
               await sql`
                 UPDATE users
                 SET ref_qualified = 1,
-                    bonus_balance = bonus_balance + 10,
+                    bonus_balance = bonus_balance + 15,
                     wager_required = wager_required + 150,
                     spins = spins + 1
                 WHERE id = ${Number(tx.user_id)}
               `;
-              await sql`UPDATE users SET referrals_count = referrals_count + 1 WHERE id = ${Number(refRows[0].id)}`;
-              await pushUserNotification(Number(tx.user_id), 'Подарок по реф-ссылке!', 'За первый депозит по приглашению начислено +10 ₽ на бонусный счёт (вейджер x15) и +1 осколок руны.');
-              await pushUserNotification(Number(refRows[0].id), 'Новый активный реферал!', 'Приглашённый игрок сделал минимальный депозит — реферал засчитан, вам начислена награда!');
+              const updatedRef = await sql`
+                UPDATE users
+                SET referrals_count = referrals_count + 1,
+                    spins = spins + 1
+                WHERE id = ${refUserId}
+                RETURNING referrals_count
+              `;
+              const newRefCnt = updatedRef[0] ? Number(updatedRef[0].referrals_count || 0) : 1;
+              // Milestone bonuses: every 3 referrals (+25 ₽ & +2 shards) and every 10 referrals (+75 ₽ & +5 shards)
+              let milestoneTxt = '';
+              if (newRefCnt > 0 && newRefCnt % 10 === 0) {
+                await sql`
+                  UPDATE users
+                  SET real_balance = real_balance + 75,
+                      spins = spins + 5
+                  WHERE id = ${refUserId}
+                `;
+                milestoneTxt = ' Достигнут большой рубеж (10 рефералов) — начислено +75 ₽ на реал и +5 осколков рун!';
+              } else if (newRefCnt > 0 && newRefCnt % 3 === 0) {
+                await sql`
+                  UPDATE users
+                  SET real_balance = real_balance + 25,
+                      spins = spins + 2
+                  WHERE id = ${refUserId}
+                `;
+                milestoneTxt = ' Достигнут рубеж рефералов — дополнительно начислено +25 ₽ на реал и +2 осколка рун!';
+              }
+              await pushUserNotification(Number(tx.user_id), 'Подарок по реф-ссылке!', 'За первый депозит по приглашению начислено +15 ₽ на бонусный счёт (вейджер x10) и +1 осколок руны.');
+              await pushUserNotification(refUserId, 'Реферал засчитан!', `Приглашённый игрок пополнил баланс — начислен +1 осколок руны и % с депозита.${milestoneTxt}`);
             }
             const pPct = Number(refRows[0].partner_pct || 0);
-            if (pPct > 0) {
-              const partnerCut = +(creditRub * (pPct / 100)).toFixed(2);
-              await sql`
-                UPDATE users SET real_balance = real_balance + ${partnerCut}, ref_earned = ref_earned + ${partnerCut}
-                WHERE id = ${Number(refRows[0].id)}
-              `;
-            } else {
-              const refBonus = +(creditRub * 0.10).toFixed(2);
+            const effectivePct = pPct > 0 ? pPct : 10;
+            const refRewardRub = +(creditRub * (effectivePct / 100)).toFixed(2);
+            if (refRewardRub > 0) {
               await sql`
                 UPDATE users
-                SET bonus_balance = bonus_balance + ${refBonus},
-                    wager_required = wager_required + ${+(refBonus * 15).toFixed(2)},
-                    ref_earned = ref_earned + ${refBonus},
-                    spins = spins + 1
-                WHERE id = ${Number(refRows[0].id)}
+                SET real_balance = real_balance + ${refRewardRub},
+                    ref_earned = ref_earned + ${refRewardRub}
+                WHERE id = ${refUserId}
               `;
             }
           }
@@ -3037,81 +3070,44 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_RTP = 0.85; // Целевой RTP ~85%
-const CASHBOX_CONTROL_CHANCE = 0.35; // Доля раундов под контролем кассы (~35%)
-const CRASH_MAX_SOFT_MULT = 8.50; // Мягкий потолок обычных вылетов, чтобы не было резких скачков 20x после серии низких иксов
-let recentLowStreak = 0;
+const CRASH_RTP = 0.87; // Целевой RTP ~87% под контролем кассы
 
-function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
+// Расчёт точки краша под RTP и доступную кассу (чтобы выплаты не уводили кассу в минус)
+async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
   const digest = crypto
     .createHash('sha256')
     .update(`crash-point:${seed}:${salt}`)
     .digest();
   const randInt = digest.readUInt32BE(0);
   const u = randInt / 0x100000000; // [0, 1)
+  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4);
+  if (u < instantCrashProb) return 0.00;
+  const scaled = Math.min(0.9995, Math.max(0.0005, (u - instantCrashProb) / CRASH_RTP));
+  const raw = CRASH_RTP / (1 - scaled);
+  let pt = Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
 
-  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // ~15%
-  if (u < instantCrashProb) {
-    return 0.00;
-  }
-
-  // Если подряд уже было 3+ низких раунда (<= 1.30x), даём более живой диапазон (1.35x - 3.60x)
-  if (recentLowStreak >= 3) {
-    const t = (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb));
-    const boosted = 1.35 + Math.pow(t, 1.35) * 2.25;
-    return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.35, boosted)).toFixed(2);
-  }
-
-  // Плавное распределение без длинных хвостов на 20x+
-  const norm = Math.min(0.9999, Math.max(0.0001, (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb))));
-  const curved = Math.pow(norm, 1.65);
-  const raw = 1.01 + (curved / Math.max(0.05, (1.02 - curved * 0.88))) * (CRASH_RTP * 2.4);
-  return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.01, Math.floor(raw * 100) / 100)).toFixed(2);
-}
-
-// Смешанный режим: часть раундов идёт по честному рандому, часть — с учётом кассы и RTP
-async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
-  let pt = computeFairCrashPoint(seed, salt);
-
+  const cashbox = await getCashboxBalance();
+  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
   let totalBetInRound = 0;
   if (betsMap && typeof betsMap.values === 'function') {
     for (const b of betsMap.values()) {
       totalBetInRound += Number(b.amount || 0);
     }
   }
-
-  let finalPt = pt;
+  const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
+  const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
 
   if (totalBetInRound > 0) {
-    const useCashboxControl = recentLowStreak < 3 && (Math.random() < CASHBOX_CONTROL_CHANCE);
-    const cashbox = await getCashboxBalance();
-    const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
-
-    if (!useCashboxControl) {
-      if (maxPayable > 0 && (totalBetInRound * pt) > maxPayable) {
-        const capMult = Math.max(1.15, Math.floor((maxPayable / totalBetInRound) * 100) / 100);
-        finalPt = Math.min(pt, capMult);
-      }
-    } else {
-      const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
-      const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
-      const floorSafe = +(1.20 + Math.random() * 0.85).toFixed(2);
-      if (safeCapRub <= 0) {
-        finalPt = Math.min(pt, floorSafe);
-      } else {
-        const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
-        finalPt = Math.min(pt, Math.max(floorSafe, Math.min(CRASH_MAX_SOFT_MULT, maxSafeCoeff)));
-      }
+    if (safeCapRub <= 0) {
+      return 1.01;
     }
+    const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
+    if (maxSafeCoeff < 1.01) {
+      return 1.01;
+    }
+    pt = Math.min(pt, Math.min(99.99, maxSafeCoeff));
   }
-
-  if (finalPt > 0 && finalPt <= 1.25) {
-    recentLowStreak++;
-  } else {
-    recentLowStreak = 0;
-  }
-
-  return +Math.max(0, Math.min(CRASH_MAX_SOFT_MULT, finalPt)).toFixed(2);
+  return pt;
 }
 
 async function settleBetCashout(b, coeff) {
