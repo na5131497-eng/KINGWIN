@@ -2,7 +2,7 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const { neon } = require('@neondatabase/serverless');
-const { sendDepositAlertToBot, startDepositBotPolling } = require('./deposit-bot');
+const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, startDepositBotPolling } = require('./deposit-bot');
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -1365,11 +1365,18 @@ app.post('/api/support/message', requireUser, async (req, res) => {
     if (!message || !String(message).trim()) return res.status(400).json({ ok: false });
     const cleanMsg = String(message).trim();
     const detectedTopic = topic || (cleanMsg.toLowerCase().includes('партн') ? 'partner' : 'support');
-    await sql`
+    const supRows = await sql`
       INSERT INTO support_messages (user_id, username, sender, topic, message, created_at)
       VALUES (${req.user.id}, ${req.user.username}, 'user', ${detectedTopic}, ${cleanMsg}, ${nowFormatted()})
+      RETURNING *
     `;
-    notifyAdminTg(`💬 <b>${detectedTopic === 'partner' ? 'Заявка в Партнёрку' : 'Чат поддержки'}</b>\nИгрок: <b>${req.user.username}</b> (ID ${req.user.id})\nСообщение: ${cleanMsg}`);
+    await sendSupportAlertToBot(sql, supRows[0] || {
+      user_id: req.user.id,
+      username: req.user.username,
+      topic: detectedTopic,
+      message: cleanMsg,
+      created_at: nowFormatted()
+    });
     res.json({ ok: true });
   } catch (err) {
     res.json({ ok: true });
@@ -1523,11 +1530,16 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
     const feePctLabel = Math.round(feeRate * 100);
     const detailsWithFee = `${walletFormatted} | Комиссия ${feePctLabel}%: -${fee.toFixed(2)} ₽ | К выплате: ${payoutAmt.toFixed(2)} ₽`;
 
-    await sql`
+    const wdRows = await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
       VALUES (${req.user.id}, ${req.user.username}, 'withdraw', ${mStr}, ${payoutAmt}, 'pending', ${detailsWithFee}, ${nowFormatted()})
+      RETURNING *
     `;
-    notifyAdminTg(`💸 <b>Новая заявка на ВЫВОД</b>\nИгрок: <b>${req.user.username}</b> (ID ${req.user.id})\nЗапрошено: <b>${amt.toFixed(2)} ₽</b> • Комиссия ${feePctLabel}%: <b>-${fee.toFixed(2)} ₽</b> • К выплате: <b>${payoutAmt.toFixed(2)} ₽</b> (${mStr})\nРеквизиты: <code>${walletFormatted}</code>`);
+    if (wdRows[0]) {
+      await sendTxAlertToBot(sql, wdRows[0]);
+    } else {
+      notifyAdminTg(`💸 <b>Новая заявка на ВЫВОД</b>\nИгрок: <b>${req.user.username}</b> (ID ${req.user.id})\nЗапрошено: <b>${amt.toFixed(2)} ₽</b> • Комиссия ${feePctLabel}%: <b>-${fee.toFixed(2)} ₽</b> • К выплате: <b>${payoutAmt.toFixed(2)} ₽</b> (${mStr})\nРеквизиты: <code>${walletFormatted}</code>`);
+    }
     res.json({ ok: true, fee, feePct: feePctLabel, payoutAmount: payoutAmt, user: formatUserPayload(spent.user) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка создания заявки на вывод' });
