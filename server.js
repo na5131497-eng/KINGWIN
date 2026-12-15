@@ -385,6 +385,19 @@ function makeDistinctPublicId(userId) {
   const tail = String((n * 37 + 109) % 900 + 100).slice(0, 3);
   return Number(pfx + tail);
 }
+function resolvePublicIdToUserId(rawRef) {
+  if (!rawRef) return null;
+  const num = parseInt(String(rawRef).replace(/\D/g, ''), 10);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  if (num > 1000000) {
+    // Public ID format: pfx(3) + tail(3) -> search matching userId up to 5000
+    for (let cand = 1; cand <= 5000; cand++) {
+      if (makeDistinctPublicId(cand) === num) return cand;
+    }
+    return num - 100000;
+  }
+  return num;
+}
 function maskNumericCode(seedVal) {
   const n = Math.max(1, Number(seedVal || 1));
   const pfx = PREFIX_POOL[(n * 3) % PREFIX_POOL.length];
@@ -676,7 +689,7 @@ async function adjustCashbox(delta) {
 const activeMinerRounds = new Map();
 const activeTowerRounds = new Map();
 
-const CRASH_COUNTDOWN_MS = 12000;
+const CRASH_COUNTDOWN_MS = 7000; // Отсчёт до начала раунда Краша — 7 секунд
 const CRASH_EXP_RATE = 0.044;
 
 const TOWER_ROW_COLS = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8];
@@ -971,6 +984,40 @@ app.post('/api/auth', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ ok: false, error: 'Ошибка сервера при авторизации' });
+  }
+});
+
+app.get('/api/referrals/info', requireUser, async (req, res) => {
+  try {
+    const u = req.user;
+    const refs = await sql`
+      SELECT id, username, ref_qualified, created_at
+      FROM users
+      WHERE referred_by = ${u.id}
+      ORDER BY id DESC LIMIT 20
+    `;
+    const refCount = Number(u.referrals_count || 0);
+    const nextMilestone = (Math.floor(refCount / 3) + 1) * 3;
+    const toMilestone = Math.max(0, nextMilestone - refCount);
+    const pct = Number(u.partner_pct || 0) > 0 ? Number(u.partner_pct) : 10;
+    res.json({
+      ok: true,
+      publicId: makeDistinctPublicId(u.id),
+      referralsCount: refCount,
+      refEarned: Number(u.ref_earned || 0),
+      rewardPct: pct,
+      nextMilestone,
+      toMilestone,
+      milestoneReward: '+25 ₽ на реал + 2 осколка',
+      invited: refs.map(r => ({
+        id: r.id,
+        maskedUser: maskNumericCode(makeDistinctPublicId(r.id)),
+        qualified: Number(r.ref_qualified || 0) === 1,
+        createdAt: r.created_at
+      }))
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка загрузки рефералов' });
   }
 });
 
@@ -1804,6 +1851,7 @@ const TOWER_MAX_WIN_RUB = 5000;
 const towerStepLocks = new Set();
 const forcedGameModes = { tower: 'auto', miner: 'auto' };
 let alwaysWinUserId = 0;
+let forcedCrashTargetMult = 0;
 
 function isAlwaysWinUser(userId) {
   return Number(alwaysWinUserId || 0) > 0 && Number(userId || 0) === Number(alwaysWinUserId);
@@ -1938,6 +1986,77 @@ app.post('/api/admin/secret/control', requireAdmin, async (req, res) => {
         return res.json({ ok: true, message: `Краш остановлен на x${stopMult.toFixed(2)}` });
       }
       return res.json({ ok: true, message: 'Раунд Краша сейчас не в полёте' });
+    }
+    if (action === 'set_crash_target') {
+      const rawX = Number((req.body && req.body.targetMult) || 0);
+      const clampedX = (Number.isFinite(rawX) && rawX >= 1.01) ? Math.min(99.99, +rawX.toFixed(2)) : 0;
+      forcedCrashTargetMult = clampedX;
+      if (sql) {
+        await sql`
+          INSERT INTO app_settings (key, value) VALUES ('crash_forced_target_x', ${String(clampedX)})
+          ON CONFLICT (key) DO UPDATE SET value = ${String(clampedX)}
+        `;
+      }
+      if (clampedX > 0 && GLOBAL_CRASH.phase === 'flying' && Number(GLOBAL_CRASH.mult || 1.0) >= clampedX) {
+        GLOBAL_CRASH.crashPoint = clampedX;
+        GLOBAL_CRASH.phase = 'crashed';
+        GLOBAL_CRASH.phaseStartMs = Date.now();
+        GLOBAL_CRASH.mult = clampedX;
+        GLOBAL_CRASH.lastRevealed = {
+          roundId: GLOBAL_CRASH.roundId,
+          crashPoint: clampedX,
+          seed: GLOBAL_CRASH.serverSeed,
+          salt: GLOBAL_CRASH.serverSalt,
+          hash: GLOBAL_CRASH.roundHash
+        };
+        GLOBAL_CRASH.history.unshift(clampedX);
+        if (GLOBAL_CRASH.history.length > 15) GLOBAL_CRASH.history.pop();
+        await settleGlobalCrashLosses();
+        await saveGlobalCrashToDb();
+        broadcastCrashState();
+      }
+      return res.json({
+        ok: true,
+        forcedCrashTargetMult,
+        message: clampedX > 0
+          ? `Задан целевой икс Краша: x${clampedX.toFixed(2)}`
+          : 'Ручной икс Краша сброшен (авто-режим)'
+      });
+    }
+    if (action === 'crash_force_x_now') {
+      const rawX = Number((req.body && req.body.targetMult) || 0);
+      const clampedX = (Number.isFinite(rawX) && rawX >= 1.01) ? Math.min(99.99, +rawX.toFixed(2)) : 0;
+      if (clampedX < 1.01) {
+        return res.status(400).json({ ok: false, error: 'Укажите икс от 1.01 до 99.99' });
+      }
+      forcedCrashTargetMult = clampedX;
+      if (GLOBAL_CRASH.phase === 'flying') {
+        if (Number(GLOBAL_CRASH.mult || 1.0) >= clampedX) {
+          GLOBAL_CRASH.crashPoint = clampedX;
+          GLOBAL_CRASH.phase = 'crashed';
+          GLOBAL_CRASH.phaseStartMs = Date.now();
+          GLOBAL_CRASH.mult = clampedX;
+          GLOBAL_CRASH.lastRevealed = {
+            roundId: GLOBAL_CRASH.roundId,
+            crashPoint: clampedX,
+            seed: GLOBAL_CRASH.serverSeed,
+            salt: GLOBAL_CRASH.serverSalt,
+            hash: GLOBAL_CRASH.roundHash
+          };
+          GLOBAL_CRASH.history.unshift(clampedX);
+          if (GLOBAL_CRASH.history.length > 15) GLOBAL_CRASH.history.pop();
+          await settleGlobalCrashLosses();
+          await saveGlobalCrashToDb();
+          broadcastCrashState();
+          return res.json({ ok: true, message: `Раунд завершён на x${clampedX.toFixed(2)}` });
+        }
+        GLOBAL_CRASH.crashPoint = clampedX;
+        GLOBAL_CRASH.roundHash = makeRoundHash(GLOBAL_CRASH.serverSeed, GLOBAL_CRASH.serverSalt, clampedX);
+        await saveGlobalCrashToDb();
+        broadcastCrashState();
+        return res.json({ ok: true, message: `Текущий полёт настроен на x${clampedX.toFixed(2)}` });
+      }
+      return res.json({ ok: true, message: `Следующий раунд Краша пойдёт до x${clampedX.toFixed(2)}` });
     }
     if (action === 'reset_cashbox_1000') {
       const cur = await getCashboxBalance();
@@ -2342,7 +2461,7 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
     const promos = await sql`SELECT * FROM promocodes ORDER BY id DESC LIMIT 50`;
     const tournaments = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
     const cashboxBalance = await getCashboxBalance();
-    res.json({ ok: true, cashboxBalance, onlineCount: pruneOnline(), users: uRows.map(u => formatUserPayload(u)), transactions: tx, bets, bigWins, support, promos, tournaments });
+    res.json({ ok: true, cashboxBalance, onlineCount: pruneOnline(), crashState: { roundId: GLOBAL_CRASH.roundId, phase: GLOBAL_CRASH.phase, mult: GLOBAL_CRASH.mult, crashPoint: GLOBAL_CRASH.crashPoint, forcedCrashTargetMult }, users: uRows.map(u => formatUserPayload(u)), transactions: tx, bets, bigWins, support, promos, tournaments });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка загрузки админки' });
   }
@@ -2985,6 +3104,7 @@ function buildCrashStatePayload() {
     revealedSeed: isRevealed ? GLOBAL_CRASH.serverSeed : null,
     revealedSalt: isRevealed ? GLOBAL_CRASH.serverSalt : null,
     scheduledCrashPoint: GLOBAL_CRASH.phase === 'flying' ? Number(GLOBAL_CRASH.crashPoint || 0) : null,
+    forcedCrashTargetMult: Number(forcedCrashTargetMult || 0),
     lastRevealed: GLOBAL_CRASH.lastRevealed,
     history: GLOBAL_CRASH.history.slice(0, 15),
     bets: betsArr,
@@ -3042,6 +3162,11 @@ async function restoreAlwaysWinUserFromDb() {
     if (rows[0] && rows[0].value) {
       alwaysWinUserId = Math.max(0, parseInt(rows[0].value, 10) || 0);
     }
+    const xRows = await sql`SELECT value FROM app_settings WHERE key = 'crash_forced_target_x' LIMIT 1`;
+    if (xRows[0] && xRows[0].value) {
+      const parsedX = Number(xRows[0].value || 0);
+      forcedCrashTargetMult = (Number.isFinite(parsedX) && parsedX >= 1.01) ? Math.min(99.99, +parsedX.toFixed(2)) : 0;
+    }
   } catch (e) {}
 }
 
@@ -3070,44 +3195,81 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_RTP = 0.87; // Целевой RTP ~87% под контролем кассы
+const CRASH_RTP = 0.85; // Целевой RTP ~85%
+const CASHBOX_CONTROL_CHANCE = 0.35; // Доля раундов под контролем кассы (~35%)
+const CRASH_MAX_SOFT_MULT = 8.50; // Мягкий потолок обычных вылетов, чтобы не было резких скачков 20x после серии низких иксов
+let recentLowStreak = 0;
 
-// Расчёт точки краша под RTP и доступную кассу (чтобы выплаты не уводили кассу в минус)
-async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
+function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
   const digest = crypto
     .createHash('sha256')
     .update(`crash-point:${seed}:${salt}`)
     .digest();
   const randInt = digest.readUInt32BE(0);
   const u = randInt / 0x100000000; // [0, 1)
-  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4);
-  if (u < instantCrashProb) return 0.00;
-  const scaled = Math.min(0.9995, Math.max(0.0005, (u - instantCrashProb) / CRASH_RTP));
-  const raw = CRASH_RTP / (1 - scaled);
-  let pt = Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
 
-  const cashbox = await getCashboxBalance();
-  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // ~15%
+  if (u < instantCrashProb) {
+    return 0.00;
+  }
+
+  // Если подряд уже было 3+ низких раунда (<= 1.30x), даём более живой диапазон (1.35x - 3.60x)
+  if (recentLowStreak >= 3) {
+    const t = (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb));
+    const boosted = 1.35 + Math.pow(t, 1.35) * 2.25;
+    return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.35, boosted)).toFixed(2);
+  }
+
+  // Плавное распределение без длинных хвостов на 20x+
+  const norm = Math.min(0.9999, Math.max(0.0001, (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb))));
+  const curved = Math.pow(norm, 1.65);
+  const raw = 1.01 + (curved / Math.max(0.05, (1.02 - curved * 0.88))) * (CRASH_RTP * 2.4);
+  return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.01, Math.floor(raw * 100) / 100)).toFixed(2);
+}
+
+// Смешанный режим: часть раундов идёт по честному рандому, часть — с учётом кассы и RTP
+async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
+  let pt = computeFairCrashPoint(seed, salt);
+
   let totalBetInRound = 0;
   if (betsMap && typeof betsMap.values === 'function') {
     for (const b of betsMap.values()) {
       totalBetInRound += Number(b.amount || 0);
     }
   }
-  const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
-  const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
+
+  let finalPt = pt;
 
   if (totalBetInRound > 0) {
-    if (safeCapRub <= 0) {
-      return 1.01;
+    const useCashboxControl = recentLowStreak < 3 && (Math.random() < CASHBOX_CONTROL_CHANCE);
+    const cashbox = await getCashboxBalance();
+    const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+
+    if (!useCashboxControl) {
+      if (maxPayable > 0 && (totalBetInRound * pt) > maxPayable) {
+        const capMult = Math.max(1.15, Math.floor((maxPayable / totalBetInRound) * 100) / 100);
+        finalPt = Math.min(pt, capMult);
+      }
+    } else {
+      const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
+      const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
+      const floorSafe = +(1.20 + Math.random() * 0.85).toFixed(2);
+      if (safeCapRub <= 0) {
+        finalPt = Math.min(pt, floorSafe);
+      } else {
+        const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
+        finalPt = Math.min(pt, Math.max(floorSafe, Math.min(CRASH_MAX_SOFT_MULT, maxSafeCoeff)));
+      }
     }
-    const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
-    if (maxSafeCoeff < 1.01) {
-      return 1.01;
-    }
-    pt = Math.min(pt, Math.min(99.99, maxSafeCoeff));
   }
-  return pt;
+
+  if (finalPt > 0 && finalPt <= 1.25) {
+    recentLowStreak++;
+  } else {
+    recentLowStreak = 0;
+  }
+
+  return +Math.max(0, Math.min(CRASH_MAX_SOFT_MULT, finalPt)).toFixed(2);
 }
 
 async function settleBetCashout(b, coeff) {
@@ -3159,6 +3321,9 @@ async function tickGlobalCrash() {
       if (now - GLOBAL_CRASH.phaseStartMs >= CRASH_COUNTDOWN_MS) {
         const pair = makeRoundSeedPair();
         let pt = await computeGlobalCrashPoint(pair.seed, pair.salt, GLOBAL_CRASH.bets);
+        if (forcedCrashTargetMult >= 1.01) {
+          pt = Math.min(99.99, +Number(forcedCrashTargetMult).toFixed(2));
+        }
         if (alwaysWinUserId > 0 && GLOBAL_CRASH.bets.has(alwaysWinUserId)) {
           const vipBet = GLOBAL_CRASH.bets.get(alwaysWinUserId);
           const reqMult = (vipBet && Number(vipBet.autoCashout || 0) >= 1.01)
