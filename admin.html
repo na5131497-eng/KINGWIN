@@ -242,6 +242,36 @@
           <div class="card"><div class="stat-label">Реальный баланс игроков</div><div id="statRealSum" class="stat-val">0.00 ₽</div><div id="statBonusSum" class="muted" style="margin-top:4px;">Бонус (не в доходе): 0.00 ₽</div></div>
           <div class="card"><div class="stat-label">Выплачено / Ставок</div><div id="statTotalWon" class="stat-val">0.00 ₽</div><div id="statBetsTotal" class="muted" style="margin-top:4px;">Ставок: 0</div></div>
         </div>
+        <div class="card" style="border-color:rgba(229,184,92,0.45);background:linear-gradient(145deg,#181329 0%,#12101c 100%);">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <h3 style="margin:0;">Контроль Краша (отсчёт 7 сек. и икс X)</h3>
+            <span class="live-dot" id="admCrashPhaseBadge">LIVE</span>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <div class="card" style="margin:0;padding:10px 12px;flex:1;min-width:130px;background:var(--panel-2);">
+              <div class="stat-label">Раунд и икс</div>
+              <div id="admCrashLiveMult" style="font-size:17px;font-weight:800;color:#ffd982;">#1 • 1.00x</div>
+            </div>
+            <div class="card" style="margin:0;padding:10px 12px;flex:1;min-width:130px;background:var(--panel-2);">
+              <div class="stat-label">Отсчёт до старта</div>
+              <div id="admCrashCountdownVal" style="font-size:17px;font-weight:800;color:#4ade80;">7 сек.</div>
+            </div>
+            <div class="card" style="margin:0;padding:10px 12px;flex:1;min-width:130px;background:var(--panel-2);">
+              <div class="stat-label">Заданный X</div>
+              <div id="admCrashForcedXVal" style="font-size:17px;font-weight:800;color:#fde047;">Авто</div>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:0;">
+            <input id="quickCrashXInput" type="number" step="0.01" min="1.01" max="99.99" value="2.50" placeholder="Икс (напр. 2.50)" style="width:135px;" />
+            <button type="button" class="btn btn-primary btn-sm" onclick="setCrashTargetFromQuick()">Задать X</button>
+            <button type="button" class="btn btn-ok btn-sm" onclick="forceCrashAtFromQuick()">Применить / стоп на X</button>
+            <button type="button" class="btn btn-err btn-sm" onclick="sendSecretAction({ action: 'crash_stop_now' })">Стоп сейчас</button>
+            <button type="button" class="btn btn-sm" onclick="resetCrashXAuto()">Авто X</button>
+            <button type="button" class="btn btn-sm" onclick="quickCrashXInput.value='1.50';setCrashTargetFromQuick()">x1.50</button>
+            <button type="button" class="btn btn-sm" onclick="quickCrashXInput.value='3.00';setCrashTargetFromQuick()">x3.00</button>
+            <button type="button" class="btn btn-sm" onclick="quickCrashXInput.value='5.00';setCrashTargetFromQuick()">x5.00</button>
+          </div>
+        </div>
         <div class="card">
           <h3>Лента последних ставок</h3>
           <div class="table-wrap">
@@ -251,7 +281,7 @@
             </table>
           </div>
         </div>
-              <div class="card" style="border-color:rgba(251,113,133,0.35);">
+        <div class="card" style="border-color:rgba(251,113,133,0.35);">
           <h3>Очистка всех данных и сброс статистики</h3>
           <p class="muted" style="margin-bottom:10px;">Очищает ленту выигрышей, заявки, ставки, сообщения и обнуляет балансы/статистику игроков (аккаунты сохраняются), выставляя кассу 1000 ₽.</p>
           <button class="btn btn-err" onclick="wipeAllDataAdmin()">Очистить все данные</button>
@@ -418,11 +448,12 @@
         <div class="grid-2">
           <div class="card">
             <h3>Контроль режима Краш</h3>
-            <p class="muted" style="margin-bottom:10px;">Крах в любой момент на текущем иксе либо задать целевой икс раунда.</p>
+            <p class="muted" style="margin-bottom:10px;">Крах в любой момент на текущем иксе либо задать целевой икс раунда (отсчёт перед стартом — 7 сек.).</p>
             <div class="row">
-              <button class="btn btn-err" onclick="sendSecretAction({ action: 'crash_instant_end' })">Крахнуть сейчас</button>
-              <input id="secretCrashMultInput" type="number" step="0.1" min="1.01" value="2.5" />
-              <button class="btn btn-primary" onclick="sendSecretAction({ action: 'crash_set_mult', mult: document.getElementById('secretCrashMultInput').value })">Задать икс</button>
+              <button class="btn btn-err" onclick="sendSecretAction({ action: 'crash_stop_now' })">Крахнуть сейчас</button>
+              <input id="secretCrashMultInput" type="number" step="0.01" min="1.01" value="2.50" />
+              <button class="btn btn-primary" onclick="sendSecretAction({ action: 'set_crash_target', targetMult: document.getElementById('secretCrashMultInput').value })">Задать икс</button>
+              <button class="btn btn-ok" onclick="sendSecretAction({ action: 'crash_force_x_now', targetMult: document.getElementById('secretCrashMultInput').value })">Применить / стоп на X</button>
             </div>
           </div>
 
@@ -1092,6 +1123,7 @@
         const d = await adminApi('/api/admin/secret/control', payload);
         showToast(d.message || 'Применено');
         refreshAll();
+        syncCrashAdminStatus();
       } catch (e) { showToast(e.message, 'error'); }
     }
 
@@ -1191,6 +1223,53 @@
       showToast('Касса обновлена: ' + localNext.toFixed(2) + ' ₽');
     }
 
+    async function setCrashTargetFromQuick() {
+      const val = Number((document.getElementById('quickCrashXInput') || {}).value || 0);
+      await sendSecretAction({ action: 'set_crash_target', targetMult: val });
+    }
+
+    async function forceCrashAtFromQuick() {
+      const val = Number((document.getElementById('quickCrashXInput') || {}).value || 0);
+      await sendSecretAction({ action: 'crash_force_x_now', targetMult: val });
+    }
+
+    async function resetCrashXAuto() {
+      const inp = document.getElementById('quickCrashXInput');
+      if (inp) inp.value = '0';
+      await sendSecretAction({ action: 'set_crash_target', targetMult: 0 });
+    }
+
+    async function syncCrashAdminStatus() {
+      try {
+        const cr = await fetch('/api/crash/state?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json());
+        if (!cr || !cr.ok) return;
+        const mEl = document.getElementById('admCrashLiveMult');
+        const cEl = document.getElementById('admCrashCountdownVal');
+        const fEl = document.getElementById('admCrashForcedXVal');
+        const pEl = document.getElementById('admCrashPhaseBadge');
+        if (mEl) mEl.textContent = `#${cr.roundId || 1} • ${Number(cr.mult || 1).toFixed(2)}x`;
+        if (cEl) {
+          if (cr.phase === 'countdown') {
+            const sec = Math.max(0, Math.ceil((cr.countdownLeftMs || 0) / 1000));
+            cEl.textContent = `${sec} / 7 сек.`;
+          } else if (cr.phase === 'flying') {
+            cEl.textContent = 'В полёте';
+          } else if (cr.phase === 'crashed') {
+            cEl.textContent = 'Завершён';
+          } else {
+            cEl.textContent = '7 сек. при ставке';
+          }
+        }
+        if (fEl) {
+          const fx = Number(cr.forcedCrashTargetMult || 0);
+          fEl.textContent = fx >= 1.01 ? ('x' + fx.toFixed(2)) : 'Авто';
+        }
+        if (pEl) {
+          pEl.textContent = cr.phase === 'flying' ? 'FLYING' : (cr.phase === 'countdown' ? '7S COUNTDOWN' : 'LIVE');
+        }
+      } catch (e) {}
+    }
+
     window.addEventListener('storage', (e) => {
       if (e.key === SLOT_CASHBOX_KEY || e.key === SLOT_RTP_KEY) {
         overviewData.cashboxBalance = getLocalCashbox();
@@ -1208,6 +1287,8 @@
 
     renderSlotRtpButtons(getLocalSlotRtp());
     renderStats();
+    syncCrashAdminStatus();
+    setInterval(syncCrashAdminStatus, 1000);
     if (adminToken) { document.getElementById('loginPassInput').value = adminToken; doLogin(); }
   </script>
 </body>
