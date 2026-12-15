@@ -80,13 +80,12 @@
     .arena-timer-track { width: 100%; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.1); overflow: hidden; }
     .arena-timer-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #8b5cf6, #ffd982); transition: width 0.1s linear; }
     .camera-rig {
-      position: relative; width: min(368px, 94vw); height: min(368px, 94vw);
-      margin: 2px auto 0; display: flex; align-items: center; justify-content: center;
-      transform: scale(1); transform-origin: 50% 6%;
-      transition: transform 1.4s cubic-bezier(0.22, 1, 0.36, 1);
+      position: relative; width: min(350px, 90vw); height: min(350px, 90vw);
+      margin: 4px auto 0; display: flex; align-items: center; justify-content: center;
+      transform: scale(1.22); transform-origin: 50% 24%;
       will-change: transform;
     }
-    @media (min-width: 520px) { .camera-rig { width: 490px; height: 490px; } }
+    @media (min-width: 520px) { .camera-rig { width: 460px; height: 460px; } }
     .camera-rig.zoomed { transform: scale(1.22); }
     #wheelCanvas { width: 100%; height: 100%; border-radius: 50%; display: block; box-shadow: 0 12px 36px rgba(0, 0, 0, 0.9); }
     .center-emblem {
@@ -192,28 +191,48 @@
     .bet-summary-right { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
     .total-bet-box { font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 800; color: var(--gold-b); }
     .potential-hint { font-size: 10px; font-weight: 700; color: #86efac; }
-    .live-history-grid {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+    .arena-swipe-history {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      flex-direction: row;
       gap: 6px;
-      padding-top: 4px;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding: 4px 2px 2px;
       align-items: center;
     }
-    @media (min-width: 520px) {
-      .live-history-grid { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-    }
+    .arena-swipe-history::-webkit-scrollbar { display: none; }
     .lh-pill {
-      position: relative; width: 100%; height: 26px; padding: 0 4px; border-radius: 8px;
-      font-family: 'Montserrat', sans-serif; font-size: 10px; font-weight: 900;
-      display: inline-flex; align-items: center; justify-content: center;
-      border: 1px solid rgba(255, 255, 255, 0.16); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      position: relative;
+      flex: 0 0 auto;
+      scroll-snap-align: start;
+      min-width: 34px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 9px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 10.5px;
+      font-weight: 900;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      white-space: nowrap;
     }
-    .lh-pill.my-bet-mark::after { content: "•"; position: absolute; top: -5px; right: 2px; color: #4ade80; font-size: 12px; }
+    .lh-pill.my-bet-mark::after { content: "•"; position: absolute; top: -6px; right: 2px; color: #4ade80; font-size: 13px; }
     .lh-1 { background: #1d4ed8; color: #fff; }
     .lh-2 { background: #eab308; color: #140d02; }
     .lh-5 { background: #db2777; color: #fff; }
     .lh-10 { background: #7c3aed; color: #fff; }
-    .lh-bonus { background: linear-gradient(135deg, #f59e0b, #9333ea); color: #fff; border-color: var(--gold-b); }
+    .lh-grim { background: linear-gradient(135deg, #7e22ce, #3b0764); color: #f3e8ff; border-color: #d8b4fe; }
+    .lh-ohota { background: linear-gradient(135deg, #ea580c, #7c2d12); color: #ffedd5; border-color: #fdba74; }
+    .lh-pechat { background: linear-gradient(135deg, #0284c7, #0c4a6e); color: #e0f2fe; border-color: #7dd3fc; }
+    .lh-onextime { background: linear-gradient(135deg, #e11d48, #4c0519); color: #ffe4e6; border-color: var(--gold-b); padding-left: 5px; }
+    .lh-onextime img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; border: 1px solid var(--gold-b); }
     .bonus-ov { position: fixed; inset: 0; background: rgba(5, 3, 12, 0.86); backdrop-filter: blur(8px); z-index: 2500; display: none; align-items: center; justify-content: center; padding: 16px; }
     .bonus-ov.open { display: flex; }
     .bonus-card { width: 100%; max-width: 400px; background: radial-gradient(circle at 50% 10%, #2d1654 0%, #0f0b1c 82%); border: 1.5px solid var(--gold-b); border-radius: 22px; padding: 20px 16px; text-align: center; box-shadow: 0 0 48px rgba(139, 92, 246, 0.55); }
@@ -252,6 +271,7 @@
         <div class="outcome-showcase">
           <div class="win-combo-banner" id="winComboBanner"></div>
           <div class="round-banner" id="roundBanner"></div>
+          <div class="arena-swipe-history" id="arenaSwipeHistory" title="Листайте историю свайпом"></div>
         </div>
       </section>
       <section class="betting-panel" id="bettingPanel">
@@ -281,7 +301,7 @@
             <div class="potential-hint" id="potentialHint">Потенциал: до 0 ₽</div>
           </div>
         </div>
-        <div class="live-history-grid" id="liveHistoryGrid"></div>
+        
       </section>
     </div>
   </div>
@@ -312,16 +332,13 @@
       { id: '2', label: '2', isBonus: false, color: '#facc15' },
       { id: '5', label: '5', isBonus: false, color: '#f472b6' },
       { id: '1', label: '1', isBonus: false, color: '#38bdf8' },
+      { id: '2', label: '2', isBonus: false, color: '#eab308' },
       { id: 'pechat', label: 'ПЕЧАТЬ', isBonus: true, color: '#0284c7' },
       { id: '1', label: '1', isBonus: false, color: '#60a5fa' },
       { id: '2', label: '2', isBonus: false, color: '#facc15' },
       { id: '1', label: '1', isBonus: false, color: '#38bdf8' },
       { id: '10', label: '10', isBonus: false, color: '#c084fc' },
       { id: '2', label: '2', isBonus: false, color: '#eab308' },
-      { id: '1', label: '1', isBonus: false, color: '#60a5fa' },
-      { id: '5', label: '5', isBonus: false, color: '#f472b6' },
-      { id: '1', label: '1', isBonus: false, color: '#38bdf8' },
-      { id: '2', label: '2', isBonus: false, color: '#facc15' },
       { id: 'ohota', label: 'ОХОТА', isBonus: true, color: '#ea580c' },
       { id: '1', label: '1', isBonus: false, color: '#60a5fa' },
       { id: '2', label: '2', isBonus: false, color: '#facc15' },
@@ -339,17 +356,20 @@
       { id: '2', label: '2', isBonus: false, color: '#facc15' },
       { id: '5', label: '5', isBonus: false, color: '#f472b6' },
       { id: '1', label: '1', isBonus: false, color: '#38bdf8' },
+      { id: '2', label: '2', isBonus: false, color: '#eab308' },
       { id: 'pechat', label: 'ПЕЧАТЬ', isBonus: true, color: '#0284c7' },
       { id: '1', label: '1', isBonus: false, color: '#60a5fa' },
       { id: '2', label: '2', isBonus: false, color: '#facc15' },
       { id: '1', label: '1', isBonus: false, color: '#38bdf8' },
       { id: '10', label: '10', isBonus: false, color: '#c084fc' },
       { id: '2', label: '2', isBonus: false, color: '#eab308' },
+      { id: 'ohota', label: 'ОХОТА', isBonus: true, color: '#ea580c' },
       { id: '1', label: '1', isBonus: false, color: '#60a5fa' },
+      { id: '2', label: '2', isBonus: false, color: '#facc15' },
       { id: '5', label: '5', isBonus: false, color: '#f472b6' },
       { id: '1', label: '1', isBonus: false, color: '#38bdf8' },
-      { id: '2', label: '2', isBonus: false, color: '#facc15' },
-      { id: 'ohota', label: 'ОХОТА', isBonus: true, color: '#ea580c' }
+      { id: '2', label: '2', isBonus: false, color: '#eab308' },
+      { id: 'pechat', label: 'ПЕЧАТЬ', isBonus: true, color: '#0284c7' }
     ];
     const N_SEGS = WHEEL_54.length;
     const STEP_RAD = (Math.PI * 2) / N_SEGS;
@@ -613,12 +633,20 @@
     }
 
     function renderHistoryBar() {
-      const el = document.getElementById('liveHistoryGrid'); if (!el) return;
-      el.innerHTML = historyList.slice(0, 12).map(item => {
+      const el = document.getElementById('arenaSwipeHistory'); if (!el) return;
+      el.innerHTML = historyList.slice(0, 18).map(item => {
         const lbl = typeof item === 'string' ? item : item.label;
         const isMine = typeof item === 'object' && item.isMine;
-        let cls = 'lh-bonus'; if (lbl === '1') cls = 'lh-1'; else if (lbl === '2') cls = 'lh-2'; else if (lbl === '5') cls = 'lh-5'; else if (lbl === '10') cls = 'lh-10';
-        return `<span class="lh-pill ${cls} ${isMine ? 'my-bet-mark' : ''}">${lbl}</span>`;
+        const mineAttr = isMine ? 'my-bet-mark' : '';
+        if (lbl === '1') return `<span class="lh-pill lh-1 ${mineAttr}">1</span>`;
+        if (lbl === '2') return `<span class="lh-pill lh-2 ${mineAttr}">2</span>`;
+        if (lbl === '5') return `<span class="lh-pill lh-5 ${mineAttr}">5</span>`;
+        if (lbl === '10') return `<span class="lh-pill lh-10 ${mineAttr}">10</span>`;
+        if (lbl === 'ГРИМУАР') return `<span class="lh-pill lh-grim ${mineAttr}" title="ГРИМУАР">📖</span>`;
+        if (lbl === 'ОХОТА' || lbl === 'ОХОТА ТЕНЕЙ') return `<span class="lh-pill lh-ohota ${mineAttr}" title="ОХОТА ТЕНЕЙ">🏹</span>`;
+        if (lbl === 'ПЕЧАТЬ') return `<span class="lh-pill lh-pechat ${mineAttr}" title="ПЕЧАТЬ">🔏</span>`;
+        if (lbl === 'ONEX TIME') return `<span class="lh-pill lh-onextime ${mineAttr}" title="ONEX TIME"><img src="favicon.jpg" alt="ONEX" /><span>TIME</span></span>`;
+        return `<span class="lh-pill lh-grim ${mineAttr}">${lbl}</span>`;
       }).join('');
     }
 
@@ -906,10 +934,7 @@
 
       function frame(now) {
         const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now; const elapsed = now - t0; const p = Math.min(1, elapsed / spinDurationMs);
-        if (elapsed >= zoomStartMs && !zoomedIn) {
-          zoomedIn = true;
-          document.getElementById('cameraRig').classList.add('zoomed');
-        }
+
         const eased = realisticSpinProgress(p, baitMode);
         wheelAngle = startAngle + (baseEndAngle - startAngle) * eased;
         updateFlapperPhysics(dt); drawWheelScene();
@@ -917,7 +942,7 @@
           requestAnimationFrame(frame);
         } else {
           wheelAngle = baseEndAngle; flapperAngle = 0; flapperVel = 0; highlightedSegIdx = targetIdx; pointerSegIdx = targetIdx; drawWheelScene();
-          document.getElementById('cameraRig').classList.remove('zoomed');
+          
           const landedSeg = WHEEL_54[targetIdx];
           const hadAnyBet = totalBet > 0;
           historyList.unshift({ label: landedSeg.label, isMine: hadAnyBet });
