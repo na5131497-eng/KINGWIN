@@ -346,8 +346,8 @@ async function initDb() {
     await sql`
       INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
       VALUES
-        ('Ежедневный турнир: Бездна', 'Бездна (Краш)', '100 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
-        ('Турнир 3 дня: Гримуар', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня. Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
+        ('Ежедневный турнир: Бездна (100 ₽)', 'Бездна (Краш)', '100 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
+        ('Ежедневный турнир: Гримуар (40 ₽)', 'Гримуар', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '5', ${nowMs + 86400000}, 'active', ${nowFormatted()})
     `;
   }
 }
@@ -1112,8 +1112,9 @@ async function rotateExpiredTournaments() {
   for (const t of activeRows) {
     if (Number(t.ends_at || 0) <= nowMs) {
       const isDaily = String(t.title || '').toLowerCase().includes('ежеднев') || String(t.rule || '').includes('24 ч');
+      const is40 = String(t.prize || '').includes('40') || String(t.title || '').includes('40');
       const durMs = (isDaily ? 1 : 3) * 86400000;
-      const nextPrize = '100 ₽';
+      const nextPrize = is40 ? '40 ₽' : '100 ₽';
       await sql`UPDATE tournaments SET status = 'done' WHERE id = ${t.id}`;
       await sql`
         INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
@@ -1143,8 +1144,8 @@ app.get('/api/tournaments', async (req, res) => {
       await sql`
         INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
         VALUES
-          ('Ежедневный турнир: Бездна', 'Бездна (Краш)', '100 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
-          ('Турнир 3 дня: Гримуар', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня. Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
+          ('Ежедневный турнир: Бездна (100 ₽)', 'Бездна (Краш)', '100 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
+          ('Ежедневный турнир: Гримуар (40 ₽)', 'Гримуар', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '5', ${nowMs + 86400000}, 'active', ${nowFormatted()})
       `;
     }
     const rows = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
@@ -1402,28 +1403,52 @@ app.get('/api/big-wins', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, wins: [] });
     const filter = String((req.query && req.query.filter) || 'all');
+    const gameFilter = String((req.query && req.query.game) || 'all').trim().toLowerCase();
+
     if (filter === 'mult') {
       const rows = await sql`
         SELECT id, user_id, username, game_name, coeff, win_amount, created_at
         FROM bets_log
         WHERE is_win = 1 AND coeff >= 2
-        ORDER BY id DESC LIMIT 20
+        ORDER BY id DESC LIMIT 30
       `;
-      const wins = rows.map(r => ({
-        id: 'm_' + r.id,
-        masked_user: r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username),
-        game_name: r.game_name || 'Бездна (Краш)',
-        amount: Number(r.win_amount || 0),
-        coeff: Number(r.coeff || 0),
-        img_base: gameNameToImgBase(r.game_name),
-        created_at: r.created_at
-      }));
-      return res.json({ ok: true, wins });
+      let wins = rows.map(r => {
+        const amt = Number(r.win_amount || 0);
+        const cf = Number(r.coeff || 0);
+        return {
+          id: 'm_' + r.id,
+          masked_user: r.user_id ? maskNumericCode(makeDistinctPublicId(r.user_id)) : maskUsername(r.username),
+          game_name: r.game_name || 'Бездна (Краш)',
+          amount: amt,
+          coeff: cf,
+          is_big: amt >= 100,
+          is_high_mult: cf >= 3,
+          img_base: gameNameToImgBase(r.game_name),
+          created_at: r.created_at
+        };
+      });
+      if (gameFilter && gameFilter !== 'all') {
+        wins = wins.filter(w => String(w.game_name || '').toLowerCase().includes(gameFilter));
+      }
+      return res.json({ ok: true, wins: wins.slice(0, 20) });
     }
+
     const rows = filter === 'big'
-      ? await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins WHERE amount >= 50 ORDER BY id DESC LIMIT 20`
-      : await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins ORDER BY id DESC LIMIT 25`;
-    res.json({ ok: true, wins: rows });
+      ? await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins WHERE amount >= 50 ORDER BY id DESC LIMIT 30`
+      : await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins ORDER BY id DESC LIMIT 35`;
+
+    let wins = rows.map(r => {
+      const amt = Number(r.amount || 0);
+      return Object.assign({}, r, {
+        amount: amt,
+        is_big: amt >= 100,
+        is_high_mult: amt >= 250
+      });
+    });
+    if (gameFilter && gameFilter !== 'all') {
+      wins = wins.filter(w => String(w.game_name || '').toLowerCase().includes(gameFilter));
+    }
+    res.json({ ok: true, wins: wins.slice(0, 25) });
   } catch (err) {
     res.json({ ok: true, wins: [] });
   }
@@ -2989,29 +3014,58 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_RTP = 0.87; // Целевой отдача ~87% (преимущество площадки ~13%), без потолка выигрыша
+const CRASH_RTP = 0.87; // Целевой RTP ~87% под контролем кассы
 
-// Честный детерминированный расчёт точки краша по SHA-256 (seed + salt), НЕ зависит от кассы
-function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
+// Расчёт точки краша под RTP и доступную кассу (чтобы выплаты не уводили кассу в минус)
+async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
   const digest = crypto
     .createHash('sha256')
     .update(`crash-point:${seed}:${salt}`)
     .digest();
   const randInt = digest.readUInt32BE(0);
   const u = randInt / 0x100000000; // [0, 1)
-  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // ~12% мгновенный краш при отдача 88%
+  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4);
   if (u < instantCrashProb) return 0.00;
   const scaled = Math.min(0.9995, Math.max(0.0005, (u - instantCrashProb) / CRASH_RTP));
   const raw = CRASH_RTP / (1 - scaled);
-  return Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
+  let pt = Math.min(99.99, Math.max(1.01, Math.floor(raw * 100) / 100));
+
+  const cashbox = await getCashboxBalance();
+  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+  let totalBetInRound = 0;
+  if (betsMap && typeof betsMap.values === 'function') {
+    for (const b of betsMap.values()) {
+      totalBetInRound += Number(b.amount || 0);
+    }
+  }
+  const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
+  const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
+
+  if (totalBetInRound > 0) {
+    if (safeCapRub <= 0) {
+      return 1.01;
+    }
+    const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
+    if (maxSafeCoeff < 1.01) {
+      return 1.01;
+    }
+    pt = Math.min(pt, Math.min(99.99, maxSafeCoeff));
+  }
+  return pt;
 }
 
 async function settleBetCashout(b, coeff) {
   if (!b || b.cashedOut) return null;
+  const cashbox = await getCashboxBalance();
+  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+  let winVal = +(b.amount * coeff).toFixed(2);
+  if (winVal > maxPayable) {
+    winVal = maxPayable;
+  }
   b.cashedOut = true;
-  b.cashMult = coeff;
+  b.cashMult = b.amount > 0 ? +(winVal / b.amount).toFixed(2) : coeff;
   b.cashAtMs = Date.now();
-  b.win = +(b.amount * coeff).toFixed(2);
+  b.win = winVal;
 
   let updatedUser = null;
   if (sql) {
@@ -3048,7 +3102,7 @@ async function tickGlobalCrash() {
       }
       if (now - GLOBAL_CRASH.phaseStartMs >= CRASH_COUNTDOWN_MS) {
         const pair = makeRoundSeedPair();
-        let pt = computeGlobalCrashPoint(pair.seed, pair.salt);
+        let pt = await computeGlobalCrashPoint(pair.seed, pair.salt, GLOBAL_CRASH.bets);
         if (alwaysWinUserId > 0 && GLOBAL_CRASH.bets.has(alwaysWinUserId)) {
           const vipBet = GLOBAL_CRASH.bets.get(alwaysWinUserId);
           const reqMult = (vipBet && Number(vipBet.autoCashout || 0) >= 1.01)
