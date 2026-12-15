@@ -321,6 +321,7 @@ async function initDb() {
   await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS ends_at BIGINT NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active'`;
   await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS created_at TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE tournaments ALTER COLUMN created_at TYPE TEXT USING created_at::text`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS app_settings (
