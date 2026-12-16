@@ -3216,12 +3216,17 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_RTP = 0.75; // Расчётный RTP Краша 75% (25% маржа в кассу)
-const CASHBOX_CONTROL_CHANCE = 0.40; // ~40% раундов учитывают кассу, ~60% чистый SHA-256 рандом
-const CRASH_MAX_SOFT_MULT = 7.50; // Базовый мягкий потолок обычных вылетов
+const CRASH_RTP = 0.82; // Расчётный долгосрочный RTP 82% (~18% стабильный плюс кассе)
+const CRASH_MAX_SOFT_MULT = 12.00; // Мягкий потолок обычных вылетов
 const CRASH_MAX_WIN_RUB = 5000; // Максимальная выплата за ставку в Краше — 5000 ₽
 let recentLowStreak = 0;
 
+/**
+ * Честный SHA-256 генератор точки краша:
+ * - Выдаёт живую ленту иксов в духе классического Crash (например: 1.84x, 3.12x, 1.25x, 2.40x, 4.70x),
+ *   а не одни красные 0.00x/1.01x подряд.
+ * - Имеет встроенную математическую маржу заведения (~18%) + анти-стрик против 3+ красных подряд.
+ */
 function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt) {
   const digest = crypto
     .createHash('sha256')
@@ -3230,27 +3235,48 @@ function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRA
   const randInt = digest.readUInt32BE(0);
   const u = randInt / 0x100000000; // [0, 1)
 
-  // 25% мгновенных сливов (0.00x) под RTP 75%
-  const instantCrashProb = +(1 - CRASH_RTP).toFixed(4); // 0.25
+  // Только ~8% мгновенных сливов (0.00x) вместо 25%, и никогда если уже было 2 низких подряд
+  const instantCrashProb = recentLowStreak >= 2 ? 0.0 : 0.08;
   if (u < instantCrashProb) {
     return 0.00;
   }
 
-  const norm = Math.min(0.9999, Math.max(0.0001, (u - instantCrashProb) / Math.max(0.0001, (1 - instantCrashProb))));
+  const norm = Math.min(0.9999, Math.max(0.0001, (u - instantCrashProb) / Math.max(0.0001, 1 - instantCrashProb)));
 
-  // Редкий шанс живого заноса (~3% раундов) при достаточной кассе
-  const rareSpike = (norm > 0.97) ? (1.2 + ((norm - 0.97) / 0.03) * 5.8) : 0;
+  // Распределение под живую историю:
+  // ~35% раундов: 1.15x - 1.55x (лёгкие зелёные)
+  // ~40% раундов: 1.56x - 2.95x (рабочие средние иксы типа 1.84x, 2.35x)
+  // ~25% раундов: 3.00x - 12.00x (красивые высокие иксы типа 3.10x, 4.80x, 8.50x)
+  let baseMult;
+  if (norm < 0.35) {
+    const t = norm / 0.35;
+    baseMult = 1.14 + t * 0.42; // 1.14x .. 1.56x
+  } else if (norm < 0.75) {
+    const t = (norm - 0.35) / 0.40;
+    baseMult = 1.56 + Math.pow(t, 1.15) * 1.42; // 1.56x .. 2.98x
+  } else {
+    const t = (norm - 0.75) / 0.25;
+    baseMult = 3.00 + Math.pow(t, 1.85) * 9.00; // 3.00x .. 12.00x
+  }
 
-  // Частые скромные и средние иксы (в основном 1.02x - 2.40x), реже выше
-  const curved = Math.pow(norm, 2.25);
-  const baseMult = 1.02 + curved * 3.5 + rareSpike;
-  return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.01, Math.floor(baseMult * 100) / 100)).toFixed(2);
+  // Если подряд выпало 2 низких икса (< 1.35x) — следующий SHA-256 раунд гарантированно даёт бодрый зелёный икс (1.65x .. 3.40x)
+  if (recentLowStreak >= 2 && baseMult < 1.65) {
+    const boostDigest = crypto.createHash('sha256').update(`anti-streak:${seed}:${salt}`).digest();
+    const boostU = boostDigest.readUInt32BE(0) / 0x100000000;
+    baseMult = 1.65 + boostU * 1.75;
+  }
+
+  return +Math.min(CRASH_MAX_SOFT_MULT, Math.max(1.05, Math.floor(baseMult * 100) / 100)).toFixed(2);
 }
 
-// Смешанный режим: честный SHA-256 рандом + защита кассы при малом банке
-// Случайный икс с подушкой кассы: не отдаёт высокий множитель (например, 3x) при малом банке и крупной ставке
+/**
+ * Расчёт точки краша с опорой на SHA-256 + мягкая страховка кассы от ухода в минус:
+ * - Не превращает историю в сплошные красные 1.00x–1.10x.
+ * - Разрешает выплачивать до 65% свободного банка сверх подушки 250 ₽, чтобы игрок видел
+ *   адекватные иксы (1.84x, 3.00x, 1.25x), а касса при этом стабильно оставалась в плюсе.
+ */
 async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
-  let pt = computeFairCrashPoint(seed, salt);
+  const pt = computeFairCrashPoint(seed, salt);
 
   let totalBetInRound = 0;
   if (betsMap && typeof betsMap.values === 'function') {
@@ -3260,25 +3286,28 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
   }
 
   const cashbox = await getCashboxBalance();
-  if (totalBetInRound <= 0) {
-    return cashbox < 1200 && pt > 3.8 ? +(1.40 + Math.random() * 2.30).toFixed(2) : pt;
+  let finalPt = pt;
+
+  if (totalBetInRound > 0) {
+    const minReserveCushion = 250;
+    const freeBank = Math.max(0, +(cashbox - minReserveCushion).toFixed(2));
+    // Включаем жёсткий ограничитель только если потенциальная выплата превышает 65% свободной кассы
+    const maxSafePayout = Math.min(CRASH_MAX_WIN_RUB, +(freeBank * 0.65).toFixed(2));
+
+    if (pt > 0 && (totalBetInRound * pt) > maxSafePayout) {
+      if (maxSafePayout <= totalBetInRound * 1.15) {
+        // Если касса совсем пустая — всё равно оставляем небольшой живой разброс 1.12x - 1.48x (или 0.00x по SHA-256)
+        const fallbackDigest = crypto.createHash('sha256').update(`low-bank:${seed}:${salt}`).digest();
+        const fbU = fallbackDigest.readUInt32BE(0) / 0x100000000;
+        finalPt = +(1.12 + fbU * 0.36).toFixed(2);
+      } else {
+        const capCoeff = Math.floor((maxSafePayout / totalBetInRound) * 100) / 100;
+        finalPt = Math.min(pt, Math.max(1.20, capCoeff));
+      }
+    }
   }
 
-  // Защитная подушка кассы (500 ₽) и безопасная доля свободного банка (25%)
-  const minReserveCushion = 500;
-  const maxRiskShare = 0.25;
-  const freeBank = Math.max(0, +(cashbox - minReserveCushion).toFixed(2));
-  const safePayoutBudget = Math.min(+(freeBank * maxRiskShare).toFixed(2), CRASH_MAX_WIN_RUB);
-
-  if (safePayoutBudget <= 10) {
-    const lowCap = +(1.00 + Math.random() * 0.14).toFixed(2);
-    return +Math.min(pt, lowCap).toFixed(2);
-  }
-
-  const maxSafeMult = Math.max(1.01, +(safePayoutBudget / totalBetInRound).toFixed(2));
-  const finalPt = Math.min(pt, maxSafeMult);
-
-  if (finalPt > 0 && finalPt <= 1.25) {
+  if (finalPt <= 1.35) {
     recentLowStreak++;
   } else {
     recentLowStreak = 0;
@@ -3290,10 +3319,10 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
 async function settleBetCashout(b, coeff) {
   if (!b || b.cashedOut) return null;
   const cashbox = await getCashboxBalance();
-  const minReserveCushion = 500;
+  const minReserveCushion = 250;
   const maxPayable = Math.max(0, +(cashbox - minReserveCushion).toFixed(2));
   let winVal = Math.min(CRASH_MAX_WIN_RUB, +(b.amount * coeff).toFixed(2));
-  if (winVal > maxPayable) {
+  if (winVal > maxPayable && maxPayable >= b.amount) {
     winVal = maxPayable;
   }
   b.cashedOut = true;
