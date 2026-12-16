@@ -2496,15 +2496,15 @@
     will-change: transform, opacity;
   }
 
-  /* Крупное и читаемое новогоднее лого в хотбаре (кроп без пустых полей) */
+  /* Крупное и читаемое новогоднее лого, сливающееся с фоном хотбара */
   .brand-logo-ny-wrap {
     width: 118px;
     height: 44px;
-    border-radius: 10px;
+    border-radius: 8px;
     overflow: hidden;
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    box-shadow: 0 0 14px rgba(56, 189, 248, 0.24), inset 0 1px 0 rgba(224, 242, 254, 0.25);
-    background: #081022;
+    border: none;
+    box-shadow: none;
+    background: transparent;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2525,10 +2525,52 @@
     }
   }
 
+  /* Верхний хотбар в точном тёмно-синем оттенке логотипа (без фиолетового) */
   .top-hotbar {
-    background: rgba(8, 13, 28, 0.94) !important;
-    border-bottom: 1.5px solid rgba(56, 189, 248, 0.45) !important;
-    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65), 0 1px 16px rgba(56, 189, 248, 0.18) !important;
+    background: linear-gradient(180deg, #07101f 0%, #091526 100%) !important;
+    border-bottom: 1.5px solid rgba(56, 189, 248, 0.48) !important;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.68), 0 1px 16px rgba(56, 189, 248, 0.2) !important;
+  }
+
+  /* Баланс в новогодней ледяной обводке (кнопка + остаётся в нашем золотом стиле) */
+  .wallet-pill {
+    background: linear-gradient(135deg, rgba(10, 26, 48, 0.96) 0%, rgba(7, 16, 32, 0.98) 100%) !important;
+    border: 1.5px solid rgba(56, 189, 248, 0.65) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55), 0 0 14px rgba(56, 189, 248, 0.24), inset 0 0 12px rgba(186, 230, 253, 0.14) !important;
+  }
+
+  /* Аватарка в новогодней ледяной обводке */
+  .top-profile-circle {
+    border: 1.5px solid #38bdf8 !important;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.45), inset 0 0 8px rgba(186, 230, 253, 0.25) !important;
+  }
+
+  /* Карточки последних выигрышей с фоном нашего логотипа */
+  .win-card {
+    position: relative !important;
+    overflow: hidden !important;
+    background: #0a1426 !important;
+  }
+  .win-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url('ny_logo.jpg') center/cover no-repeat;
+    opacity: 0.22;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .win-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(95deg, rgba(7, 14, 28, 0.88) 0%, rgba(9, 18, 36, 0.62) 100%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .win-card > * {
+    position: relative;
+    z-index: 1;
   }
   .bottom-hotbar {
     background: rgba(8, 13, 28, 0.96) !important;
@@ -3463,6 +3505,7 @@
     wagerProgress: 0,
     spins: 1,
     usedBonuses: [],
+    personalOffers: [],
     usedPromos: [],
     activeBonuses: [],
     lastCashbackDate: '',
@@ -4357,7 +4400,8 @@
   }
 
   function getAllSelectableBonuses() {
-    const combined = [...DEPOSIT_BONUSES, ...getClientDailyOffers()];
+    const personal = Array.isArray(appState.personalOffers) ? appState.personalOffers : [];
+    const combined = [...personal, ...DEPOSIT_BONUSES, ...getClientDailyOffers()];
     return combined.filter(b => !appState.usedBonuses.includes(b.id));
   }
 
@@ -4403,7 +4447,13 @@
     let base = 0;
     if (depState.bonusToggle && depState.selectedBonusId) {
       const bObj = getAllSelectableBonuses().find(b => b.id === depState.selectedBonusId);
-      if (bObj && amt >= bObj.minDep) base = Math.min(Math.round(amt * bObj.percent / 100), bObj.maxBonus);
+      if (bObj && amt >= Number(bObj.minDep || 0)) {
+        if (Number(bObj.fixedRub || 0) > 0) {
+          base = Number(bObj.fixedRub || 0);
+        } else {
+          base = Math.min(Math.round(amt * Number(bObj.percent || 0) / 100), Number(bObj.maxBonus || 5000));
+        }
+      }
     }
     if (depState.appliedPromoCode && depState.appliedPromoPct > 0) {
       base += Math.round(amt * depState.appliedPromoPct / 100);
@@ -5730,6 +5780,9 @@ async function confirmCancelWithdraw() {
       appState.partnerPct = d.user.partnerPct || 0;
       appState.missions = d.user.missions || appState.missions;
       appState.usedBonuses = d.user.usedBonuses || [];
+      if (Array.isArray(d.personalOffers)) {
+        appState.personalOffers = d.personalOffers;
+      }
       appState.usedPromos = d.user.usedPromos || [];
       appState.lastCashbackDate = d.user.lastCashbackDate || '';
       if (Number(appState.bonusBalance || 0) <= 0 && Number(appState.wagerRequired || 0) <= 0) {
