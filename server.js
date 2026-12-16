@@ -3248,6 +3248,7 @@ function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRA
 }
 
 // Смешанный режим: честный SHA-256 рандом + защита кассы при малом банке
+// Случайный икс с подушкой кассы: не отдаёт высокий множитель (например, 3x) при малом банке и крупной ставке
 async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRASH.serverSalt, betsMap = GLOBAL_CRASH.bets) {
   let pt = computeFairCrashPoint(seed, salt);
 
@@ -3259,44 +3260,23 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
   }
 
   const cashbox = await getCashboxBalance();
-  const isSmallCashbox = cashbox < 1200;
-  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
-
-  let finalPt = pt;
-
-  if (totalBetInRound > 0) {
-    const useCashboxControl = Math.random() < (isSmallCashbox ? 0.70 : CASHBOX_CONTROL_CHANCE);
-
-    if (isSmallCashbox) {
-      const capByCashbox = maxPayable > 0
-        ? Math.max(1.05, Math.floor((Math.min(maxPayable, totalBetInRound * 1.45) / totalBetInRound) * 100) / 100)
-        : 1.05;
-      const smallCap = Math.min(2.40, capByCashbox);
-      if (useCashboxControl) {
-        const tightMax = Math.max(1.04, Math.min(smallCap, +(1.08 + Math.random() * 0.95).toFixed(2)));
-        finalPt = Math.min(pt, tightMax);
-      } else {
-        finalPt = Math.min(pt, smallCap);
-      }
-    } else if (!useCashboxControl) {
-      if (maxPayable > 0 && (totalBetInRound * pt) > maxPayable) {
-        const capMult = Math.max(1.15, Math.floor((maxPayable / totalBetInRound) * 100) / 100);
-        finalPt = Math.min(pt, capMult);
-      }
-    } else {
-      const rtpBudget = +(totalBetInRound * CRASH_RTP).toFixed(2);
-      const safeCapRub = Math.min(maxPayable, Math.max(0, rtpBudget));
-      const floorSafe = +(1.15 + Math.random() * 0.80).toFixed(2);
-      if (safeCapRub <= 0) {
-        finalPt = Math.min(pt, floorSafe);
-      } else {
-        const maxSafeCoeff = Math.floor((safeCapRub / totalBetInRound) * 100) / 100;
-        finalPt = Math.min(pt, Math.max(floorSafe, Math.min(CRASH_MAX_SOFT_MULT, maxSafeCoeff)));
-      }
-    }
-  } else if (isSmallCashbox && pt > 3.8) {
-    finalPt = +(1.40 + Math.random() * 2.30).toFixed(2);
+  if (totalBetInRound <= 0) {
+    return cashbox < 1200 && pt > 3.8 ? +(1.40 + Math.random() * 2.30).toFixed(2) : pt;
   }
+
+  // Защитная подушка кассы (500 ₽) и безопасная доля свободного банка (25%)
+  const minReserveCushion = 500;
+  const maxRiskShare = 0.25;
+  const freeBank = Math.max(0, +(cashbox - minReserveCushion).toFixed(2));
+  const safePayoutBudget = Math.min(+(freeBank * maxRiskShare).toFixed(2), CRASH_MAX_WIN_RUB);
+
+  if (safePayoutBudget <= 10) {
+    const lowCap = +(1.00 + Math.random() * 0.14).toFixed(2);
+    return +Math.min(pt, lowCap).toFixed(2);
+  }
+
+  const maxSafeMult = Math.max(1.01, +(safePayoutBudget / totalBetInRound).toFixed(2));
+  const finalPt = Math.min(pt, maxSafeMult);
 
   if (finalPt > 0 && finalPt <= 1.25) {
     recentLowStreak++;
@@ -3310,14 +3290,9 @@ async function computeGlobalCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GL
 async function settleBetCashout(b, coeff) {
   if (!b || b.cashedOut) return null;
   const cashbox = await getCashboxBalance();
-  const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
+  const minReserveCushion = 500;
+  const maxPayable = Math.max(0, +(cashbox - minReserveCushion).toFixed(2));
   let winVal = Math.min(CRASH_MAX_WIN_RUB, +(b.amount * coeff).toFixed(2));
-  if (cashbox < 1200) {
-    const perRoundSoftCap = Math.max(0, +(cashbox * 0.45).toFixed(2));
-    if (winVal > perRoundSoftCap) {
-      winVal = perRoundSoftCap;
-    }
-  }
   if (winVal > maxPayable) {
     winVal = maxPayable;
   }
