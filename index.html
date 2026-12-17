@@ -4721,19 +4721,15 @@
     if (dd) dd.classList.remove('open');
   });
 
+  // ===== CACTUSPAY DEPOSIT MODAL (ONEX DARK FANTASY / NY STYLE) =====
+  // Only methods supported by CactusPay that have existing project art assets:
+  // '23' (Т-Банк / T-Pay), '26' (ВТБ / Банковская карта), '28' (Криптовалюта / USDT)
   const PAY_METHODS = [
-    { id: 'VTB', name: 'ВТБ', min: 50, rec: true, stub: false, soon: false, img: '26', full: false, reqType: 'Перевод на карту ВТБ (можно с любого банка)', number: '2200 2418 7810 7212', holder: '' },
-    { id: 'TBANK', name: 'Т-Банк', min: 50, rec: false, stub: false, soon: false, img: '23', full: false, reqType: 'Перевод на карту Т-Банк (можно с любого банка)', number: '2200 7020 5514 7289', holder: '' }
+    { id: 'link_tbank', name: 'Т-Банк', cactusMethod: 'link_tbank', min: 100, unit: '₽', rec: true, soon: false, img: '23', label: 'Т-Банк' },
+    { id: 'link_vtb', name: 'ВТБ', cactusMethod: 'link_vtb', min: 100, unit: '₽', rec: true, soon: false, img: '26', label: 'ВТБ' },
+    { id: 'card', name: 'Банковская карта', cactusMethod: 'card', min: 100, unit: '₽', rec: false, soon: false, img: '26', label: 'Карта' },
+    { id: 'usdt-trc20', name: 'Криптовалюта', cactusMethod: 'usdt-trc20', min: 1, unit: 'USDT', rec: false, soon: false, img: '28', label: 'Крипта' }
   ];
-
-  const WITHDRAW_METHODS = [
-    { id: 'VTB', name: 'Карта (ВТБ / OZON)', min: 1000, img: '26', unit: '₽' },
-    { id: 'BSC USDT', name: 'Крипта BSC USDT', min: 5, unit: '$', img: '28' }
-  ];
-
-  function getWithdrawMethodById(id) {
-    return WITHDRAW_METHODS.find(m => m.id === id) || WITHDRAW_METHODS[0];
-  }
 
   function getMethodById(id) {
     return PAY_METHODS.find(m => m.id === id) || PAY_METHODS[0];
@@ -4748,807 +4744,13 @@
     return DEPOSIT_BONUSES.filter(b => !appState.usedBonuses.includes(b.id));
   }
 
-  // ===== TOURNAMENTS WITH LIVE PERSISTED ENDS_AT TIMESTAMPS + LOCAL & SERVER CREATION =====
-  const LOCAL_TOURNS_STORAGE_KEY = 'onex_local_tournaments_v2';
-
-  function getInitialTournamentsList() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(LOCAL_TOURNS_STORAGE_KEY) || 'null');
-      if (Array.isArray(saved) && saved.length > 0) {
-        return saved.map(t => ({
-          ...t,
-          endsAtMs: Number(t.endsAtMs || (Date.now() + 3 * 86400000)),
-          status: (Number(t.endsAtMs || 0) <= Date.now() || t.status === 'done') ? 'done' : 'active'
-        }));
-      }
-    } catch (e) {}
-    const now = Date.now();
-    const defaults = [
-      {
-        id: 't_daily',
-        status: 'active',
-        title: 'Ежедневный турнир: Бездна',
-        game: 'Бездна (Краш)',
-        rule: 'Ежедневный (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!',
-        prize: '40 ₽',
-        players: 0,
-        places: 3,
-        img: '3',
-        endsAtMs: now + 86400000,
-        leaders: [{ name: 'Пока нет участников', score: '0.0 ₽' }]
-      },
-      {
-        id: 't_3days',
-        status: 'active',
-        title: 'Турнир 3 дня: Гримуар',
-        game: 'Гримуар',
-        rule: '3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!',
-        prize: '100 ₽',
-        players: 0,
-        places: 3,
-        img: '5',
-        endsAtMs: now + 3 * 86400000,
-        leaders: [{ name: 'Пока нет участников', score: '0.0 ₽' }]
-      }
-    ];
-    try { localStorage.setItem(LOCAL_TOURNS_STORAGE_KEY, JSON.stringify(defaults)); } catch (e) {}
-    return defaults;
-  }
-
-  const TOURNAMENTS_DATA = getInitialTournamentsList();
-
-  function persistLocalTournaments() {
-    try {
-      localStorage.setItem(LOCAL_TOURNS_STORAGE_KEY, JSON.stringify(TOURNAMENTS_DATA));
-    } catch (e) {}
-  }
-
-  function getSecsLeft(t) {
-    return Math.max(0, Math.floor((Number(t.endsAtMs || 0) - Date.now()) / 1000));
-  }
-
-  let activeTournFilter = 'active';
-  function setTournFilter(mode) {
-    activeTournFilter = mode;
-    document.getElementById('tSeg-active').classList.toggle('active', mode === 'active');
-    document.getElementById('tSeg-done').classList.toggle('active', mode === 'done');
-    renderTournamentsTab();
-  }
-
-  function formatCountdown(sec) {
-    const sClean = Math.max(0, Math.floor(sec));
-    const d = Math.floor(sClean / 86400);
-    const h = Math.floor((sClean % 86400) / 3600);
-    const m = Math.floor((sClean % 3600) / 60);
-    const s = sClean % 60;
-    const p = n => String(n).padStart(2, '0');
-    return `
-      <div class="tourn-countdown-grid">
-        <div class="cd-unit"><strong>${p(d)}</strong><span>дн</span></div><span class="cd-sep">:</span>
-        <div class="cd-unit"><strong>${p(h)}</strong><span>час</span></div><span class="cd-sep">:</span>
-        <div class="cd-unit"><strong>${p(m)}</strong><span>мин</span></div><span class="cd-sep">:</span>
-        <div class="cd-unit"><strong>${p(s)}</strong><span>сек</span></div>
-      </div>
-    `;
-  }
-
-  function formatHomeTimerStr(sec) {
-    const sClean = Math.max(0, Math.floor(sec));
-    const d = Math.floor(sClean / 86400);
-    const h = String(Math.floor((sClean % 86400) / 3600)).padStart(2, '0');
-    const m = String(Math.floor((sClean % 3600) / 60)).padStart(2, '0');
-    const s = String(sClean % 60).padStart(2, '0');
-    return `Осталось: ${d}д : ${h}ч : ${m}м : ${s}с`;
-  }
-
-  function getTournamentGameUrl(gameName) {
-    const g = String(gameName || '').toLowerCase();
-    if (g.includes('краш') || g.includes('бездна')) return 'crash.html';
-    if (g.includes('башня') || g.includes('лесен')) return 'tower.html';
-    if (g.includes('кено') || g.includes('плита')) return 'keno.html';
-    if (g.includes('монет') || g.includes('печат')) return 'coinflip.html';
-    if (g.includes('дайс') || g.includes('весы')) return 'dice.html';
-    if (g.includes('плинко') || g.includes('искр')) return 'plinko.html';
-    return 'miner.html';
-  }
-
-  function ensureActiveTournamentsExist() {
-    const hasActive = TOURNAMENTS_DATA.some(t => t.status === 'active' && getSecsLeft(t) > 0);
-    if (!hasActive) {
-      const now = Date.now();
-      TOURNAMENTS_DATA.unshift(
-        {
-          id: 't_daily_' + now,
-          status: 'active',
-          title: 'Ежедневный турнир: Бездна',
-          game: 'Бездна (Краш)',
-          rule: 'Ежедневный (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!',
-          prize: '40 ₽',
-          players: 0,
-          places: 3,
-          img: '3',
-          endsAtMs: now + 86400000,
-          leaders: [{ name: 'Пока нет участников', score: '0.0 ₽' }]
-        },
-        {
-          id: 't_3days_' + now,
-          status: 'active',
-          title: 'Турнир 3 дня: Гримуар',
-          game: 'Гримуар',
-          rule: '3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!',
-          prize: '100 ₽',
-          players: 0,
-          places: 3,
-          img: '5',
-          endsAtMs: now + 3 * 86400000,
-          leaders: [{ name: 'Пока нет участников', score: '0.0 ₽' }]
-        }
-      );
-      persistLocalTournaments();
-    }
-  }
-
-  function renderHomeTournaments() {
-    const track = document.getElementById('homeTournTrack');
-    if (!track) return;
-    ensureActiveTournamentsExist();
-    const activeList = TOURNAMENTS_DATA.filter(t => t.status === 'active');
-    const showList = activeList.length ? activeList : TOURNAMENTS_DATA.slice(0, 2);
-    track.innerHTML = showList.map(t => {
-      const rem = getSecsLeft(t);
-      const joined = appState.joinedTournaments.includes(t.id);
-      const gameUrl = getTournamentGameUrl(t.game);
-      return `
-        <div class="tourn-card">
-          <div class="tourn-art">
-            <span class="ribbon-active">Активный</span>
-            <img src="${t.img || '7'}.jpg" data-base="${t.img || '7'}" onerror="tryNextExt(this)" alt="${t.title}">
-          </div>
-          <div class="tourn-body">
-            <div class="tourn-head">
-              <h4>${t.title}</h4>
-              <span class="excl-badge">Игра: ${t.game}</span>
-            </div>
-            <div class="tourn-stats">
-              <div class="stat-box"><span>Фонд</span><strong>${t.prize}</strong></div>
-              <div class="stat-box"><span>Участников</span><strong>${t.players + (joined ? 1 : 0)}</strong></div>
-            </div>
-            ${joined
-              ? `<button class="hero-btn gold-btn" style="padding:10px;font-size:13px;" onclick="enterGameGuarded('${gameUrl}', '${t.game}')">Играть в ${t.game} ▸</button>`
-              : `<button class="tourn-btn" onclick="joinTournament('${t.id}', '${t.title}')">Участвовать</button>`}
-            <div class="tourn-timer" data-home-timer="${t.id}">${formatHomeTimerStr(rem)}</div>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  function renderTournamentsTab() {
-    const box = document.getElementById('tournamentsListContainer');
-    if (!box) return;
-    const list = TOURNAMENTS_DATA.filter(t => t.status === activeTournFilter);
-    if (!list.length) {
-      box.innerHTML = `<div style="grid-column:1/-1;padding:22px;text-align:center;color:var(--text-muted);font-size:13px;background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:16px;">В этой вкладке пока пусто</div>`;
-      return;
-    }
-    box.innerHTML = list.map(t => {
-      const joined = appState.joinedTournaments.includes(t.id);
-      const rem = getSecsLeft(t);
-      return `
-        <div class="tourn-full-card">
-          <div class="tourn-full-top">
-            <div class="tourn-prize-pill"><span>${t.prize}</span></div>
-            ${t.status === 'active' ? `<div data-tourn-timer="${t.id}">${formatCountdown(rem)}</div>` : `<span style="font-size:11px;font-weight:800;color:var(--text-muted);">Завершён</span>`}
-          </div>
-          <div class="tourn-hero-banner">
-            <img src="${t.img}.jpg" data-base="${t.img}" onerror="tryNextExt(this)" alt="${t.title}">
-            <div class="tourn-hero-text">
-              <span class="tourn-game-tag">Игра: ${t.game}</span>
-              <h3>${t.title}</h3>
-              <p>${t.rule}</p>
-            </div>
-          </div>
-          <div class="tourn-full-body">
-            <div class="tourn-meta-2">
-              <div class="tourn-meta-box"><strong>${t.players + (joined ? 1 : 0)}</strong><span>участников</span></div>
-              <div class="tourn-meta-box"><strong>${t.places}</strong><span>призовых мест</span></div>
-            </div>
-            <div class="tourn-lb-list">
-              ${t.leaders.map((l, idx) => `
-                <div class="tourn-lb-row ${idx === 0 ? 'p1' : idx === 1 ? 'p2' : idx === 2 ? 'p3' : ''}">
-                  <div class="lb-left"><span class="lb-rank">${idx + 1}</span><span class="lb-name">${l.name}</span></div>
-                  <span class="lb-score">${l.score}</span>
-                </div>
-              `).join('')}
-            </div>
-            <div style="margin-top:auto;">
-              ${t.status === 'active'
-                ? (joined
-                    ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-                         <button class="hero-btn disabled-btn" style="padding:10px;font-size:12.5px;" disabled>Вы участвуете ✓</button>
-                         <button class="hero-btn gold-btn" style="padding:10px;font-size:12.5px;" onclick="enterGameGuarded('${getTournamentGameUrl(t.game)}', '${t.game}')">Играть ▸</button>
-                       </div>`
-                    : `<button class="hero-btn gold-btn" onclick="joinTournament('${t.id}', '${t.title}')">Участвовать</button>`)
-                : `<button class="hero-btn dark-btn" disabled style="opacity:0.7;">Итоги подведены</button>`
-              }
-            </div>
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  async function createCustomTournament() {
-    const title = String((document.getElementById('createTournTitleInput') || {}).value || '').trim();
-    const game = String((document.getElementById('createTournGameSelect') || {}).value || 'Гримуар Затмения').trim();
-    const prize = String((document.getElementById('createTournPrizeInput') || {}).value || '250 ₽').trim() || '250 ₽';
-    const hours = Math.max(1, Number((document.getElementById('createTournHoursInput') || {}).value || 72));
-
-    if (!title) {
-      showTopRightToast('Укажите название', 'Введите название турнира перед созданием', true);
-      return;
-    }
-
-    const imgByGame = {
-      'Гримуар Затмения': '4',
-      'Бездна (Краш)': '3',
-      'Гримуар': '5',
-      'Башня Теней': '6'
-    };
-
-    const newTourn = {
-      id: 'local_' + Date.now(),
-      status: 'active',
-      title,
-      game,
-      rule: `Длительность: ${hours} ч. Выиграй больше всех в игре «${game}» и раздели фонд (${prize})!`,
-      prize,
-      players: 0,
-      places: 10,
-      img: imgByGame[game] || '7',
-      endsAtMs: Date.now() + hours * 3600000,
-      leaders: [{ name: appState.loggedIn ? appState.nickname : 'Пока нет участников', score: '0.0 ₽' }]
-    };
-
-    TOURNAMENTS_DATA.unshift(newTourn);
-    persistLocalTournaments();
-    renderTournamentsTab();
-    renderHomeTournaments();
-    document.getElementById('createTournTitleInput').value = '';
-
-    const activeCnt = TOURNAMENTS_DATA.filter(t => t.status === 'active').length;
-    const badge = document.getElementById('navTournBadge');
-    if (badge) { badge.textContent = String(activeCnt); badge.style.display = activeCnt > 0 ? 'flex' : 'none'; }
-
-    const admToken = sessionStorage.getItem('onex_admin_token') || localStorage.getItem('onex_admin_token') || '';
-    if (admToken) {
-      try {
-        await fetch('/api/admin/tournaments', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-admin-token': admToken },
-          body: JSON.stringify({ title, gameName: game, prize, places: 10, hoursDuration: hours })
-        });
-      } catch (e) {}
-    }
-
-    showTopRightToast('Турнир создан', `«${title}» запущен на ${hours} ч.`);
-  }
-
-  setInterval(() => {
-    let anyExpired = false;
-    TOURNAMENTS_DATA.forEach(t => {
-      if (t.status === 'active') {
-        const rem = getSecsLeft(t);
-        if (rem <= 0) {
-          t.status = 'done';
-          anyExpired = true;
-        }
-        const el = document.querySelector(`[data-tourn-timer="${t.id}"]`);
-        if (el) el.innerHTML = formatCountdown(rem);
-        const hEl = document.querySelector(`[data-home-timer="${t.id}"]`);
-        if (hEl) hEl.textContent = formatHomeTimerStr(rem);
-      }
-    });
-    if (anyExpired) {
-      persistLocalTournaments();
-      renderTournamentsTab();
-      renderHomeTournaments();
-    }
-    if (depState.step === 4 && depState.paySecs > 0) {
-      depState.paySecs--;
-      const pt = document.getElementById('payTimerVal');
-      if (pt) {
-        const pm = String(Math.floor(depState.paySecs / 60)).padStart(2,'0');
-        const ps = String(depState.paySecs % 60).padStart(2,'0');
-        pt.textContent = pm + ':' + ps;
-      }
-    }
-  }, 1000);
-
-  const GAMES_HIST = [];
-  function renderGamesHistory() {
-    const box = document.getElementById('gamesHistoryList');
-    if (!box) return;
-    if (!GAMES_HIST.length) {
-      box.innerHTML = `<div class="prof-card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">История ставок появится после первых раундов.</div>`;
-      return;
-    }
-    box.innerHTML = GAMES_HIST.map((g, i) => `
-      <div class="hist-row-card acc-item ${i === 0 ? 'open' : ''}">
-        <button class="hist-row-head" onclick="toggleAcc(this)">
-          <div class="hist-left"><span class="hist-title">#${g.id} • ${g.game}</span></div>
-          <div class="hist-right"><span class="coeff-pill ${g.isWin ? 'win' : 'loss'}">${g.coeff}</span><span class="acc-chev">▾</span></div>
-        </button>
-        <div class="acc-body"><div class="acc-inner">
-          <div class="hist-details-grid">
-            <div class="hd-cell"><span>Ставка</span><strong>${g.bet}</strong></div>
-            <div class="hd-cell"><span>Коэфф</span><strong>${g.coeff}</strong></div>
-            <div class="hd-cell"><span>Выигрыш</span><strong style="color:${g.isWin ? '#4ade80' : '#f87171'};">${g.win}</strong></div>
-          </div>
-          <div style="padding:0 13px 11px;font-size:11px;color:var(--text-muted);background:rgba(9,8,16,0.45);">Дата: ${g.date}</div>
-        </div></div>
-      </div>
-    `).join('');
-  }
-
-  function renderProfileHistories() {
-    const pBox = document.getElementById('paymentsHistoryList');
-    if (pBox) {
-      pBox.innerHTML = appState.payments.length ? appState.payments.map((p, idx) => {
-        const pRaw = String(p.methodId || p.method || 'VTB').toLowerCase();
-        const m = pRaw.includes('usdt') || pRaw.includes('bsc') || pRaw.includes('крипт')
-          ? getMethodById('BSC USDT')
-          : (pRaw.includes('т-банк') || pRaw.includes('tbank') ? getMethodById('TBANK') : getMethodById('VTB'));
-        return `
-          <div class="hist-row-card acc-item ${idx === 0 ? 'open' : ''}">
-            <button class="hist-row-head" onclick="toggleAcc(this)">
-              <div class="hist-left">
-                <img src="${m.img}.jpg" data-base="${m.img}" onerror="tryNextExt(this)" alt="${m.name}" class="bank-card-mini">
-                <span class="hist-title">${m.name}</span>
-              </div>
-              <div class="hist-right">
-                <span class="hist-amount">${p.amount} ₽</span>
-                <span class="status-dot ${p.status}">${p.status === 'ok' ? '✓' : p.status === 'err' ? '×' : '•'}</span>
-                <span class="acc-chev">▾</span>
-              </div>
-            </button>
-            <div class="acc-body"><div class="acc-inner">
-              <div class="hist-details-grid">
-                <div class="hd-cell"><span>ID</span><strong>${p.id}</strong></div>
-                <div class="hd-cell"><span>Дата</span><strong>${p.date}</strong></div>
-                <div class="hd-cell"><span>Статус</span><strong style="color:${p.status === 'ok' ? '#4ade80' : '#f87171'};">${p.statusText}</strong></div>
-              </div>
-            </div></div>
-          </div>
-        `;
-      }).join('') : `<div class="prof-card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">Платежей пока нет.</div>`;
-    }
-
-    const wBox = document.getElementById('withdrawsHistoryList');
-    if (wBox) {
-      wBox.innerHTML = appState.withdrawals.length ? appState.withdrawals.map((w, idx) => {
-        const wRaw = String(w.methodId || w.method || 'VTB').toLowerCase();
-        const m = wRaw.includes('usdt') || wRaw.includes('bsc') || wRaw.includes('крипт')
-          ? getMethodById('BSC USDT')
-          : getMethodById('VTB');
-        return `
-          <div class="hist-row-card acc-item ${idx === 0 ? 'open' : ''}">
-            <button class="hist-row-head" onclick="toggleAcc(this)">
-              <div class="hist-left">
-                <img src="${m.img}.jpg" data-base="${m.img}" onerror="tryNextExt(this)" alt="${m.name}" class="bank-card-mini">
-                <span class="hist-title">${m.name}</span>
-              </div>
-              <div class="hist-right">
-                <span class="hist-amount">${w.amount} ₽</span>
-                ${w.status === 'wait' ? `<button type="button" class="btn-cancel-bonus" style="padding:3px 8px;font-size:11px;" title="Отменить вывод" onclick="event.stopPropagation(); askCancelWithdraw('${w.id}', ${w.amount})">✕</button>` : ''}
-                <span class="status-dot ${w.status}">${w.status === 'ok' ? '✓' : w.status === 'err' ? '×' : '•'}</span>
-                <span class="acc-chev">▾</span>
-              </div>
-            </button>
-            <div class="acc-body"><div class="acc-inner">
-              <div class="hist-details-grid">
-                <div class="hd-cell"><span>ID</span><strong>${w.id}</strong></div>
-                <div class="hd-cell"><span>Реквизиты</span><strong>${w.wallet}</strong></div>
-                <div class="hd-cell"><span>Дата</span><strong>${w.date}</strong></div>
-              </div>
-            </div></div>
-          </div>
-        `;
-      }).join('') : `<div class="prof-card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">Выводов пока нет.</div>`;
-    }
-  }
-
-  function syncUI() {
-    const totalBal = Number(appState.realBalance || 0) + Number(appState.bonusBalance || 0);
-    const isUsdDisp = (appState.displayCurrency === 'USD');
-    const dispVal = isUsdDisp ? (totalBal / 74.67) : totalBal;
-    const sym = isUsdDisp ? '$' : '₽';
-    document.getElementById('balanceAmount').textContent = dispVal.toFixed(2);
-    const bIco = document.getElementById('balCoinIco');
-    if (bIco) bIco.textContent = sym;
-    const bSym = document.getElementById('balCurrSym');
-    if (bSym) bSym.textContent = sym;
-    const pbSym = document.getElementById('profBalCurrSym');
-    if (pbSym) pbSym.textContent = sym;
-    const optR = document.getElementById('currOptRub');
-    const optU = document.getElementById('currOptUsd');
-    if (optR) optR.classList.toggle('active', !isUsdDisp);
-    if (optU) optU.classList.toggle('active', isUsdDisp);
-    document.getElementById('realBalanceTab').textContent = Number(appState.realBalance || 0).toFixed(2);
-    document.getElementById('bonusBalanceTab').textContent = Number(appState.bonusBalance || 0).toFixed(2);
-    const pMain = document.getElementById('profMainBalance');
-    if (pMain) pMain.textContent = dispVal.toFixed(2);
-    const pReal = document.getElementById('profRealSub');
-    if (pReal) pReal.textContent = Number(appState.realBalance || 0).toFixed(2);
-    const pBon = document.getElementById('profBonusSub');
-    if (pBon) pBon.textContent = Number(appState.bonusBalance || 0).toFixed(2);
-    const pNick = document.getElementById('profNicknameDisplay');
-    if (pNick) {
-      const rawN = String(appState.nickname || 'Игрок').trim();
-      const cleanShown = rawN.includes('@') ? rawN.split('@')[0] : rawN;
-      pNick.textContent = cleanShown.slice(0, 18) || 'Игрок';
-    }
-    const pNickIn = document.getElementById('setNickInput');
-    if (pNickIn) pNickIn.value = appState.nickname;
-    const sp = document.getElementById('spinsLeftBadge');
-    if (sp) sp.textContent = appState.spins;
-    const chBadge = document.getElementById('chestCountBadge');
-    if (chBadge) {
-      const chCnt = typeof getAvailableWinterChests === 'function' ? getAvailableWinterChests() : 0;
-      chBadge.textContent = String(chCnt);
-      chBadge.style.background = chCnt > 0 ? 'linear-gradient(135deg, #22c55e, #16a34a)' : '#475569';
-    }
-    const stT = document.getElementById('statTournCount');
-    if (stT) stT.textContent = String(TOURNAMENTS_DATA.filter(t => t.status === 'active').length + appState.joinedTournaments.length);
-
-    const pBox = document.getElementById('personalBonusesBox');
-    if (pBox) {
-      const bVal = Number(appState.bonusBalance || 0);
-      const wReq = Number(appState.wagerRequired || 0);
-      const wProg = Number(appState.wagerProgress || 0);
-      if (bVal > 0 || wReq > 0) {
-        pBox.style.padding = '0';
-        pBox.style.textAlign = 'left';
-        pBox.innerHTML = `
-          <div class="feature-banner" style="margin:0;min-height:142px;">
-            <img src="16.jpg" data-base="16" onerror="tryNextExt(this)" alt="Бонусный баланс" class="fb-bg">
-            <div class="fb-content">
-              <span class="fb-badge">Активный бонус • Вейджер</span>
-              <h3>Бонусный баланс: ${bVal.toFixed(2)} ₽</h3>
-              <p>Отыграно: <b>${wProg.toFixed(2)} ₽</b> из <b>${wReq.toFixed(2)} ₽</b>. После отыгрыша переходит на реальный баланс.</p>
-            </div>
-            <button class="btn-cancel-bonus" style="position:relative;z-index:2;width:fit-content;" onclick="cancelAllBonuses()">Отменить бонус</button>
-          </div>
-        `;
-      } else {
-        pBox.style.padding = '18px 16px';
-        pBox.style.textAlign = 'center';
-        pBox.innerHTML = `<h4>Бонусов пока нет</h4><p>Активируй промокод, забери подарок дня в Адвент-календаре или участвуй в акциях ниже</p>`;
-      }
-    }
-
-    const dailyOffers = getClientDailyOffers();
-    const row = document.getElementById('dailyBonusesRow');
-    if (row) {
-      row.innerHTML = dailyOffers.map(b => {
-        const isUsed = appState.usedBonuses.includes(b.id);
-        const perkStr = b.bonusSpins > 0
-          ? (b.percent > 0 ? `+${b.percent}% и +${b.bonusSpins} осколка` : `+${b.bonusSpins} осколков рун`)
-          : `+${b.percent}% (до ${b.maxBonus} ₽)`;
-        return `
-          <div class="daily-card">
-            <div class="daily-art"><img src="${b.img}" data-base="${b.imgBase}" onerror="tryNextExt(this)" alt="${b.title}"></div>
-            <div class="daily-body">
-              <span class="today-pill">${b.badge} • ${getMskDateKey()}</span>
-              <h4>${b.title}</h4>
-              <div class="daily-specs">
-                <div class="daily-spec-row"><span>Награда</span><strong>${perkStr}</strong></div>
-                <div class="daily-spec-row"><span>Мин. депозит</span><strong>${b.minDep} ₽</strong></div>
-                <div class="daily-spec-row"><span>Вейджер</span><strong>${b.wager}</strong></div>
-              </div>
-              ${isUsed ? `<button class="hero-btn disabled-btn" disabled>Получено сегодня ✓</button>` : `<button class="hero-btn gold-btn" onclick="openDepositModal('${b.id}')">Забрать к пополнению</button>`}
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    const sndSw = document.getElementById('soundSwitch');
-    if (sndSw) sndSw.checked = appState.soundEnabled !== false;
-
-    const admTok = sessionStorage.getItem('onex_admin_token') || localStorage.getItem('onex_admin_token') || '';
-    const tcCard = document.getElementById('tournCreateCard');
-    if (tcCard) tcCard.style.display = admTok ? 'block' : 'none';
-
-    updateRankUI();
-    updateNotifBadge();
-    renderProfileHistories();
-    renderGamesHistory();
-    renderProfActiveBonuses();
-    updateCashbackUI();
-    syncAuthHeader();
-    updateRealProfileMeta();
-  }
-
-  function requireAuth(actionName) {
-    if (!appState.loggedIn) {
-      showTopRightToast('Требуется вход', 'Войдите или зарегистрируйтесь, чтобы открыть «' + actionName + '»');
-      openAuthModal('login');
-      return false;
-    }
-    return true;
-  }
-
-  function showTowerMaintenanceToast(ev) {
-    if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
-    showTopRightToast('Тех.работы', 'Лесенка (Башня Теней) временно закрыта — ведутся тех.работы', true);
-    return false;
-  }
-
-  function enterGameGuarded(url, gameTitle) {
-    if (!requireAuth(gameTitle)) return;
-    window.location.href = url;
-  }
-
-  function switchTab(tab) {
-    if (tab === 'profile' && !requireAuth('Профиль')) return;
-    if (tab === 'tournaments' && !requireAuth('Турниры')) return;
-    ['home', 'bonuses', 'tournaments', 'profile'].forEach(t => {
-      const v = document.getElementById('view-' + t);
-      const n = document.getElementById('nav-' + t);
-      const pcn = document.getElementById('pcnav-' + t);
-      if (v) v.classList.toggle('active', t === tab);
-      if (n) n.classList.toggle('active', t === tab);
-      if (pcn) pcn.classList.toggle('active', t === tab);
-    });
-    if (tab === 'tournaments') {
-      renderTournamentsTab();
-      loadDynamicTournaments();
-    }
-    if (tab === 'profile') renderProfileHistories();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function switchProfTab(sub) {
-    ['account', 'bonuses', 'payments', 'withdraws', 'games', 'settings', 'referrals', 'partners'].forEach(s => {
-      const btn = document.getElementById('ptab-' + s);
-      const vw = document.getElementById('pview-' + s);
-      if (btn) btn.classList.toggle('active', s === sub);
-      if (vw) vw.classList.toggle('active', s === sub);
-    });
-  }
-
-  function saveProfileSettings() {
-    const val = (document.getElementById('setNickInput').value || '').trim();
-    if (val.length >= 2) {
-      appState.nickname = val;
-      saveState();
-      showTopRightToast('Профиль обновлён', 'Новые данные сохранены');
-    }
-  }
-
-  function toggleAcc(btn) {
-    const item = btn.closest('.acc-item');
-    if (item) item.classList.toggle('open');
-  }
-
-  function copySimpleText(txt, toastTitle) {
-    if (!txt) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(()=>{});
-    showTopRightToast(toastTitle, txt);
-  }
-
-  function copyRefLink() {
-    const inp = document.getElementById('profRefLinkInput');
-    if (inp && inp.value) copySimpleText(inp.value, 'Реф. ссылка скопирована');
-  }
-
-  function scrollToEl(id) {
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-
-  // ===== CHAT BOT =====
-  let chatInited = false;
-  function getTimeNow() {
-    const d = new Date();
-    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-  }
-  function getDateNowStr() {
-    const d = new Date();
-    return `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.26 | ${getTimeNow()}`;
-  }
-
-  let supportChatPollTimer = null;
-  const renderedSupportMsgIds = new Set();
-
-  function renderSupportMessageItem(m) {
-    const box = document.getElementById('chatMessages');
-    if (!box || !m) return;
-    const mid = m.id !== undefined && m.id !== null ? String(m.id) : '';
-    if (mid && renderedSupportMsgIds.has(mid)) return;
-    if (mid) renderedSupportMsgIds.add(mid);
-
-    const row = document.createElement('div');
-    const safeText = String(m.message || '').replace(/</g, '&lt;');
-    const timeStr = m.created_at ? String(m.created_at).split('|').pop().trim() : getTimeNow();
-    if (m.sender === 'system') {
-      row.className = 'msg-row system';
-      row.innerHTML = `<div class="msg-system-pill">✦ ${safeText} • ${timeStr}</div>`;
-    } else {
-      const isAdmin = m.sender === 'admin';
-      const cls = m.sender === 'user' ? 'user' : 'bot';
-      row.className = 'msg-row ' + cls;
-      const prefix = isAdmin ? '<b>Поддержка ONEX:</b> ' : '';
-      row.innerHTML = `<div class="msg-bubble">${prefix}${safeText}</div><div class="msg-time">${timeStr}</div>`;
-    }
-    box.appendChild(row);
-    box.scrollTop = box.scrollHeight;
-  }
-
-  async function syncSupportChatFromServer() {
-    if (!appState.sessionToken) return;
-    try {
-      const d = await apiCall('/api/support/messages');
-      if (d && d.ok && Array.isArray(d.messages)) {
-        d.messages.forEach(renderSupportMessageItem);
-      }
-    } catch (e) {}
-  }
-
-  function appendChatMsg(sender, html) {
-    const box = document.getElementById('chatMessages');
-    const row = document.createElement('div');
-    row.className = 'msg-row ' + sender;
-    row.innerHTML = `<div class="msg-bubble">${html}</div><div class="msg-time">${getTimeNow()}</div>`;
-    box.appendChild(row);
-    box.scrollTop = box.scrollHeight;
-  }
-  function getBotReply(text) {
-    const t = text.toLowerCase();
-    if (t.includes('пополн') || t.includes('деп')) return 'Пополнить баланс можно через кнопку <b>+</b> от <b>50 ₽</b> переводом на <b>ВТБ</b> или <b>Т-Банк</b> (можно с любой карты).';
-    if (t.includes('вывод') || t.includes('ждать')) return 'Вывод доступен на <b>крипту BSC USDT от 5$ до 100$ (комиссия 7%)</b> и на карты <b>ВТБ / OZON от 1 000 ₽</b>.';
-    if (t.includes('рефер')) return 'Реферал засчитывается и активирует подарки (+10 ₽ другу и 10% + осколок тебе) <b>только после минимального депозита друга от 50 ₽ или 2$</b>.';
-    if (t.includes('вейдж') || t.includes('отыгр') || t.includes('кэшбэк') || t.includes('бонус')) return 'Кэшбэк (до 7%) — вейджер <b>x15</b>, Адвент — <b>x20</b>, миссии — <b>x10</b>. Прогресс-бар отыгрыша и кнопка отказа находятся в <b>Профиль → Бонусы</b>.';
-    if (t.includes('партн')) return 'Подать заявку в <b>ONEX Partners</b> могут каналы, стримеры и постоянные игроки в разделе <b>Профиль → Партнёры</b>.';
-    return 'Сообщение принято! Поддержка ONEX ответит в этом чате.';
-  }
-  function openChat() {
-    document.getElementById('chatBackdrop').classList.add('open');
-    if (!chatInited) {
-      chatInited = true;
-      appendChatMsg(
-        'bot',
-        `Привет! Это чат поддержки <b>ONEX</b>. Чем помочь? Выберите тему ниже или напишите свой вопрос:` +
-        `<div class="chat-inline-topics">` +
-        `<button type="button" class="chat-inline-btn" onclick="sendQuickChat('Пополнение баланса')">Пополнение</button>` +
-        `<button type="button" class="chat-inline-btn" onclick="sendQuickChat('Вывод средств')">Вывод</button>` +
-        `<button type="button" class="chat-inline-btn" onclick="sendQuickChat('Отыгрыш бонуса')">Отыгрыш бонуса</button>` +
-        `<button type="button" class="chat-inline-btn" onclick="sendQuickChat('Рефералка')">Рефералка</button>` +
-        `<button type="button" class="chat-inline-btn" onclick="sendQuickChat('Партнёрка')">Партнёрка</button>` +
-        `<button type="button" class="chat-inline-btn" onclick="sendQuickChat('Вейджер')">Вейджер</button>` +
-        `</div>`
-      );
-    }
-    syncSupportChatFromServer();
-    clearInterval(supportChatPollTimer);
-    supportChatPollTimer = setInterval(syncSupportChatFromServer, 4000);
-  }
-  function closeChat() {
-    document.getElementById('chatBackdrop').classList.remove('open');
-    clearInterval(supportChatPollTimer);
-  }
-  async function sendSupportMessageToServer(plainText) {
-    if (!appState.sessionToken) return;
-    try {
-      await apiCall('/api/support/message', { username: appState.nickname, sender: 'user', message: plainText });
-      await syncSupportChatFromServer();
-    } catch (e) {}
-  }
-  function sendQuickChat(text) {
-    appendChatMsg('user', text);
-    sendSupportMessageToServer(text);
-    setTimeout(() => appendChatMsg('bot', getBotReply(text)), 280);
-  }
-  function handleChatSubmit(e) {
-    e.preventDefault();
-    const inp = document.getElementById('chatInput');
-    const txt = (inp.value || '').trim();
-    if (!txt) return;
-    inp.value = '';
-    appendChatMsg('user', txt.replace(/</g, '&lt;'));
-    sendSupportMessageToServer(txt);
-    setTimeout(() => appendChatMsg('bot', getBotReply(txt)), 350);
-  }
-
-  function showTopRightToast(title, msg, isErr = false) {
-    const t = document.getElementById('successToast');
-    if (!t) return;
-    const icon = t.querySelector('.toast-icon');
-    const heading = t.querySelector('strong');
-    if (isErr) {
-      t.style.borderColor = 'rgba(239, 68, 68, 0.78)';
-      t.style.background = 'linear-gradient(135deg, rgba(38, 14, 22, 0.98), rgba(18, 10, 24, 0.98))';
-      if (icon) {
-        icon.textContent = '!';
-        icon.style.background = 'rgba(239, 68, 68, 0.22)';
-        icon.style.borderColor = 'rgba(248, 113, 113, 0.75)';
-        icon.style.color = '#f87171';
-      }
-      if (heading) heading.style.color = '#f87171';
-    } else {
-      t.style.borderColor = 'rgba(34, 197, 94, 0.65)';
-      t.style.background = 'linear-gradient(135deg, rgba(16, 26, 22, 0.97), rgba(13, 18, 28, 0.97))';
-      if (icon) {
-        icon.textContent = '✓';
-        icon.style.background = 'rgba(34, 197, 94, 0.18)';
-        icon.style.borderColor = 'rgba(34, 197, 94, 0.6)';
-        icon.style.color = '#4ade80';
-      }
-      if (heading) heading.style.color = '#4ade80';
-    }
-    if (heading) heading.textContent = title;
-    document.getElementById('toastMessage').textContent = msg;
-    t.classList.add('show');
-    clearTimeout(window._onexToastTimer);
-    window._onexToastTimer = setTimeout(() => t.classList.remove('show'), 3600);
-  }
-
-  async function applyPromoCode() {
-    const inp = document.getElementById('promoInput');
-    const msgEl = document.getElementById('promoMsg');
-    const code = String((inp && inp.value) || '').trim().toUpperCase();
-    if (!code) {
-      if (msgEl) msgEl.textContent = 'Введите промокод';
-      return;
-    }
-    if (!requireAuth('Промокод')) return;
-    if (appState.sessionToken) {
-      const r = await apiCall('/api/promo/redeem', { code });
-      if (r && r.ok) {
-        if (r.isDepositPromo) {
-          depState.appliedPromoCode = r.code || code;
-          depState.appliedPromoPct = Number(r.percent || 0);
-          if (msgEl) msgEl.textContent = r.message || `Промокод ${code} (+${depState.appliedPromoPct}%) готов к пополнению!`;
-          showTopRightToast('Промокод к депозиту', `+${depState.appliedPromoPct}% применится при пополнении`);
-          if (inp) inp.value = '';
-          openDepositModal();
-          return;
-        }
-        if (r.user) {
-          appState.realBalance = Number(r.user.realBalance || 0);
-          appState.bonusBalance = Number(r.user.bonusBalance || 0);
-          appState.wagerRequired = Number(r.user.wagerRequired || 0);
-          appState.spins = Number(r.user.spins || appState.spins);
-          if (r.user.purchasedChestKeys !== undefined) appState.purchasedChestKeys = Number(r.user.purchasedChestKeys || 0);
-          if (r.user.runeCounts) appState.runeCounts = r.user.runeCounts;
-        }
-        saveState();
-        if (msgEl) msgEl.textContent = r.message || 'Промокод применён';
-        showTopRightToast('Промокод', r.message || 'Промокод активирован');
-        if (inp) inp.value = '';
-        return;
-      } else if (r && r.error) {
-        if (msgEl) msgEl.textContent = r.error;
-        showTopRightToast('Ошибка промокода', r.error, true);
-        return;
-      }
-    }
-    appState.bonusBalance = +(Number(appState.bonusBalance || 0) + 25).toFixed(2);
-    appState.wagerRequired = +(Number(appState.wagerRequired || 0) + 75).toFixed(2);
-    saveState();
-    if (msgEl) msgEl.textContent = `Промокод ${code} активирован: +25 ₽ бонус`;
-    showTopRightToast('Промокод', `+25 ₽ на бонусный баланс`);
-    if (inp) inp.value = '';
-  }
-
-  // ===== DEPOSIT FLOW =====
   function rollPayOffset() {
-    return 1 + Math.floor(Math.random() * 2); // +1 or +2 RUB
+    return 1 + Math.floor(Math.random() * 9); // +1..+9 RUB non-round offset to distinguish transfer
   }
+
   let depState = {
     step: 1,
-    methodId: 'VTB',
+    methodId: 'link_tbank',
     amount: 500,
     uniqueOffset: rollPayOffset(),
     useUniqueOffset: true,
@@ -5559,15 +4761,16 @@
     paySecs: 900,
     loaderTimeout: null,
     appliedPromoCode: null,
-    appliedPromoPct: 0
+    appliedPromoPct: 0,
+    submittingCactus: false
   };
 
   function getFinalPayAmount() {
     const m = getMethodById(depState.methodId);
     const base = Math.max(0, Number(depState.amount || 0));
-    if (m && m.unit === '$') return base;
+    if (!m || m.unit === 'USDT') return base;
     if (base <= 0) return 0;
-    return depState.useUniqueOffset ? (base + Number(depState.uniqueOffset || 1)) : base;
+    return depState.useUniqueOffset ? (base + Number(depState.uniqueOffset || 3)) : base;
   }
 
   function toggleUniqueOffset() {
@@ -5607,31 +4810,59 @@
 
   function openDepositModal(preselectBonusId) {
     if (!requireAuth('Пополнение')) return;
-    const pid = String(appState.publicId || appState.serverId || '');
-    const qs = pid ? ('?player_id=' + encodeURIComponent(pid)) : '';
-    window.location.href = '/pay.html' + qs;
+    depState.uniqueOffset = rollPayOffset();
+    depState.useUniqueOffset = true;
+    const avail = getAllSelectableBonuses();
+    if (preselectBonusId && avail.some(b => b.id === preselectBonusId)) {
+      depState.selectedBonusId = preselectBonusId;
+      depState.bonusToggle = true;
+      depState.step = 2;
+      const bObj = avail.find(b => b.id === preselectBonusId);
+      depState.amount = Math.max(100, Number(bObj.minDep || 100));
+    } else {
+      depState.step = 1;
+      depState.amount = 500;
+      depState.selectedBonusId = avail.length ? avail[0].id : null;
+    }
+    depState.promoOpen = false;
+    depState.submittingCactus = false;
+    openModal('deposit');
   }
 
   function selectPayMethod(id) {
     const m = getMethodById(id);
-    if (m.stub) {
-      showTopRightToast('Скоро', m.name + ' скоро станет доступен', true);
+    if (!m || m.soon) {
+      showTopRightToast('Скоро', (m ? m.name : 'Способ') + ' скоро станет доступен', true);
       return;
     }
-    depState.methodId = id;
+    depState.methodId = m.id;
     depState.uniqueOffset = rollPayOffset();
     depState.useUniqueOffset = true;
-    depState.amount = m.unit === '$' ? 5 : 500;
+    depState.amount = m.unit === 'USDT' ? 25 : 500;
+    const avail = getAllSelectableBonuses();
+    if (!depState.selectedBonusId && avail.length) {
+      depState.selectedBonusId = avail[0].id;
+    }
     depState.step = 2;
     refreshDepositView();
   }
-  function backToMethods() { depState.step = 1; refreshDepositView(); }
-  function toggleDepBonusSwitch() { depState.bonusToggle = !depState.bonusToggle; refreshDepositView(); }
+
+  function backToMethods() {
+    depState.step = 1;
+    refreshDepositView();
+  }
+
+  function toggleDepBonusSwitch() {
+    depState.bonusToggle = !depState.bonusToggle;
+    refreshDepositView();
+  }
+
   function pickDepBonusCard(id) {
     if (!depState.bonusToggle) depState.bonusToggle = true;
     depState.selectedBonusId = id;
     refreshDepositView();
   }
+
   function calcDepBonus(amt) {
     let base = 0;
     if (depState.bonusToggle && depState.selectedBonusId) {
@@ -5649,6 +4880,7 @@
     }
     return base;
   }
+
   async function applyDepositPromo() {
     const inp = document.getElementById('depPromoInput');
     const code = String((inp && inp.value) || '').trim().toUpperCase();
@@ -5684,227 +4916,223 @@
       refreshDepositView();
     }
   }
+
   function clearDepositPromo() {
     depState.appliedPromoCode = null;
     depState.appliedPromoPct = 0;
     refreshDepositView();
   }
+
   function setDepAmount(val, rerender) {
     const m = getMethodById(depState.methodId);
-    const curUnit = m.unit || '₽';
-    const maxCap = curUnit === '$' ? 5000 : 50000;
-    let n = parseInt(val || '0', 10);
+    const curUnit = (m && m.unit) || '₽';
+    const isUsdt = curUnit === 'USDT';
+    const maxCap = isUsdt ? 5000 : 150000;
+    let n = parseFloat(String(val || '0').replace(',', '.'));
     if (isNaN(n)) n = 0;
-    depState.amount = Math.max(0, Math.min(maxCap, n));
-    if (rerender) refreshDepositView();
-    else {
+    depState.amount = Math.max(0, Math.min(maxCap, isUsdt ? Math.round(n * 100) / 100 : Math.floor(n)));
+    if (rerender) {
+      refreshDepositView();
+    } else {
       const payAmt = getFinalPayAmount();
       const payEl = document.getElementById('depPayBadgeVal');
       const btnEl = document.getElementById('depGoPayBtn');
       if (payEl) payEl.textContent = payAmt + ' ' + curUnit;
-      if (btnEl) btnEl.textContent = 'Пополнить ' + payAmt + ' ' + curUnit;
+      if (btnEl) btnEl.textContent = 'Оплатить ' + payAmt + ' ' + curUnit;
     }
   }
-  function startPaymentGeneration() {
+
+  async function startPaymentGeneration() {
+    if (depState.submittingCactus) return;
     const m = getMethodById(depState.methodId);
-    const curUnit = m.unit || '₽';
-    const minReq = curUnit === '$' ? m.min : Math.max(50, m.min);
-    const maxReq = curUnit === '$' ? 5000 : 50000;
-    if (depState.amount < minReq || depState.amount > maxReq) {
-      showTopRightToast('Неверная сумма', `Сумма пополнения от ${minReq} ${curUnit} до ${maxReq} ${curUnit}`, true);
+    const curUnit = (m && m.unit) || '₽';
+    const isUsdt = curUnit === 'USDT';
+    const minReq = isUsdt ? Number(m.min || 1) : 100;
+    const maxReq = isUsdt ? 5000 : 150000;
+
+    if (!Number.isFinite(depState.amount) || depState.amount < minReq || depState.amount > maxReq) {
+      showTopRightToast('Неверная сумма', `Сумма депозита от ${minReq} ${curUnit} до ${maxReq.toLocaleString('ru-RU')} ${curUnit}`, true);
       return;
     }
-    depState.step = 3;
-    depState.orderId = String(Math.floor(78860000 + Math.random() * 90000));
-    refreshDepositView();
-    clearTimeout(depState.loaderTimeout);
-    depState.loaderTimeout = setTimeout(() => { depState.step = 4; depState.paySecs = 900; refreshDepositView(); }, 1500);
-  }
-  function copyReqText(txt, btn) {
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(()=>{});
-    const old = btn.textContent; btn.textContent = 'Скопировано ✓';
-    setTimeout(() => { btn.textContent = old; }, 1400);
-  }
-  function openConfirmPay() { document.getElementById('confirmPayOverlay').classList.add('open'); }
-  function closeConfirmPay() { document.getElementById('confirmPayOverlay').classList.remove('open'); }
-  async function confirmPaidYes() {
-    closeConfirmPay();
-    if (!requireAuth('Подтверждение оплаты')) return;
-    const m = getMethodById(depState.methodId);
-    const finalAmt = getFinalPayAmount();
-    const bonusRub = calcDepBonus(finalAmt);
-    const txId = 'DEP-' + String(depState.orderId || Math.floor(100000 + Math.random() * 900000));
-    const dateStr = getDateNowStr();
-    if (appState.sessionToken) {
-      const r = await apiCall('/api/deposit-request', {
-        method: m ? m.name : depState.methodId,
-        bankName: m ? m.name : depState.methodId,
-        amount: finalAmt,
-        bonusRub,
-        bonusId: depState.bonusToggle ? depState.selectedBonusId : null,
-        promoCode: depState.appliedPromoCode || null,
-        orderId: txId
+
+    const payAmt = getFinalPayAmount();
+    const pid = String(appState.publicId || appState.serverId || '');
+
+    depState.submittingCactus = true;
+    const btnEl = document.getElementById('depGoPayBtn');
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = 'Переход в CactusPay...';
+    }
+
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (appState.sessionToken) headers['x-session-token'] = appState.sessionToken;
+
+      const resp = await fetch('/api/payments/create', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          amount: payAmt,
+          currency: isUsdt ? 'USDT' : 'RUB',
+          method: m ? m.cactusMethod : '',
+          player_id: pid,
+          sessionToken: appState.sessionToken || ''
+        })
       });
-      if (r && !r.ok) {
-        showTopRightToast('Ошибка заявки', r.error || 'Не удалось отправить заявку на проверку', true);
+      const payload = await resp.json().catch(() => null);
+      const payUrl = payload && payload.data && payload.data.url
+        ? payload.data.url
+        : (payload && payload.response && payload.response.url);
+
+      if (!resp.ok || !payload || payload.status !== 'success' || !payUrl) {
+        const errMsg = (payload && (payload.message || payload.error)) || 'Не удалось создать счёт CactusPay';
+        showTopRightToast('Ошибка оплаты', errMsg, true);
+        depState.submittingCactus = false;
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = 'Оплатить ' + payAmt + ' ' + curUnit;
+        }
         return;
       }
+
+      const parsed = new URL(payUrl);
+      if (parsed.protocol !== 'https:') {
+        showTopRightToast('Ошибка ссылки', 'Некорректный адрес оплаты', true);
+        depState.submittingCactus = false;
+        if (btnEl) {
+          btnEl.disabled = false;
+          btnEl.textContent = 'Оплатить ' + payAmt + ' ' + curUnit;
+        }
+        return;
+      }
+
+      if (depState.bonusToggle && depState.selectedBonusId && !appState.usedBonuses.includes(depState.selectedBonusId)) {
+        appState.usedBonuses.push(depState.selectedBonusId);
+        saveState();
+      }
+
+      window.location.href = parsed.toString();
+    } catch (e) {
+      depState.submittingCactus = false;
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = 'Оплатить ' + payAmt + ' ' + curUnit;
+      }
+      showTopRightToast('Ошибка сети', 'Не удалось связаться с сервером оплаты', true);
     }
-    appState.payments = appState.payments || [];
-    appState.payments.unshift({
-      id: txId,
-      methodId: depState.methodId,
-      amount: finalAmt,
-      date: dateStr,
-      status: 'wait',
-      statusText: 'На проверке'
-    });
-    if (depState.bonusToggle && depState.selectedBonusId && !appState.usedBonuses.includes(depState.selectedBonusId)) {
-      appState.usedBonuses.push(depState.selectedBonusId);
-    }
-    saveState();
-    closeModal();
-    showTopRightToast('Заявка отправлена', 'Заявка отправлена на рассмотрение');
   }
 
   function refreshDepositView() {
     const titleEl = document.getElementById('modalTitle');
     const bodyEl = document.getElementById('modalBody');
-    const titles = { 1: 'Пополнение счёта', 2: 'Сумма и бонус', 3: 'Создание заявки', 4: 'Оплата заявки' };
-    titleEl.textContent = titles[depState.step] || 'Пополнение';
+    if (!titleEl || !bodyEl) return;
+    titleEl.textContent = depState.step === 1 ? 'Пополнение счёта' : 'Сумма и бонус';
     bodyEl.innerHTML = renderDepositHTML();
   }
 
   function renderDepositHTML() {
     const m = getMethodById(depState.methodId);
+    const totalShown = Number(appState.realBalance || 0) + Number(appState.bonusBalance || 0);
+
     if (depState.step === 1) {
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <span style="font-size:12px;color:var(--text-muted);">Выберите способ оплаты</span>
-          <div class="dep-bal-mini"><span>Основной счёт</span><strong>${Number(appState.realBalance || 0).toFixed(2)} ₽</strong></div>
+          <span style="font-size:12px;color:var(--text-muted);">Выберите банк или способ оплаты</span>
+          <div class="dep-bal-mini"><span>Основной счёт</span><strong>${totalShown.toFixed(2)} ₽</strong></div>
         </div>
         <div class="method-grid-2">
           ${PAY_METHODS.map(pm => `
-            <div class="method-tile${pm.soon ? ' is-soon' : ''}" onclick="selectPayMethod('${pm.id}')">
+            <div class="method-tile" onclick="selectPayMethod('${pm.id}')">
               <div class="method-card-art-wrap">
                 <img src="${pm.img}.jpg" data-base="${pm.img}" onerror="tryNextExt(this)" alt="${pm.name}">
-                ${pm.soon ? '<span class="method-badge-soon">Скоро</span>' : (pm.rec ? '<span class="method-badge-rec">Советуем</span>' : '')}
+                ${pm.rec ? '<span class="method-badge-rec">Советуем</span>' : ''}
               </div>
               <div class="method-tile-name">${pm.name}</div>
-              <div class="method-tile-min">${pm.soon ? 'Скоро доступно' : ('от ' + pm.min + ' ' + (pm.unit || '₽'))}</div>
+              <div class="method-tile-min">от ${pm.min} ${pm.unit}</div>
             </div>
           `).join('')}
         </div>
       `;
     }
-    if (depState.step === 2) {
-      const amt = depState.amount;
-      const payAmt = getFinalPayAmount();
-      const avail = getAllSelectableBonuses();
-      const bonusRub = calcDepBonus(payAmt);
-      return `
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-          <button class="dep-back-btn" onclick="backToMethods()">‹</button>
-          <div class="dep-bal-mini"><span>Основной счёт</span><strong>${Number(appState.realBalance || 0).toFixed(2)} ₽</strong></div>
+
+    const amt = depState.amount;
+    const payAmt = getFinalPayAmount();
+    const curUnit = (m && m.unit) || '₽';
+    const isUsdt = curUnit === 'USDT';
+    const avail = getAllSelectableBonuses();
+    const bonusRub = calcDepBonus(payAmt);
+    const quickPresets = isUsdt ? [10, 25, 50, 100] : [500, 1000, 2500, 5000];
+
+    return `
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+        <button type="button" class="dep-back-btn" onclick="backToMethods()">‹</button>
+        <div class="dep-bal-mini"><span>Основной счёт</span><strong>${totalShown.toFixed(2)} ₽</strong></div>
+      </div>
+
+      <div class="selected-method-bar" onclick="backToMethods()">
+        <div class="selected-method-left">
+          <img src="${m.img}.jpg" data-base="${m.img}" onerror="tryNextExt(this)" alt="${m.name}" class="bank-card-mini">
+          <strong style="font-size:14px;color:#fff;">${m.name}</strong>
         </div>
-        <div class="selected-method-bar" onclick="backToMethods()">
-          <div class="selected-method-left">
-            <img src="${m.img}.jpg" data-base="${m.img}" onerror="tryNextExt(this)" alt="${m.name}" class="bank-card-mini">
-            <strong style="font-size:14px;color:#fff;">${m.name}</strong>
+        <span style="color:var(--gold);font-size:12.5px;">Изменить ▾</span>
+      </div>
+
+      ${avail.length ? `
+        <div class="bonus-toggle-row">
+          <div>
+            <span>Применить бонус</span>
+            ${avail.length > 1 ? '<span class="dep-swipe-hint" style="display:block;">Свайпайте бонусы влево / вправо →</span>' : ''}
           </div>
-          <span style="color:var(--gold);font-size:12.5px;">Изменить ▾</span>
+          <div class="ios-switch ${depState.bonusToggle ? 'on' : ''}" onclick="toggleDepBonusSwitch()"></div>
         </div>
-        ${avail.length ? `
-          <div class="bonus-toggle-row">
-            <div>
-              <span>Применить бонус</span>
-              ${avail.length > 1 ? '<span class="dep-swipe-hint" style="display:block;">Листайте бонусы влево / вправо →</span>' : ''}
+        <div class="dep-bonus-swipe">
+          ${avail.map(b => `
+            <div class="dep-bonus-banner ${depState.bonusToggle && depState.selectedBonusId === b.id ? '' : 'off'}" onclick="pickDepBonusCard('${b.id}')">
+              <img src="${b.img}" data-base="${b.imgBase}" onerror="tryNextExt(this)" alt="${b.title}">
+              <div class="dep-bonus-banner-text"><strong>${b.title}</strong><span>${b.short}</span></div>
+              ${depState.bonusToggle && depState.selectedBonusId === b.id ? '<span class="dep-selected-pill">Выбран</span>' : ''}
             </div>
-            <div class="ios-switch ${depState.bonusToggle ? 'on' : ''}" onclick="toggleDepBonusSwitch()"></div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      <div class="amount-dark-box">
+        <div class="amount-inner-field">
+          <div class="amount-inner-left">
+            <label for="depAmtField">Сумма пополнения (${curUnit})</label>
+            <input type="number" id="depAmtField" min="${isUsdt ? m.min : 100}" max="${isUsdt ? 5000 : 150000}" step="${isUsdt ? '1' : '1'}" value="${amt}" oninput="setDepAmount(this.value, false)">
           </div>
-          <div class="dep-bonus-swipe">
-            ${avail.map(b => `
-              <div class="dep-bonus-banner ${depState.bonusToggle && depState.selectedBonusId === b.id ? '' : 'off'}" onclick="pickDepBonusCard('${b.id}')">
-                <img src="${b.img}" data-base="${b.imgBase}" onerror="tryNextExt(this)" alt="${b.title}">
-                <div class="dep-bonus-banner-text"><strong>${b.title}</strong><span>От ${b.minDep} ₽ • 1 раз</span></div>
-                ${depState.bonusToggle && depState.selectedBonusId === b.id ? '<span class="dep-selected-pill">Выбран</span>' : ''}
-              </div>
-            `).join('')}
+          <div class="amount-pay-badge">
+            <span>Внести</span>
+            <strong id="depPayBadgeVal">${payAmt} ${curUnit}</strong>
+          </div>
+        </div>
+
+        <div class="quick-grid-4">
+          ${quickPresets.map(q => `<button type="button" class="quick-btn-dark ${amt === q ? 'active' : ''}" onclick="setDepAmount(${q}, true)">${q} ${curUnit}</button>`).join('')}
+        </div>
+
+        ${!isUsdt ? `
+          <div class="dep-optout-row">
+            <span>${depState.useUniqueOffset ? ('+' + depState.uniqueOffset + ' ₽ к сумме — так перевод легче отличить') : 'Точная сумма без доплаты'}</span>
+            <button type="button" class="dep-optout-btn" onclick="toggleUniqueOffset()">${depState.useUniqueOffset ? 'Отказаться' : 'Вернуть'}</button>
           </div>
         ` : ''}
-        <div class="amount-dark-box">
-          <div class="amount-inner-field">
-            <div class="amount-inner-left">
-              <label for="depAmtField">Сумма пополнения (${m.unit || '₽'})</label>
-              <input type="number" id="depAmtField" min="${m.unit === '$' ? m.min : 50}" max="${m.unit === '$' ? 5000 : 50000}" value="${amt}" oninput="setDepAmount(this.value, false)">
-            </div>
-            <div class="amount-pay-badge"><span>К оплате</span><strong id="depPayBadgeVal">${payAmt} ${m.unit || '₽'}</strong></div>
-          </div>
-          <div class="quick-grid-4">
-            ${(m.unit === '$' ? [2, 5, 10, 25] : [50, 100, 300, 500]).map(q => `<button type="button" class="quick-btn-dark ${amt === q ? 'active' : ''}" onclick="setDepAmount(${q}, true)">${q} ${m.unit || '₽'}</button>`).join('')}
-          </div>
-          ${m.unit !== '$' ? `
-            <div class="dep-optout-row">
-              <span>${depState.useUniqueOffset ? ('+' + depState.uniqueOffset + ' ₽ к сумме — так перевод быстрее отличить') : 'Точная сумма без доплаты'}</span>
-              <button type="button" class="dep-optout-btn" onclick="toggleUniqueOffset()">${depState.useUniqueOffset ? 'Отказаться' : 'Вернуть'}</button>
-            </div>
-          ` : ''}
-        </div>
-        <div class="promo-input-box" style="margin:0 0 10px;">
-          <input type="text" id="depPromoInput" placeholder="Промокод на пополнение (если есть)" value="${depState.appliedPromoCode || ''}">
-          ${depState.appliedPromoCode
-            ? `<button type="button" class="promo-apply-btn" style="background:#475569;" onclick="clearDepositPromo()">Сбросить</button>`
-            : `<button type="button" class="promo-apply-btn" onclick="applyDepositPromo()">Применить</button>`}
-        </div>
-        ${depState.appliedPromoCode ? `<div style="font-size:11.5px;color:#4ade80;text-align:center;margin:-4px 0 8px;">Промокод <b>${depState.appliedPromoCode}</b> активен: <b>+${depState.appliedPromoPct}%</b> к депозиту</div>` : ''}
-        ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ${m.unit || '₽'} на бонусный счёт</div>` : ''}
-        ${m.unit === '$' ? `<div style="font-size:12px;color:#4ade80;text-align:center;margin-bottom:8px;">Будет зачислено: <b>${(amt * 74.67).toFixed(2)} ₽</b> (курс 74.67 ₽ / $)</div>` : ''}
-        <button class="hero-btn gold-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Пополнить ${payAmt} ${m.unit || '₽'}</button>
-      `;
-    }
-    if (depState.step === 3) {
-      return `
-        <div class="dep-loader-box">
-          <div class="rune-spinner"></div>
-          <h4 style="color:var(--gold-bright);font-size:17px;">Формируем реквизиты...</h4>
-          <div class="dep-progress-track"><div class="dep-progress-fill"></div></div>
-        </div>
-      `;
-    }
-    const curUnit = m.unit || '₽';
-    const finalPay = getFinalPayAmount();
-    let instructionBox = '';
-    if (m.id === 'VTB') {
-      instructionBox = `<div style="background:rgba(28,24,42,0.92);border:1px solid var(--border-subtle);border-radius:12px;padding:11px 12px;margin-bottom:12px;font-size:12px;line-height:1.48;color:#e6dff5;">
-           <strong style="display:block;color:var(--gold-bright);margin-bottom:4px;">Как перевести на ВТБ (в т.ч. с другого банка):</strong>
-           1. Скопируйте номер карты ВТБ: <b>2200 2418 7810 7212</b>.<br>
-           2. В приложении ВТБ или любого другого банка выберите <b>«Перевод по номеру карты»</b>.<br>
-           3. Переведите ровно <b>${finalPay} ₽</b> и нажмите <b>«Я оплатил»</b>.
-         </div>`;
-    } else if (m.id === 'TBANK') {
-      instructionBox = `<div style="background:rgba(28,24,42,0.92);border:1px solid var(--border-subtle);border-radius:12px;padding:11px 12px;margin-bottom:12px;font-size:12px;line-height:1.48;color:#e6dff5;">
-           <strong style="display:block;color:var(--gold-bright);margin-bottom:4px;">Как перевести на Т-Банк (в т.ч. с другого банка):</strong>
-           1. Скопируйте номер карты Т-Банк: <b>2200 7020 5514 7289</b>.<br>
-           2. В приложении Т-Банк или любого другого банка выберите <b>«Перевод по номеру карты»</b>.<br>
-           3. Переведите ровно <b>${finalPay} ₽</b> и нажмите <b>«Я оплатил»</b>.
-         </div>`;
-    }
-    return `
-      <div class="req-card">
-        <div class="req-row">
-          <div><span class="req-label">Сумма к переводу</span><span class="req-val" style="color:#4ade80;font-size:18px;">${finalPay} ${curUnit}</span></div>
-          <button class="copy-mini-btn" onclick="copyReqText('${finalPay}', this)">Копировать</button>
-        </div>
-        <div class="req-row">
-          <div style="min-width:0;flex:1;"><span class="req-label">${m.reqType}</span><span class="req-val" style="word-break:break-all;">${m.number}</span></div>
-          <button class="copy-mini-btn" onclick="copyReqText('${m.number}', this)">Копировать</button>
-        </div>
       </div>
-      ${instructionBox}
-      <button class="hero-btn gold-btn" onclick="openConfirmPay()">Я оплатил</button>
+
+      <div class="promo-input-box" style="margin:0 0 10px;">
+        <input type="text" id="depPromoInput" placeholder="Промокод на пополнение (если есть)" value="${depState.appliedPromoCode || ''}">
+        ${depState.appliedPromoCode
+          ? `<button type="button" class="promo-apply-btn" style="background:#475569;" onclick="clearDepositPromo()">Сбросить</button>`
+          : `<button type="button" class="promo-apply-btn" onclick="applyDepositPromo()">Применить</button>`}
+      </div>
+      ${depState.appliedPromoCode ? `<div style="font-size:11.5px;color:#4ade80;text-align:center;margin:-4px 0 8px;">Промокод <b>${depState.appliedPromoCode}</b> активен: <b>+${depState.appliedPromoPct}%</b> к депозиту</div>` : ''}
+      ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ${curUnit} на бонусный счёт</div>` : ''}
+
+      <button type="button" class="hero-btn gold-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Оплатить ${payAmt} ${curUnit}</button>
     `;
   }
-
   // ===== WITHDRAW MODAL =====
   let wdState = { step: 1, methodId: 'VTB' };
   
