@@ -1576,8 +1576,9 @@ app.get('/api/big-wins', async (req, res) => {
 });
 
 // ===== DEPOSIT & WITHDRAW =====
-// ===== CACTUSPAY INTEGRATION (SERVER-SIDE ONLY) =====
+// ===== CACTUSPAY INTEGRATION (AUTO-CREDIT: WEBHOOK + POLLING + CHECK) =====
 const CACTUSPAY_CREATE_URL = 'https://lk.cactuspay.pro/api/?method=create';
+const CACTUSPAY_GET_URL = 'https://lk.cactuspay.pro/api/?method=get';
 const CACTUSPAY_ALLOWED_CURRENCIES = new Set(['RUB', 'USDT']);
 const CACTUSPAY_ALLOWED_METHODS = new Set([
   '',
@@ -1626,6 +1627,202 @@ function getCactusRedirectUrl(req) {
   return 'https://pay.cactuspay.pro';
 }
 
+async function resolveUserForCactusDeposit(sessionToken, rawPlayerId) {
+  if (!sql) return null;
+  if (sessionToken) {
+    const uRows = await sql`SELECT * FROM users WHERE session_token = ${sessionToken} LIMIT 1`;
+    if (uRows[0] && Number(uRows[0].is_banned || 0) === 0) return uRows[0];
+  }
+  const cleanIdStr = String(rawPlayerId || '').trim();
+  if (!cleanIdStr) return null;
+  const resolvedId = resolvePublicIdToUserId(cleanIdStr);
+  if (resolvedId) {
+    const byId = await sql`SELECT * FROM users WHERE id = ${Number(resolvedId)} LIMIT 1`;
+    if (byId[0]) return byId[0];
+  }
+  const byName = await sql`SELECT * FROM users WHERE LOWER(username) = LOWER(${cleanIdStr}) LIMIT 1`;
+  return byName[0] || null;
+}
+
+const activeCactusLocks = new Set();
+
+async function creditApprovedDepositTx(txId) {
+  if (!sql) return { ok: false, reason: 'no_db' };
+  const idNum = Number(txId);
+  if (!idNum || activeCactusLocks.has(idNum)) return { ok: false, reason: 'locked' };
+  activeCactusLocks.add(idNum);
+  try {
+    // Atomic claim: only one process can transition pending -> approved
+    const claimed = await sql`
+      UPDATE transactions_log
+      SET status = 'approved'
+      WHERE id = ${idNum} AND type = 'deposit' AND status = 'pending'
+      RETURNING *
+    `;
+    const tx = claimed[0];
+    if (!tx) return { ok: false, reason: 'already_processed' };
+    if (!tx.user_id) return { ok: true, credited: false, reason: 'no_user_id' };
+
+    let detObj = {};
+    try { detObj = JSON.parse(tx.details || '{}'); } catch (_) {}
+
+    const bonusRub = Number(detObj.bonusRub || 0);
+    const bonusIdFromDet = String(detObj.bonusId || '');
+    let offerSpins = Number(detObj.bonusRunes || 0);
+
+    try {
+      const offers = getDailyDepositOffers();
+      const matched = offers.find(o => o.id === bonusIdFromDet);
+      if (matched && Number(tx.amount) >= Number(matched.minDep || 0)) {
+        offerSpins += Number(matched.bonusSpins || 0);
+      }
+      if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 100) {
+        offerSpins += 1;
+      }
+    } catch (_) {}
+
+    const curStr = String(detObj.currency || '').toUpperCase();
+    const isUsdTx = curStr === 'USDT' || String(tx.method || '').toLowerCase().includes('usdt') || String(tx.method || '').toLowerCase().includes('крипт');
+    const creditRub = isUsdTx ? +(Number(tx.amount) * 74.67).toFixed(2) : Number(tx.amount);
+    const autoNinePctBonus = +(creditRub * 0.09).toFixed(2);
+    const totalBonusRub = +(bonusRub + autoNinePctBonus).toFixed(2);
+    const addSpins = (creditRub >= 100 ? 1 : 0) + offerSpins;
+
+    const uUpd = await sql`
+      UPDATE users
+      SET real_balance = real_balance + ${creditRub},
+          bonus_balance = bonus_balance + ${totalBonusRub},
+          wager_required = wager_required + ${+(totalBonusRub * 2).toFixed(2)},
+          spins = spins + ${addSpins}
+      WHERE id = ${Number(tx.user_id)}
+      RETURNING *
+    `;
+
+    if (creditRub >= 100) await updateMissionProgress(Number(tx.user_id), 'deposit');
+    await pushUserNotification(
+      Number(tx.user_id),
+      'Депозит зачислен',
+      `Пополнение на ${creditRub.toFixed(2)} ₽ (${tx.method}) успешно зачислено. Бонус +${totalBonusRub.toFixed(2)} ₽${addSpins > 0 ? ` и +${addSpins} осколков рун` : ''}.`
+    );
+
+    const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (creditRub >= 50);
+    if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef && Number(uUpd[0].referred_by) !== Number(tx.user_id)) {
+      const refRows = await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
+      if (refRows[0]) {
+        const refUserId = Number(refRows[0].id);
+        const firstRefDep = Number(uUpd[0].ref_qualified || 0) === 0;
+        if (firstRefDep) {
+          await sql`
+            UPDATE users
+            SET ref_qualified = 1,
+                bonus_balance = bonus_balance + 15,
+                wager_required = wager_required + 150,
+                spins = spins + 1
+            WHERE id = ${Number(tx.user_id)}
+          `;
+          const updatedRef = await sql`
+            UPDATE users
+            SET referrals_count = referrals_count + 1,
+                spins = spins + 1
+            WHERE id = ${refUserId}
+            RETURNING referrals_count
+          `;
+          const newRefCnt = updatedRef[0] ? Number(updatedRef[0].referrals_count || 0) : 1;
+          let milestoneTxt = '';
+          if (newRefCnt > 0 && newRefCnt % 10 === 0) {
+            await sql`UPDATE users SET real_balance = real_balance + 75, spins = spins + 5 WHERE id = ${refUserId}`;
+            milestoneTxt = ' Достигнут большой рубеж (10 рефералов) — начислено +75 ₽ на реал и +5 осколков рун!';
+          } else if (newRefCnt > 0 && newRefCnt % 3 === 0) {
+            await sql`UPDATE users SET real_balance = real_balance + 25, spins = spins + 2 WHERE id = ${refUserId}`;
+            milestoneTxt = ' Достигнут рубеж рефералов — дополнительно начислено +25 ₽ на реал и +2 осколка рун!';
+          }
+          await pushUserNotification(Number(tx.user_id), 'Подарок по реф-ссылке!', 'За первый депозит по приглашению начислено +15 ₽ на бонусный счёт (вейджер x10) и +1 осколок руны.');
+          await pushUserNotification(refUserId, 'Реферал засчитан!', `Приглашённый игрок пополнил баланс — начислен +1 осколок руны и % с депозита.${milestoneTxt}`);
+        }
+        const pPct = Number(refRows[0].partner_pct || 0);
+        const effectivePct = pPct > 0 ? pPct : 10;
+        const refRewardRub = +(creditRub * (effectivePct / 100)).toFixed(2);
+        if (refRewardRub > 0) {
+          await sql`
+            UPDATE users
+            SET real_balance = real_balance + ${refRewardRub},
+                ref_earned = ref_earned + ${refRewardRub}
+            WHERE id = ${refUserId}
+          `;
+        }
+      }
+    }
+
+    notifyAdminTg(
+      `✅ <b>АВТО-ЗАЧИСЛЕНИЕ CACTUSPAY</b>\n` +
+      `👤 <b>Игрок:</b> ${tx.username} (ID: <code>${makeDistinctPublicId(tx.user_id)}</code>)\n` +
+      `💰 <b>Сумма:</b> <code>${creditRub.toFixed(2)} ₽</code>\n` +
+      `🆔 <b>Заявка:</b> <code>${detObj.orderId || tx.id}</code>`
+    );
+
+    return { ok: true, credited: true, creditRub, user: uUpd[0] || null };
+  } finally {
+    activeCactusLocks.delete(idNum);
+  }
+}
+
+function isCactusStatusPaid(rawStatus) {
+  const st = String(rawStatus || '').trim().toUpperCase();
+  return st === 'ACCEPT' || st === 'PAID' || st === 'SUCCESS' || st === 'SUCCEEDED' || st === 'COMPLETED' || st === 'DONE';
+}
+
+function isCactusStatusCanceled(rawStatus) {
+  const st = String(rawStatus || '').trim().toUpperCase();
+  return st === 'CANCEL' || st === 'CANCELED' || st === 'CANCELLED' || st === 'EXPIRED' || st === 'FAIL' || st === 'FAILED' || st === 'REJECTED';
+}
+
+async function queryCactusPayOrderStatus(orderId, invoiceId) {
+  const token = getCactusPayToken();
+  if (!token || (!orderId && !invoiceId)) return null;
+  const body = { token };
+  if (orderId) body.order_id = String(orderId);
+  if (invoiceId) body.id = invoiceId;
+  try {
+    const resp = await fetch(CACTUSPAY_GET_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000)
+    });
+    return await resp.json().catch(() => null);
+  } catch (_) {
+    return null;
+  }
+}
+
+async function pollPendingCactusDeposits() {
+  if (!sql || !getCactusPayToken()) return;
+  try {
+    const pendingRows = await sql`
+      SELECT id, user_id, username, amount, details
+      FROM transactions_log
+      WHERE type = 'deposit' AND status = 'pending' AND details LIKE '%"gateway":"cactuspay"%'
+      ORDER BY id DESC LIMIT 25
+    `;
+    for (const row of pendingRows) {
+      let det = {};
+      try { det = JSON.parse(row.details || '{}'); } catch (_) {}
+      const orderId = det.orderId || '';
+      const invoiceId = det.invoiceId || '';
+      if (!orderId && !invoiceId) continue;
+      const info = await queryCactusPayOrderStatus(orderId, invoiceId);
+      const st = info && info.response && (info.response.status || info.response.state);
+      if (isCactusStatusPaid(st)) {
+        await creditApprovedDepositTx(row.id);
+      } else if (isCactusStatusCanceled(st)) {
+        await sql`UPDATE transactions_log SET status = 'rejected' WHERE id = ${row.id} AND status = 'pending'`;
+      }
+    }
+  } catch (_) {}
+}
+
+setInterval(() => { pollPendingCactusDeposits().catch(() => {}); }, 12000);
+
 app.post('/api/payments/create', async (req, res) => {
   try {
     const token = getCactusPayToken();
@@ -1661,17 +1858,16 @@ app.post('/api/payments/create', async (req, res) => {
       return res.status(400).json({ status: 'error', ok: false, message: msg, error: msg });
     }
 
-    const sessionToken = String(req.headers['x-session-token'] || '').trim();
-    let authedUser = null;
-    if (sql && sessionToken) {
-      const uRows = await sql`SELECT id, username, is_banned FROM users WHERE session_token = ${sessionToken} LIMIT 1`;
-      if (uRows[0] && Number(uRows[0].is_banned || 0) === 0) {
-        authedUser = uRows[0];
-      }
+    const sessionToken = String(req.headers['x-session-token'] || body.sessionToken || '').trim();
+    const rawPlayerId = typeof body.player_id === 'string' ? body.player_id.trim().slice(0, 48) : '';
+    const authedUser = await resolveUserForCactusDeposit(sessionToken, rawPlayerId);
+
+    if (!authedUser) {
+      const msg = 'Войдите в аккаунт или укажите корректный ID игрока ONEX';
+      return res.status(401).json({ status: 'error', ok: false, message: msg, error: msg });
     }
 
-    const rawPlayerId = typeof body.player_id === 'string' ? body.player_id.trim().slice(0, 48) : '';
-    const playerLabel = authedUser ? `${authedUser.username} #${authedUser.id}` : rawPlayerId;
+    const playerLabel = `${authedUser.username} #${makeDistinctPublicId(authedUser.id)}`;
     const orderId = 'onex-' + Date.now() + '-' + crypto.randomBytes(4).toString('hex');
 
     const payload = {
@@ -1679,7 +1875,7 @@ app.post('/api/payments/create', async (req, res) => {
       amount: Math.round(amount * 100) / 100,
       currency,
       order_id: orderId,
-      description: playerLabel ? 'Пополнение ONEX · Игрок ' + playerLabel : 'Пополнение баланса ONEX',
+      description: 'Пополнение ONEX · Игрок ' + playerLabel,
       redirect_url: getCactusRedirectUrl(req)
     };
 
@@ -1711,19 +1907,17 @@ app.post('/api/payments/create', async (req, res) => {
     }
 
     if (sql) {
-      try {
-        const det = JSON.stringify({
-          gateway: 'cactuspay',
-          orderId,
-          invoiceId: data.response.id || '',
-          method: method || 'auto',
-          currency
-        });
-        await sql`
-          INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
-          VALUES (${authedUser ? authedUser.id : null}, ${authedUser ? authedUser.username : (rawPlayerId || 'Гость')}, 'deposit', ${method ? ('CactusPay (' + method + ')') : 'CactusPay'}, ${payload.amount}, 'pending', ${det}, ${nowFormatted()})
-        `;
-      } catch (_) {}
+      const det = JSON.stringify({
+        gateway: 'cactuspay',
+        orderId,
+        invoiceId: data.response.id || '',
+        method: method || 'auto',
+        currency
+      });
+      await sql`
+        INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
+        VALUES (${authedUser.id}, ${authedUser.username}, 'deposit', ${method ? ('CactusPay (' + method + ')') : 'CactusPay'}, ${payload.amount}, 'pending', ${det}, ${nowFormatted()})
+      `;
     }
 
     return res.json({
@@ -1744,6 +1938,82 @@ app.post('/api/payments/create', async (req, res) => {
       message: 'Не удалось связаться с сервером CactusPay',
       error: 'Не удалось связаться с сервером CactusPay'
     });
+  }
+});
+
+// ===== CACTUSPAY WEBHOOK (МГНОВЕННОЕ АВТО-ЗАЧИСЛЕНИЕ) =====
+app.all(['/api/payments/webhook', '/api/cactuspay/webhook'], async (req, res) => {
+  try {
+    const src = Object.assign({}, req.query || {}, req.body || {});
+    const orderId = String(src.order_id || src.orderId || (src.response && src.response.order_id) || '').trim();
+    const invoiceId = String(src.id || src.invoice_id || (src.response && src.response.id) || '').trim();
+    if (!orderId && !invoiceId) {
+      return res.status(400).json({ ok: false, error: 'Missing order_id' });
+    }
+
+    // Verify directly via CactusPay API so spoofed webhook calls cannot credit fake balances
+    const verified = await queryCactusPayOrderStatus(orderId, invoiceId);
+    const verifiedStatus = verified && verified.response && (verified.response.status || verified.response.state);
+    if (!isCactusStatusPaid(verifiedStatus)) {
+      return res.status(200).json({ ok: true, status: verifiedStatus || 'not_paid' });
+    }
+
+    if (sql) {
+      const pattern = orderId ? `%"orderId":"${orderId}"%` : `%"invoiceId":"${invoiceId}"%`;
+      const rows = await sql`
+        SELECT id FROM transactions_log
+        WHERE type = 'deposit' AND details LIKE ${pattern}
+        ORDER BY id DESC LIMIT 1
+      `;
+      if (rows[0]) {
+        await creditApprovedDepositTx(rows[0].id);
+      }
+    }
+    return res.status(200).json({ ok: true, credited: true });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Webhook error' });
+  }
+});
+
+// ===== ПРОВЕРКА СТАТУСА ПЛАТЕЖА ПРИ ВОЗВРАТЕ ИГРОКА НА САЙТ =====
+app.post('/api/payments/check', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const orderId = String(body.order_id || body.orderId || '').trim();
+    if (!sql) return res.json({ ok: false, status: 'no_db' });
+
+    let rows = [];
+    if (orderId) {
+      const pat = `%"orderId":"${orderId}"%`;
+      rows = await sql`SELECT * FROM transactions_log WHERE type = 'deposit' AND details LIKE ${pat} ORDER BY id DESC LIMIT 1`;
+    } else {
+      const sessionToken = String(req.headers['x-session-token'] || '').trim();
+      if (sessionToken) {
+        const uRows = await sql`SELECT id FROM users WHERE session_token = ${sessionToken} LIMIT 1`;
+        if (uRows[0]) {
+          rows = await sql`SELECT * FROM transactions_log WHERE type = 'deposit' AND user_id = ${uRows[0].id} ORDER BY id DESC LIMIT 1`;
+        }
+      }
+    }
+
+    const tx = rows[0];
+    if (!tx) return res.json({ ok: true, status: 'not_found' });
+    if (tx.status === 'approved') {
+      const uRows = tx.user_id ? await sql`SELECT * FROM users WHERE id = ${tx.user_id} LIMIT 1` : [];
+      return res.json({ ok: true, status: 'approved', user: uRows[0] ? formatUserPayload(uRows[0]) : null });
+    }
+
+    let det = {};
+    try { det = JSON.parse(tx.details || '{}'); } catch (_) {}
+    const info = await queryCactusPayOrderStatus(det.orderId || orderId, det.invoiceId || '');
+    const st = info && info.response && (info.response.status || info.response.state);
+    if (isCactusStatusPaid(st)) {
+      const cr = await creditApprovedDepositTx(tx.id);
+      return res.json({ ok: true, status: 'approved', credited: true, user: cr.user ? formatUserPayload(cr.user) : null });
+    }
+    return res.json({ ok: true, status: tx.status, gatewayStatus: st || 'WAIT' });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка проверки статуса платежа' });
   }
 });
 
