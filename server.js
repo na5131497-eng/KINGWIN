@@ -4690,4 +4690,870 @@ initDb()
   .catch(err => {
     console.error('Failed to init Neon DB:', err);
     app.listen(PORT, () => console.log('ONEX Server v7 running (DB init warning) on port ' + PORT));
+    export const STANDALONE_PAY_HTML = `<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ONEX — Пополнение через CactusPay</title>
+  <style>
+    :root {
+      --bg: #0b0e11;
+      --surface: #141920;
+      --surface-2: #1b222c;
+      --border: #242d3a;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #58c12a;
+      --accent-hover: #49a920;
+      --danger: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .back-link {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .back-link:hover { color: var(--text); }
+    .container {
+      max-width: 960px;
+      margin: 36px auto;
+      padding: 0 24px 64px;
+      display: grid;
+      grid-template-columns: 1.35fr 0.9fr;
+      gap: 28px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .container { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; font-weight: 700; }
+    .subtitle { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+    .field { margin-bottom: 20px; }
+    label {
+      display: block;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .segmented button.active {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .amount-wrap {
+      display: flex;
+      align-items: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0 16px;
+    }
+    .amount-wrap:focus-within { border-color: var(--accent); }
+    .amount-input {
+      width: 100%;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 28px;
+      font-weight: 700;
+      padding: 14px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .currency-code {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-left: 12px;
+    }
+    .presets {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .preset-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+    }
+    .preset-btn:hover { border-color: var(--accent); }
+    .preset-btn.active {
+      background: rgba(88, 193, 42, 0.14);
+      border-color: var(--accent);
+      color: #c8f5b2;
+    }
+    .input, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 14px;
+      outline: none;
+    }
+    .input:focus, select:focus { border-color: var(--accent); }
+    .checkbox-box {
+      display: none;
+      margin-bottom: 20px;
+      padding: 14px;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.08);
+      border-radius: 10px;
+      font-size: 13px;
+      color: #fde68a;
+    }
+    .checkbox-box.visible { display: block; }
+    .checkbox-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      margin-top: 10px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .submit-btn {
+      width: 100%;
+      border: 0;
+      background: var(--accent);
+      color: #061304;
+      font-size: 15px;
+      font-weight: 700;
+      padding: 15px 20px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .submit-btn:hover { background: var(--accent-hover); }
+    .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .summary-row:last-child { border-bottom: 0; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .status-box {
+      display: none;
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .status-box.error {
+      display: block;
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .status-box.success {
+      display: block;
+      border-color: rgba(88, 193, 42, 0.45);
+      color: #dcfce7;
+    }
+    .pay-link {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 10px 16px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #061304;
+      font-weight: 700;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html">ONEX</a>
+    <a class="back-link" href="index.html">← Вернуться в казино ONEX</a>
+  </header>
+
+  <main class="container">
+    <section class="panel">
+      <h1>Пополнение баланса</h1>
+      <p class="subtitle">Оплата через CactusPay · Мгновенное зачисление на баланс ONEX</p>
+
+      <form id="depositForm" novalidate>
+        <div class="field">
+          <label>Валюта счёта</label>
+          <div class="segmented" role="group" aria-label="Валюта">
+            <button type="button" id="curRub" class="active" data-currency="RUB">RUB · Рубли</button>
+            <button type="button" id="curUsdt" data-currency="USDT">USDT · Tether</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="amountInput" id="amountLabel">Сумма пополнения (минимум 100 ₽)</label>
+          <div class="amount-wrap">
+            <input
+              id="amountInput"
+              class="amount-input"
+              type="number"
+              min="100"
+              step="1"
+              value="1000"
+              placeholder="1000"
+              required
+            />
+            <span id="currencyBadge" class="currency-code">RUB</span>
+          </div>
+          <div id="presetsWrap" class="presets"></div>
+        </div>
+
+        <div class="field">
+          <label for="methodSelect">Способ оплаты</label>
+          <select id="methodSelect">
+            <option value="">Выбрать на странице CactusPay</option>
+            <option value="sbp">СБП</option>
+            <option value="card">Банковская карта</option>
+            <option value="nspk">НСПК</option>
+            <option value="mobile_commerce">Мобильная коммерция</option>
+            <option value="link_sber">Сбер — оплата по ссылке</option>
+            <option value="link_tbank">Т-Банк — оплата по ссылке</option>
+            <option value="link_vtb">ВТБ — оплата по ссылке</option>
+            <option value="link_gazprom">Газпромбанк — оплата по ссылке</option>
+            <option value="link_sbp">СБП — оплата по ссылке</option>
+            <option value="link_card">Карты — оплата по ссылке</option>
+            <option value="link_any">Другой банк — оплата по ссылке</option>
+            <option value="usdt-trc20">USDT TRC20</option>
+            <option value="trx-trc20">TRON (TRX)</option>
+          </select>
+        </div>
+
+        <div id="mcNotice" class="checkbox-box">
+          <div>
+            Для мобильной коммерции не принимаются платежи из ПСБ, Совкомбанка, Ozon Банка,
+            Яндекс Банка и через МТС Оплату.
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="mcConfirm" />
+            <span>Подтверждаю, что использую разрешённый банк и способ оплаты</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="playerId">ID игрока ONEX (необязательно)</label>
+          <input id="playerId" class="input" type="text" maxlength="48" placeholder="Например: 749201" />
+        </div>
+
+        <button id="submitBtn" type="submit" class="submit-btn">Перейти к оплате</button>
+        <div id="statusBox" class="status-box" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <aside class="panel">
+      <h2 style="margin:0 0 14px; font-size:16px;">Детали пополнения</h2>
+      <div class="summary-row">
+        <span class="muted">Магазин</span>
+        <strong>onex</strong>
+      </div>
+      <div class="summary-row">
+        <span class="muted">Платёжный шлюз</span>
+        <span>CactusPay</span>
+      </div>
+      <div class="summary-row">
+        <span class="muted">Способ</span>
+        <span id="summaryMethod">На странице CactusPay</span>
+      </div>
+      <div class="summary-row">
+        <span class="muted">К оплате</span>
+        <strong id="summaryAmount" class="mono">1 000 ₽</strong>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // Замените на ваш серверный endpoint (например: /api/create-payment.php или /api/payments/create)
+    const SERVER_CREATE_URL = '/api/payments/create';
+
+    const PRESETS = {
+      RUB: [500, 1000, 2500, 5000, 10000, 25000],
+      USDT: [10, 25, 50, 100, 250, 500]
+    };
+
+    let currency = 'RUB';
+    const amountInput = document.getElementById('amountInput');
+    const amountLabel = document.getElementById('amountLabel');
+    const currencyBadge = document.getElementById('currencyBadge');
+    const presetsWrap = document.getElementById('presetsWrap');
+    const methodSelect = document.getElementById('methodSelect');
+    const mcNotice = document.getElementById('mcNotice');
+    const mcConfirm = document.getElementById('mcConfirm');
+    const playerIdInput = document.getElementById('playerId');
+    const summaryAmount = document.getElementById('summaryAmount');
+    const summaryMethod = document.getElementById('summaryMethod');
+    const submitBtn = document.getElementById('submitBtn');
+    const statusBox = document.getElementById('statusBox');
+
+    function formatAmount(val, cur) {
+      const num = Number(val) || 0;
+      const formatted = num.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+      return cur === 'RUB' ? formatted + ' ₽' : formatted + ' USDT';
+    }
+
+    function renderPresets() {
+      presetsWrap.textContent = '';
+      PRESETS[currency].forEach(function (val) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'preset-btn' + (Number(amountInput.value) === val ? ' active' : '');
+        btn.textContent = formatAmount(val, currency);
+        btn.addEventListener('click', function () {
+          amountInput.value = String(val);
+          updateSummary();
+          renderPresets();
+        });
+        presetsWrap.appendChild(btn);
+      });
+    }
+
+    function updateSummary() {
+      summaryAmount.textContent = formatAmount(amountInput.value, currency);
+      summaryMethod.textContent = methodSelect.options[methodSelect.selectedIndex].text;
+      mcNotice.classList.toggle('visible', methodSelect.value === 'mobile_commerce');
+    }
+
+    function setCurrency(next) {
+      currency = next;
+      document.getElementById('curRub').classList.toggle('active', next === 'RUB');
+      document.getElementById('curUsdt').classList.toggle('active', next === 'USDT');
+      currencyBadge.textContent = next;
+      amountInput.min = next === 'RUB' ? '100' : '1';
+      amountLabel.textContent = next === 'RUB'
+        ? 'Сумма пополнения (минимум 100 ₽)'
+        : 'Сумма пополнения (минимум 1 USDT)';
+      amountInput.value = next === 'RUB' ? '1000' : '25';
+      renderPresets();
+      updateSummary();
+    }
+
+    document.getElementById('curRub').addEventListener('click', function () { setCurrency('RUB'); });
+    document.getElementById('curUsdt').addEventListener('click', function () { setCurrency('USDT'); });
+    amountInput.addEventListener('input', function () { updateSummary(); renderPresets(); });
+    methodSelect.addEventListener('change', updateSummary);
+
+    function showStatus(type, message, paymentUrl) {
+      statusBox.className = 'status-box ' + type;
+      statusBox.textContent = '';
+      const msgEl = document.createElement('div');
+      msgEl.textContent = message;
+      statusBox.appendChild(msgEl);
+
+      if (paymentUrl) {
+        try {
+          const parsed = new URL(paymentUrl);
+          if (parsed.protocol === 'https:') {
+            const link = document.createElement('a');
+            link.href = parsed.toString();
+            link.className = 'pay-link';
+            link.textContent = 'Открыть страницу оплаты CactusPay';
+            link.rel = 'noopener noreferrer';
+            statusBox.appendChild(link);
+          }
+        } catch (e) {}
+      }
+    }
+
+    document.getElementById('depositForm').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const amount = Number(amountInput.value);
+      const min = currency === 'RUB' ? 100 : 1;
+
+      if (!Number.isFinite(amount) || amount < min) {
+        showStatus('error', currency === 'RUB' ? 'Сумма должна быть не менее 100 ₽' : 'Сумма должна быть не менее 1 USDT');
+        return;
+      }
+
+      if (methodSelect.value === 'mobile_commerce' && !mcConfirm.checked) {
+        showStatus('error', 'Подтвердите ограничения по банкам для мобильной коммерции.');
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Создание счёта...';
+
+      try {
+        const response = await fetch(SERVER_CREATE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            amount: amount,
+            currency: currency,
+            method: methodSelect.value,
+            player_id: playerIdInput.value.trim(),
+            mobile_commerce_confirmed: mcConfirm.checked
+          })
+        });
+
+        const payload = await response.json();
+        const url = payload && payload.data && payload.data.url ? payload.data.url : (payload && payload.response && payload.response.url);
+
+        if (!response.ok || payload.status !== 'success' || !url) {
+          showStatus('error', payload.message || payload.response || 'Не удалось создать счёт CactusPay.');
+          return;
+        }
+
+        const parsedUrl = new URL(url);
+        if (parsedUrl.protocol !== 'https:') {
+          showStatus('error', 'Получена некорректная ссылка оплаты.');
+          return;
+        }
+
+        showStatus('success', 'Счёт создан. Перенаправляем на оплату CactusPay...', parsedUrl.toString());
+        window.location.href = parsedUrl.toString();
+      } catch (err) {
+        showStatus('error', 'Ошибка соединения с сервером оплаты.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Перейти к оплате';
+      }
+    });
+
+    renderPresets();
+    updateSummary();
+  </script>
+</body>
+</html>`;
+
+export const ONEX_PLUS_BUTTON_HTML = `<!-- Вставьте этот блок в шапку вашего сайта казино ONEX -->
+<div class="onex-wallet">
+  <span class="onex-balance">0.00 ₽</span>
+  <a href="pay.html" class="onex-plus-btn" title="Пополнить баланс" aria-label="Пополнить баланс">+</a>
+</div>
+
+<style>
+  .onex-wallet {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: #141920;
+    border: 1px solid #242d3a;
+    border-radius: 10px;
+    padding: 4px 4px 4px 14px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  .onex-balance {
+    color: #f1f5f9;
+    font-weight: 700;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .onex-plus-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #58c12a;
+    color: #061304;
+    font-size: 20px;
+    font-weight: 800;
+    text-decoration: none;
+    transition: background 0.15s ease;
+  }
+  .onex-plus-btn:hover {
+    background: #49a920;
+  }
+</style>`;
+
+export const PHP_PROXY_SNIPPET = `<?php
+// api/create-payment.php
+// Храните CACTUSPAY_TOKEN только в переменных окружения сервера, не в HTML!
+header('Content-Type: application/json; charset=utf-8');
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    http_response_code(405);
+    echo json_encode(['status' => 'error', 'message' => 'Method not allowed']);
+    exit;
+}
+
+$token = getenv('CACTUSPAY_TOKEN');
+if (!$token) {
+    http_response_code(503);
+    echo json_encode(['status' => 'error', 'message' => 'CACTUSPAY_TOKEN не настроен на сервере']);
+    exit;
+}
+
+$input = json_decode(file_get_contents('php://input'), true);
+$amount = isset($input['amount']) ? (float)$input['amount'] : 0;
+$currency = isset($input['currency']) && in_array($input['currency'], ['RUB', 'USDT'], true)
+    ? $input['currency']
+    : 'RUB';
+
+$min = $currency === 'RUB' ? 100 : 1;
+if ($amount < $min) {
+    http_response_code(400);
+    echo json_encode(['status' => 'error', 'message' => 'Сумма должна быть не менее ' . $min]);
+    exit;
+}
+
+$allowedMethods = [
+    '', 'sbp', 'card', 'nspk', 'mobile_commerce',
+    'usdt-trc20', 'trx-trc20', 'link_sber', 'link_tbank',
+    'link_vtb', 'link_gazprom', 'link_sbp', 'link_card', 'link_any'
+];
+$method = isset($input['method']) && in_array($input['method'], $allowedMethods, true)
+    ? $input['method']
+    : '';
+
+if ($method === 'mobile_commerce' && empty($input['mobile_commerce_confirmed'])) {
+    http_response_code(400);
+    echo json_encode(['status' => 'error', 'message' => 'Требуется подтверждение ограничений МК']);
+    exit;
+}
+
+$orderId = 'onex-' . time() . '-' . bin2hex(random_bytes(4));
+$playerId = isset($input['player_id']) ? substr(trim((string)$input['player_id']), 0, 48) : '';
+
+$payload = [
+    'token' => $token,
+    'amount' => $amount,
+    'currency' => $currency,
+    'order_id' => $orderId,
+    'description' => $playerId ? ('Пополнение ONEX · Игрок ' . $playerId) : 'Пополнение баланса ONEX',
+    'user_ip' => $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
+];
+
+if ($method !== '') {
+    $payload['method'] = $method;
+}
+
+$ch = curl_init('https://lk.cactuspay.pro/api/?method=create');
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT => 15,
+    CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
+    CURLOPT_POSTFIELDS => json_encode($payload),
+]);
+
+$response = curl_exec($ch);
+$httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+
+if ($response === false) {
+    http_response_code(502);
+    echo json_encode(['status' => 'error', 'message' => 'Ошибка соединения с CactusPay']);
+    exit;
+}
+
+http_response_code($httpCode ?: 200);
+echo $response;`;
+
+export const NODE_SERVER_JS = `// server.js — Node.js / Express сервер для Render (CactusPay API)
+// Установка: npm init -y && npm install express
+// Запуск на Render: node server.js
+// Переменные в Render -> Environment:
+//   CACTUSPAY_TOKEN = ваш секретный токен магазина onex
+//   APP_URL         = https://ваш-сайт.onrender.com
+
+const crypto = require('crypto');
+const path = require('path');
+const express = require('express');
+
+const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(express.json({ limit: '16kb' }));
+
+// Отдаём статические файлы (index.html, pay.html, pay.js) из папки public
+app.use(express.static(path.join(__dirname, 'public')));
+
+const CACTUSPAY_URL = 'https://lk.cactuspay.pro/api/?method=create';
+const ALLOWED_CURRENCIES = new Set(['RUB', 'USDT']);
+const ALLOWED_METHODS = new Set([
+  '',
+  'sbp',
+  'card',
+  'nspk',
+  'mobile_commerce',
+  'usdt-trc20',
+  'trx-trc20',
+  'link_sber',
+  'link_tbank',
+  'link_vtb',
+  'link_gazprom',
+  'link_sbp',
+  'link_card',
+  'link_any',
+]);
+
+function getToken() {
+  const raw = process.env.CACTUSPAY_TOKEN || process.env.cactuspay_token || '';
+  return raw.trim().replace(/^["']+|["']+$/g, '').trim();
+}
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  const raw = typeof fwd === 'string' ? fwd.split(',')[0].trim() : req.socket.remoteAddress || '';
+  const cleaned = raw.replace(/^::ffff:/, '').trim();
+  return /^[0-9a-fA-F.:]{3,45}$/.test(cleaned) ? cleaned : '127.0.0.1';
+}
+
+function getRedirectUrl(req) {
+  const appUrl = (process.env.APP_URL || '').trim();
+  if (appUrl) {
+    try {
+      const parsed = new URL(appUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.origin + '/?payment=return';
+      }
+    } catch (_) {}
+  }
+  const host = req.get('host');
+  if (host && /^[a-zA-Z0-9.-]+(:\\d+)?$/.test(host)) {
+    return 'https://' + host + '/?payment=return';
+  }
+  return 'https://pay.cactuspay.pro';
+}
+
+app.post('/api/payments/create', async (req, res) => {
+  const token = getToken();
+  if (!token) {
+    return res.status(503).json({
+      status: 'error',
+      message: 'На сервере не задана переменная CACTUSPAY_TOKEN',
+    });
+  }
+
+  const body = req.body || {};
+  const currency = typeof body.currency === 'string' ? body.currency.toUpperCase().trim() : 'RUB';
+  if (!ALLOWED_CURRENCIES.has(currency)) {
+    return res.status(400).json({ status: 'error', message: 'Неподдерживаемая валюта' });
+  }
+
+  const amount = Number(String(body.amount ?? '').replace(',', '.'));
+  const minAmount = currency === 'RUB' ? 100 : 1;
+  if (!Number.isFinite(amount) || amount < minAmount || amount > 10000000) {
+    return res.status(400).json({
+      status: 'error',
+      message: currency === 'RUB' ? 'Сумма должна быть не менее 100 ₽' : 'Сумма должна быть не менее 1 USDT',
+    });
+  }
+
+  const method = typeof body.method === 'string' ? body.method.trim() : '';
+  if (!ALLOWED_METHODS.has(method)) {
+    return res.status(400).json({ status: 'error', message: 'Неподдерживаемый способ оплаты' });
+  }
+
+  if (method === 'mobile_commerce' && body.mobile_commerce_confirmed !== true) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Подтвердите ограничения по банкам для мобильной коммерции',
+    });
+  }
+
+  const playerId = typeof body.player_id === 'string' ? body.player_id.trim().slice(0, 48) : '';
+  const orderId = 'onex-' + Date.now() + '-' + crypto.randomBytes(4).toString('hex');
+
+  const payload = {
+    token,
+    amount: Math.round(amount * 100) / 100,
+    currency,
+    order_id: orderId,
+    description: playerId ? 'Пополнение ONEX · Игрок ' + playerId : 'Пополнение баланса ONEX',
+    redirect_url: getRedirectUrl(req),
+  };
+
+  if (method) payload.method = method;
+  if (body.h2h === true && method) {
+    payload.h2h = true;
+    payload.user_ip = getClientIp(req);
+  }
+  if (body.single_requisite === true) {
+    payload.single_requisite = true;
+  }
+
+  try {
+    const response = await fetch(CACTUSPAY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    const data = await response.json();
+    if (data.status !== 'success' || !data.response || typeof data.response.url !== 'string') {
+      return res.status(400).json({
+        status: 'error',
+        message: typeof data.response === 'string' ? data.response : 'Ошибка создания счёта CactusPay',
+      });
+    }
+
+    const parsedUrl = new URL(data.response.url);
+    if (parsedUrl.protocol !== 'https:') {
+      return res.status(502).json({ status: 'error', message: 'Некорректная ссылка оплаты' });
+    }
+
+    return res.json({
+      status: 'success',
+      order_id: orderId,
+      data: {
+        id: data.response.id,
+        url: parsedUrl.toString(),
+        request_check: Boolean(data.response.request_check),
+        requisite: data.response.requisite || undefined,
+      },
+    });
+  } catch (err) {
+    return res.status(502).json({
+      status: 'error',
+      message: 'Не удалось связаться с сервером CactusPay',
+    });
+  }
+});
+
+const PORT = Number(process.env.PORT) || 3000;
+app.listen(PORT, '0.0.0.0', () => {
+  console.log('ONEX CactusPay server running on port ' + PORT);
+});`;
+
+export const CLIENT_PAY_JS = `// pay.js — Клиентский JavaScript для страницы оплаты ONEX
+// Подключите в pay.html: <script src="pay.js"></script>
+
+async function createCactusPayment({
+  amount,
+  currency = 'RUB',
+  method = 'sbp',
+  playerId = '',
+  h2h = false,
+  mobileCommerceConfirmed = false,
+}) {
+  const numAmount = Number(String(amount).replace(',', '.'));
+  const minAmount = currency === 'RUB' ? 100 : 1;
+
+  if (!Number.isFinite(numAmount) || numAmount < minAmount) {
+    throw new Error(currency === 'RUB' ? 'Минимум 100 ₽' : 'Минимум 1 USDT');
+  }
+
+  if (method === 'mobile_commerce' && !mobileCommerceConfirmed) {
+    throw new Error('Подтвердите ограничения для мобильной коммерции');
+  }
+
+  const res = await fetch('/api/payments/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      amount: numAmount,
+      currency,
+      method,
+      player_id: playerId,
+      h2h,
+      mobile_commerce_confirmed: mobileCommerceConfirmed,
+    }),
+  });
+
+  const payload = await res.json();
+  if (!res.ok || payload.status !== 'success' || !payload.data || !payload.data.url) {
+    throw new Error(payload.message || 'Ошибка создания платежа');
+  }
+
+  const paymentUrl = new URL(payload.data.url);
+  if (paymentUrl.protocol !== 'https:') {
+    throw new Error('Некорректный адрес оплаты');
+  }
+
+  return payload.data;
+}
+
+// Пример привязки к кнопке «+» на сайте ONEX:
+document.querySelectorAll('[data-onex-deposit]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    window.location.href = '/pay.html';
+  });
+});
+
+// Пример отправки формы пополнения:
+const form = document.getElementById('depositForm');
+if (form) {
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const statusEl = document.getElementById('statusBox');
+    const amount = document.getElementById('amountInput')?.value || 1000;
+    const method = document.getElementById('methodSelect')?.value || '';
+    const playerId = document.getElementById('playerId')?.value || '';
+    const mcConfirmed = Boolean(document.getElementById('mcConfirm')?.checked);
+
+    try {
+      const payment = await createCactusPayment({
+        amount,
+        currency: 'RUB',
+        method,
+        playerId,
+        mobileCommerceConfirmed: mcConfirmed,
+      });
+      window.location.href = payment.url;
+    } catch (error) {
+      if (statusEl) {
+        statusEl.textContent = error.message || 'Не удалось создать платёж';
+      }
+    }
+  });
+}`;
+
   });
