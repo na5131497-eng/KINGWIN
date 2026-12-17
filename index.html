@@ -4130,7 +4130,7 @@
             </div>
 
             <div class="payments-strip">
-              <span>T-PAY</span> • <span>OZON</span> • <span>АЛЬФА</span> • <span>ВТБ</span> • <span>СБП</span> • <span>USDT</span>
+              <span>ВТБ</span> • <span>Т-БАНК</span>
             </div>
             <div class="copyright-row">
               <span>© 2026 ONEX</span>
@@ -4665,6 +4665,8 @@
     usedPromos: [],
     activeBonuses: [],
     lastCashbackDate: '',
+    purchasedChestKeys: 0,
+    lastChestOpenDate: '',
     adventStreak: 0,
     adventLastDate: '',
     joinedTournaments: [],
@@ -4721,11 +4723,17 @@
 
   const PAY_METHODS = [
     { id: 'VTB', name: 'ВТБ', min: 50, rec: true, stub: false, soon: false, img: '26', full: false, reqType: 'Перевод на карту ВТБ (можно с любого банка)', number: '2200 2418 7810 7212', holder: '' },
-    { id: 'TBANK', name: 'Т-Банк', min: 50, rec: false, stub: false, soon: false, img: '23', full: false, reqType: 'Перевод на карту Т-Банк (можно с любого банка)', number: '2200 7020 5514 7289', holder: '' },
-    { id: 'SBP', name: 'СБП', min: 50, rec: false, stub: true, soon: true, img: '27', full: false, reqType: 'Система быстрых платежей', number: '', holder: '' },
-    { id: 'OZON', name: 'OZON Банк', min: 50, rec: false, stub: true, soon: true, img: '24', full: false, reqType: 'Перевод на карту OZON Банк', number: '', holder: '' },
-    { id: 'BSC USDT', name: 'Крипта BSC USDT', min: 2, unit: '$', rec: false, stub: false, soon: false, img: '28', full: false, reqType: 'Сеть BSC (BEP-20) • USDT', number: '0x8ccf8023185a6431f84b86189e51dd3ef1e04133', holder: '' }
+    { id: 'TBANK', name: 'Т-Банк', min: 50, rec: false, stub: false, soon: false, img: '23', full: false, reqType: 'Перевод на карту Т-Банк (можно с любого банка)', number: '2200 7020 5514 7289', holder: '' }
   ];
+
+  const WITHDRAW_METHODS = [
+    { id: 'VTB', name: 'Карта (ВТБ / OZON)', min: 1000, img: '26', unit: '₽' },
+    { id: 'BSC USDT', name: 'Крипта BSC USDT', min: 5, unit: '$', img: '28' }
+  ];
+
+  function getWithdrawMethodById(id) {
+    return WITHDRAW_METHODS.find(m => m.id === id) || WITHDRAW_METHODS[0];
+  }
 
   function getMethodById(id) {
     return PAY_METHODS.find(m => m.id === id) || PAY_METHODS[0];
@@ -5398,7 +5406,7 @@
   }
   function getBotReply(text) {
     const t = text.toLowerCase();
-    if (t.includes('пополн') || t.includes('деп')) return 'Пополнить баланс можно через кнопку <b>+</b> от <b>50 ₽</b> (с любой карты на ВТБ) или от <b>2$</b> в BSC USDT.';
+    if (t.includes('пополн') || t.includes('деп')) return 'Пополнить баланс можно через кнопку <b>+</b> от <b>50 ₽</b> переводом на <b>ВТБ</b> или <b>Т-Банк</b> (можно с любой карты).';
     if (t.includes('вывод') || t.includes('ждать')) return 'Вывод доступен на <b>крипту BSC USDT от 5$ до 100$ (комиссия 7%)</b> и на карты <b>ВТБ / OZON от 1 000 ₽</b>.';
     if (t.includes('рефер')) return 'Реферал засчитывается и активирует подарки (+10 ₽ другу и 10% + осколок тебе) <b>только после минимального депозита друга от 50 ₽ или 2$</b>.';
     if (t.includes('вейдж') || t.includes('отыгр') || t.includes('кэшбэк') || t.includes('бонус')) return 'Кэшбэк (до 7%) — вейджер <b>x15</b>, Адвент — <b>x20</b>, миссии — <b>x10</b>. Прогресс-бар отыгрыша и кнопка отказа находятся в <b>Профиль → Бонусы</b>.';
@@ -5498,10 +5506,22 @@
     if (appState.sessionToken) {
       const r = await apiCall('/api/promo/redeem', { code });
       if (r && r.ok) {
+        if (r.isDepositPromo) {
+          depState.appliedPromoCode = r.code || code;
+          depState.appliedPromoPct = Number(r.percent || 0);
+          if (msgEl) msgEl.textContent = r.message || `Промокод ${code} (+${depState.appliedPromoPct}%) готов к пополнению!`;
+          showTopRightToast('Промокод к депозиту', `+${depState.appliedPromoPct}% применится при пополнении`);
+          if (inp) inp.value = '';
+          openDepositModal();
+          return;
+        }
         if (r.user) {
+          appState.realBalance = Number(r.user.realBalance || 0);
           appState.bonusBalance = Number(r.user.bonusBalance || 0);
           appState.wagerRequired = Number(r.user.wagerRequired || 0);
           appState.spins = Number(r.user.spins || appState.spins);
+          if (r.user.purchasedChestKeys !== undefined) appState.purchasedChestKeys = Number(r.user.purchasedChestKeys || 0);
+          if (r.user.runeCounts) appState.runeCounts = r.user.runeCounts;
         }
         saveState();
         if (msgEl) msgEl.textContent = r.message || 'Промокод применён';
@@ -5641,6 +5661,46 @@
       base += Math.round(amt * depState.appliedPromoPct / 100);
     }
     return base;
+  }
+  async function applyDepositPromo() {
+    const inp = document.getElementById('depPromoInput');
+    const code = String((inp && inp.value) || '').trim().toUpperCase();
+    if (!code) {
+      showTopRightToast('Введите промокод', 'Укажите промокод на пополнение', true);
+      return;
+    }
+    if (!appState.sessionToken) {
+      showTopRightToast('Требуется вход', 'Войдите в аккаунт', true);
+      return;
+    }
+    const r = await apiCall('/api/promo/redeem', { code });
+    if (!r || !r.ok) {
+      showTopRightToast('Ошибка промокода', (r && r.error) || 'Промокод не найден', true);
+      return;
+    }
+    if (r.isDepositPromo) {
+      depState.appliedPromoCode = r.code || code;
+      depState.appliedPromoPct = Number(r.percent || 0);
+      showTopRightToast('Промокод применён', `+${depState.appliedPromoPct}% к этому пополнению!`);
+      refreshDepositView();
+    } else {
+      if (r.user) {
+        appState.realBalance = Number(r.user.realBalance || 0);
+        appState.bonusBalance = Number(r.user.bonusBalance || 0);
+        appState.wagerRequired = Number(r.user.wagerRequired || 0);
+        appState.spins = Number(r.user.spins || appState.spins);
+        if (r.user.purchasedChestKeys !== undefined) appState.purchasedChestKeys = Number(r.user.purchasedChestKeys || 0);
+        if (r.user.runeCounts) appState.runeCounts = r.user.runeCounts;
+      }
+      saveState();
+      showTopRightToast('Промокод активирован', r.message || 'Награда начислена!');
+      refreshDepositView();
+    }
+  }
+  function clearDepositPromo() {
+    depState.appliedPromoCode = null;
+    depState.appliedPromoPct = 0;
+    refreshDepositView();
   }
   function setDepAmount(val, rerender) {
     const m = getMethodById(depState.methodId);
@@ -5803,6 +5863,13 @@
             </div>
           ` : ''}
         </div>
+        <div class="promo-input-box" style="margin:0 0 10px;">
+          <input type="text" id="depPromoInput" placeholder="Промокод на пополнение (если есть)" value="${depState.appliedPromoCode || ''}">
+          ${depState.appliedPromoCode
+            ? `<button type="button" class="promo-apply-btn" style="background:#475569;" onclick="clearDepositPromo()">Сбросить</button>`
+            : `<button type="button" class="promo-apply-btn" onclick="applyDepositPromo()">Применить</button>`}
+        </div>
+        ${depState.appliedPromoCode ? `<div style="font-size:11.5px;color:#4ade80;text-align:center;margin:-4px 0 8px;">Промокод <b>${depState.appliedPromoCode}</b> активен: <b>+${depState.appliedPromoPct}%</b> к депозиту</div>` : ''}
         ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ${m.unit || '₽'} на бонусный счёт</div>` : ''}
         ${m.unit === '$' ? `<div style="font-size:12px;color:#4ade80;text-align:center;margin-bottom:8px;">Будет зачислено: <b>${(amt * 74.67).toFixed(2)} ₽</b> (курс 74.67 ₽ / $)</div>` : ''}
         <button class="hero-btn gold-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Пополнить ${payAmt} ${m.unit || '₽'}</button>
@@ -5833,13 +5900,6 @@
            1. Скопируйте номер карты Т-Банк: <b>2200 7020 5514 7289</b>.<br>
            2. В приложении Т-Банк или любого другого банка выберите <b>«Перевод по номеру карты»</b>.<br>
            3. Переведите ровно <b>${finalPay} ₽</b> и нажмите <b>«Я оплатил»</b>.
-         </div>`;
-    } else {
-      instructionBox = `<div style="background:rgba(28,24,42,0.92);border:1px solid var(--border-subtle);border-radius:12px;padding:11px 12px;margin-bottom:12px;font-size:12px;line-height:1.48;color:#e6dff5;">
-           <strong style="display:block;color:var(--gold-bright);margin-bottom:4px;">Как перевести в BSC USDT (от 2$):</strong>
-           1. Откройте кошелёк с поддержкой сети <b>BNB Smart Chain (BEP-20 / BSC)</b>.<br>
-           2. Скопируйте адрес <b>0x8ccf8023185a6431f84b86189e51dd3ef1e04133</b> и выберите токен <b>USDT</b> в сети <b>BSC (BEP-20)</b>.<br>
-           3. Отправьте сумму от <b>2$</b> и нажмите <b>«Я оплатил»</b>.
          </div>`;
     }
     return `
@@ -5904,7 +5964,7 @@ async function confirmCancelWithdraw() {
   function selectWdMethod(id) {
     wdState.methodId = id;
     wdState.step = 2;
-    document.getElementById('modalTitle').textContent = 'Вывод: ' + getMethodById(id).name;
+    document.getElementById('modalTitle').textContent = 'Вывод: ' + getWithdrawMethodById(id).name;
     document.getElementById('modalBody').innerHTML = renderWithdrawHTML();
   }
   const CRYPTO_RATE_RUB = 74.67;
@@ -5922,7 +5982,7 @@ async function confirmCancelWithdraw() {
   }
 
   function updateWithdrawPreview() {
-    const m = getMethodById(wdState.methodId);
+    const m = getWithdrawMethodById(wdState.methodId);
     const inp = document.getElementById('wdAmountInput');
     const prev = document.getElementById('wdCalcPreview');
     if (!inp || !prev) return;
@@ -5950,14 +6010,14 @@ async function confirmCancelWithdraw() {
   }
 
   function renderWithdrawHTML() {
-    const m = getMethodById(wdState.methodId);
+    const m = getWithdrawMethodById(wdState.methodId);
     if (wdState.step === 1) {
       return `
         <div class="method-grid-2">
-          ${PAY_METHODS.filter(pm => !pm.stub && pm.id !== 'TBANK').map(pm => `
+          ${WITHDRAW_METHODS.map(pm => `
             <div class="method-tile" onclick="selectWdMethod('${pm.id}')">
               <div class="method-card-art-wrap"><img src="${pm.img}.jpg" data-base="${pm.img}" onerror="tryNextExt(this)" alt="${pm.name}"></div>
-              <div class="method-tile-name">${pm.unit === '$' ? pm.name : 'Карта (ВТБ / OZON)'}</div>
+              <div class="method-tile-name">${pm.name}</div>
               <div class="method-tile-min">${pm.unit === '$' ? 'от 5$ до 100$ (комиссия 7%)' : 'от 1 000 ₽ до 20 000 ₽ (ком. 20%)'}</div>
             </div>
           `).join('')}
@@ -5992,7 +6052,7 @@ async function confirmCancelWithdraw() {
     const wallet = String((document.getElementById('wdWalletInput') || {}).value || '').trim();
     const rawAmt = Number((document.getElementById('wdAmountInput') || {}).value || 0);
     const bankName = String((document.getElementById('wdBankSelect') || {}).value || 'ВТБ');
-    const m = getMethodById(wdState.methodId);
+    const m = getWithdrawMethodById(wdState.methodId);
     if (!wallet) {
       showTopRightToast('Укажите реквизиты', 'Введите номер карты или адрес кошелька', true);
       return;
@@ -7006,6 +7066,8 @@ async function confirmCancelWithdraw() {
       appState.refEarned = apiRes.user.refEarned || 0;
       appState.partnerPct = apiRes.user.partnerPct || 0;
       appState.missions = apiRes.user.missions || appState.missions;
+      appState.purchasedChestKeys = Number(apiRes.user.purchasedChestKeys || 0);
+      appState.lastChestOpenDate = String(apiRes.user.lastChestOpenDate || '');
       appState.loggedIn = true;
       saveState();
       closeModal();
@@ -7084,6 +7146,8 @@ async function confirmCancelWithdraw() {
       }
       appState.usedPromos = d.user.usedPromos || [];
       appState.lastCashbackDate = d.user.lastCashbackDate || '';
+      if (d.user.purchasedChestKeys !== undefined) appState.purchasedChestKeys = Number(d.user.purchasedChestKeys || 0);
+      if (d.user.lastChestOpenDate !== undefined) appState.lastChestOpenDate = String(d.user.lastChestOpenDate || '');
       if (Number(appState.bonusBalance || 0) <= 0 && Number(appState.wagerRequired || 0) <= 0) {
         appState.activeBonuses = [];
       }
@@ -7710,22 +7774,36 @@ async function confirmCancelWithdraw() {
     return (hasDailyFreeKeyAvailable() ? 1 : 0) + getPurchasedKeysCount();
   }
 
-  function buyWinterChestKey() {
+  async function buyWinterChestKey() {
     if (!requireAuth('Покупка кейса')) return;
     if (winterChestBusy) return;
     const PRICE = 39.99;
-    const bal = Number(appState.realBalance || 0);
-    if (bal < PRICE) {
-      showTopRightToast('Недостаточно средств', `Нужно ${PRICE.toFixed(2)} ₽ на основном балансе`, true);
-      openDepositModal();
-      return;
+    const buyBtn = document.getElementById('buyChestKeyBtn');
+    if (buyBtn) buyBtn.disabled = true;
+    try {
+      if (appState.sessionToken) {
+        const res = await apiCall('/api/chest/buy', {});
+        if (!res || !res.ok) {
+          showTopRightToast('Ошибка покупки', (res && res.error) || 'Недостаточно средств', true);
+          if (res && res.error && res.error.includes('Недостаточно')) openDepositModal();
+          return;
+        }
+        if (res.user) {
+          appState.realBalance = Number(res.user.realBalance || 0);
+          appState.purchasedChestKeys = Number(res.user.purchasedChestKeys || 0);
+          appState.lastChestOpenDate = String(res.user.lastChestOpenDate || '');
+        }
+        saveState();
+        const bodyEl = document.getElementById('modalBody');
+        if (bodyEl) bodyEl.innerHTML = renderWinterChestHTML();
+        showTopRightToast('Ключ куплен!', `+1 ключ для Зимнего сундука (списано ${PRICE.toFixed(2)} ₽)`);
+        return;
+      }
+      showTopRightToast('Требуется вход', 'Войдите в аккаунт для покупки ключа', true);
+    } finally {
+      const b2 = document.getElementById('buyChestKeyBtn');
+      if (b2) b2.disabled = false;
     }
-    appState.realBalance = +(bal - PRICE).toFixed(2);
-    appState.purchasedChestKeys = getPurchasedKeysCount() + 1;
-    saveState();
-    const bodyEl = document.getElementById('modalBody');
-    if (bodyEl) bodyEl.innerHTML = renderWinterChestHTML();
-    showTopRightToast('Ключ куплен!', `+1 ключ для Зимнего сундука (списано ${PRICE.toFixed(2)} ₽)`);
   }
 
   function pickWeightedChestItem() {
@@ -7851,8 +7929,9 @@ async function confirmCancelWithdraw() {
     document.getElementById('modalBackdrop').classList.add('open');
   }
 
-  function spinWinterChest() {
+  async function spinWinterChest() {
     if (winterChestBusy) return;
+    if (!requireAuth('Зимний сундук ONEX')) return;
     if (getAvailableWinterChests() <= 0) {
       showTopRightToast('Нет ключей', 'Сделайте депозит от 50 ₽ или купите кейс за 39.99 ₽', true);
       return;
@@ -7867,18 +7946,27 @@ async function confirmCancelWithdraw() {
     if (!track || !viewport || !wrap) return;
 
     winterChestBusy = true;
-    getChestAudioCtx();
-    wrap.classList.add('show-spin');
-    if (stage) stage.classList.add('opening');
     if (btn) { btn.disabled = true; btn.textContent = 'Открываем...'; }
     if (buyBtn) buyBtn.disabled = true;
 
-    // Spend 1 key: prefer daily free key first, otherwise purchased key
-    if (hasDailyFreeKeyAvailable()) {
-      appState.lastChestOpenDate = getMskDateKey();
-      appState.lastChestOpenTs = Date.now();
-    } else {
-      appState.purchasedChestKeys = Math.max(0, getPurchasedKeysCount() - 1);
+    const res = await apiCall('/api/chest/open', {});
+    if (!res || !res.ok || !res.item) {
+      winterChestBusy = false;
+      if (btn) { btn.disabled = false; btn.textContent = 'Открыть'; }
+      if (buyBtn) buyBtn.disabled = false;
+      showTopRightToast('Не удалось открыть', (res && res.error) || 'Нет доступных ключей', true);
+      return;
+    }
+
+    const winner = res.item;
+    const baitItem = res.baitItem || null;
+    const baitSide = Number(res.baitSide || 0);
+    const serverUser = res.user || null;
+
+    // Immediately reflect spent key in badge (balance/rune will update after animation finishes)
+    if (serverUser) {
+      appState.purchasedChestKeys = Number(serverUser.purchasedChestKeys || 0);
+      appState.lastChestOpenDate = String(serverUser.lastChestOpenDate || '');
     }
     const keysLeftNow = getAvailableWinterChests();
     const dotNow = document.getElementById('modalChestCountDot');
@@ -7887,22 +7975,33 @@ async function confirmCancelWithdraw() {
       dotNow.className = 'pill-dot ' + (keysLeftNow > 0 ? 'has-case' : 'no-case');
     }
 
-    const winner = pickWeightedChestItem();
-    // Optimized reel: 38 lightweight GPU-composited slots
+    getChestAudioCtx();
+    wrap.classList.add('show-spin');
+    if (stage) stage.classList.add('opening');
+
+    // Optimized reel: 38 lightweight GPU-composited slots with near-miss bait placement
     const TOTAL_SLOTS = 38;
     const WIN_INDEX = 31;
     const SLOT_STEP = 100;
+    const baitIdx = (baitItem && (baitSide === -1 || baitSide === 1)) ? (WIN_INDEX + baitSide) : -1;
     const parts = new Array(TOTAL_SLOTS);
     for (let i = 0; i < TOTAL_SLOTS; i++) {
-      parts[i] = buildChestSlotHTML(i === WIN_INDEX ? winner : pickVisualDecoyItem());
+      let slotItem;
+      if (i === WIN_INDEX) slotItem = winner;
+      else if (i === baitIdx) slotItem = baitItem;
+      else slotItem = pickVisualDecoyItem();
+      parts[i] = buildChestSlotHTML(slotItem);
     }
     track.innerHTML = parts.join('');
     track.style.transform = 'translate3d(0, 0, 0)';
 
     const vpWidth = viewport.clientWidth || 320;
-    const jitter = Math.floor((Math.random() - 0.5) * 40);
+    // If baiting, stop dramatically close to the edge next to the bait item!
+    const jitter = baitIdx !== -1
+      ? Math.round(baitSide * (30 + Math.random() * 12))
+      : Math.floor((Math.random() - 0.5) * 38);
     const targetX = Math.max(0, (WIN_INDEX * SLOT_STEP + 46) - vpWidth * 0.5 + jitter);
-    const DURATION = 3800;
+    const DURATION = 3900;
     const startTs = performance.now();
     let lastTickIdx = -1;
     let lastSoundMs = 0;
@@ -7926,20 +8025,13 @@ async function confirmCancelWithdraw() {
       if (t < 1) {
         requestAnimationFrame(animateSpin);
       } else {
-        if (winner.type === 'rune') {
-          const rc = getRuneCounts();
-          rc.winter = Number(rc.winter || 0) + 1;
-          if (appState.sessionToken) {
-            apiCall('/api/runes/add-winter', {}).then(res => {
-              if (res && res.ok && res.user) {
-                appState.runeCounts = res.user.runeCounts;
-                saveState();
-              }
-            }).catch(() => {});
-          }
-        } else {
-          appState.realBalance = +(Number(appState.realBalance || 0) + winner.amount).toFixed(2);
-          appState.totalWon = +(Number(appState.totalWon || 0) + winner.amount).toFixed(2);
+        if (serverUser) {
+          appState.realBalance = Number(serverUser.realBalance || 0);
+          appState.totalWon = Number(serverUser.totalWon || 0);
+          appState.runeCounts = serverUser.runeCounts || appState.runeCounts;
+          appState.purchasedChestKeys = Number(serverUser.purchasedChestKeys || 0);
+          appState.lastChestOpenDate = String(serverUser.lastChestOpenDate || '');
+          appState.gamesPlayed = Number(serverUser.gamesPlayed || appState.gamesPlayed || 0);
         }
         saveState();
         winterChestBusy = false;
