@@ -4001,10 +4001,10 @@
           <section class="section-box" id="slots-sec">
             <div class="section-header">
               <div class="section-title">Слоты</div>
-              <button class="btn-all" onclick="enterGameGuarded('grimoire-eclipse-ready (2) (2).html', 'Гримуар Затмения')">Играть ▸</button>
+              <button class="btn-all" onclick="enterGameGuarded('grimoire-eclipse (4).html', 'Гримуар Затмения')">Играть ▸</button>
             </div>
             <div class="swipe-row">
-              <div class="game-card" onclick="enterGameGuarded('grimoire-eclipse-ready (2) (2).html', 'Гримуар Затмения')">
+              <div class="game-card" onclick="enterGameGuarded('grimoire-eclipse (4).html', 'Гримуар Затмения')">
                 <img src="4.jpg" data-base="4" onerror="tryNextExt(this)" alt="Гримуар Затмения">
                 <div class="game-card-top">ГРИМУАР ЗАТМЕНИЯ</div>
                 <span class="game-hot-badge">HOT</span>
@@ -7480,7 +7480,7 @@ async function confirmCancelWithdraw() {
     showTopRightToast('Вы в турнире!', title + ' — делайте ставки в игре турнира!');
   }
 
-  // Sync balance from slot (grimoire-eclipse-ready (2) (2).html) via storage event & postMessage
+  // Sync balance from slot (grimoire-eclipse (4).html) via storage event & postMessage
   window.addEventListener('storage', (e) => {
     if (e.key === 'onex_state_v3' && e.newValue) {
       try {
@@ -7503,9 +7503,26 @@ async function confirmCancelWithdraw() {
 
   window.addEventListener('message', (ev) => {
     const d = ev && ev.data;
-    if (d && d.type === 'ONEX_BALANCE_SYNC' && typeof d.balance === 'number' && Number.isFinite(d.balance)) {
+    if (!d) return;
+    if (d.type === 'ONEX_BALANCE_SYNC' && typeof d.balance === 'number' && Number.isFinite(d.balance)) {
       appState.realBalance = Math.max(0, Math.round(d.balance * 100) / 100);
       saveState();
+    } else if (d.type === 'ONEX_USER_SYNC') {
+      if (d.user && typeof d.user === 'object') {
+        if (typeof d.user.realBalance === 'number' && Number.isFinite(d.user.realBalance)) {
+          appState.realBalance = Math.max(0, Math.round(d.user.realBalance * 100) / 100);
+        }
+        if (typeof d.user.bonusBalance === 'number' && Number.isFinite(d.user.bonusBalance)) {
+          appState.bonusBalance = Math.max(0, Math.round(d.user.bonusBalance * 100) / 100);
+        }
+        saveState();
+      } else if (typeof d.realBalance === 'number' && Number.isFinite(d.realBalance)) {
+        appState.realBalance = Math.max(0, Math.round(d.realBalance * 100) / 100);
+        if (typeof d.bonusBalance === 'number' && Number.isFinite(d.bonusBalance)) {
+          appState.bonusBalance = Math.max(0, Math.round(d.bonusBalance * 100) / 100);
+        }
+        saveState();
+      }
     }
   });
 
