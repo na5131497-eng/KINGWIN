@@ -3811,9 +3811,9 @@ app.get('/api/grimoire/config', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const отдача = await getSlotRtpSetting();
     const cashboxBalance = await getCashboxBalance();
-    res.json({ ok: true, отдача, cashboxBalance, maxWinMult: 100 });
+    res.json({ ok: true, rtp: отдача, отдача, cashboxBalance, maxWinMult: 100 });
   } catch (err) {
-    res.json({ ok: true, отдача: 92, cashboxBalance: 1000, maxWinMult: 100 });
+    res.json({ ok: true, rtp: 92, отдача: 92, cashboxBalance: 1000, maxWinMult: 100 });
   }
 });
 
