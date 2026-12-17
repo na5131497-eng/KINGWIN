@@ -4701,7 +4701,304 @@
       try { localStorage.setItem('onex_session_token', appState.sessionToken); } catch (e) {}
     }
     window.dispatchEvent(new CustomEvent('onex:balance-sync', { detail: { balance: Number(appState.realBalance || 0) } }));
-    syncUI();
+  // ===== SAFE FALLBACK HANDLERS FOR ALL UI BUTTONS =====
+  if (typeof showTopRightToast !== 'function') {
+    window.showTopRightToast = function showTopRightToast(title, msg, isErr) {
+      const toast = document.getElementById('successToast');
+      const strongEl = toast ? toast.querySelector('strong') : null;
+      const msgEl = document.getElementById('toastMessage');
+      if (strongEl && title) strongEl.textContent = title;
+      if (msgEl) msgEl.textContent = msg || '';
+      if (!toast) {
+        alert((title ? title + ': ' : '') + (msg || ''));
+        return;
+      }
+      toast.style.borderColor = isErr ? 'rgba(239,68,68,0.75)' : 'rgba(34,197,94,0.65)';
+      toast.classList.add('show');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
+    };
+  }
+
+  if (typeof requireAuth !== 'function') {
+    window.requireAuth = function requireAuth(actionLabel) {
+      if (appState && appState.loggedIn) return true;
+      showTopRightToast('Требуется вход', 'Войдите или зарегистрируйтесь (' + (actionLabel || 'ONEX') + ')', true);
+      if (typeof openAuthModal === 'function') openAuthModal('login');
+      return false;
+    };
+  }
+
+  if (typeof syncUI !== 'function') {
+    window.syncUI = function syncUI() {
+      if (typeof syncAuthHeader === 'function') syncAuthHeader();
+      const isUsd = appState && appState.displayCurrency === 'USD';
+      const rate = 74.67;
+      const realRub = Number((appState && appState.realBalance) || 0);
+      const bonusRub = Number((appState && appState.bonusBalance) || 0);
+      const totalRub = realRub + bonusRub;
+      const dispTotal = isUsd ? (totalRub / rate).toFixed(2) : totalRub.toFixed(2);
+      const sym = isUsd ? '$' : '₽';
+
+      const balAmt = document.getElementById('balanceAmount');
+      const balSym = document.getElementById('balCurrSym');
+      const optRub = document.getElementById('currOptRub');
+      const optUsd = document.getElementById('currOptUsd');
+      if (balAmt) balAmt.textContent = dispTotal;
+      if (balSym) balSym.textContent = sym;
+      if (optRub) optRub.classList.toggle('active', !isUsd);
+      if (optUsd) optUsd.classList.toggle('active', isUsd);
+
+      const rTab = document.getElementById('realBalanceTab');
+      const bTab = document.getElementById('bonusBalanceTab');
+      if (rTab) rTab.textContent = realRub.toFixed(2);
+      if (bTab) bTab.textContent = bonusRub.toFixed(2);
+
+      const pMain = document.getElementById('profMainBalance');
+      const pSym = document.getElementById('profBalCurrSym');
+      const pReal = document.getElementById('profRealSub');
+      const pBonus = document.getElementById('profBonusSub');
+      const pNick = document.getElementById('profNicknameDisplay');
+      const pNickInp = document.getElementById('setNickInput');
+      if (pMain) pMain.textContent = dispTotal;
+      if (pSym) pSym.textContent = sym;
+      if (pReal) pReal.textContent = realRub.toFixed(2);
+      if (pBonus) pBonus.textContent = bonusRub.toFixed(2);
+      if (pNick && appState.nickname) pNick.textContent = appState.nickname;
+      if (pNickInp && document.activeElement !== pNickInp && appState.nickname) pNickInp.value = appState.nickname;
+
+      const spinsBadge = document.getElementById('spinsLeftBadge');
+      if (spinsBadge) spinsBadge.textContent = String(Math.max(0, Number((appState && appState.spins) || 0)));
+
+      if (typeof updateRankUI === 'function') updateRankUI();
+      if (typeof updateRealProfileMeta === 'function') updateRealProfileMeta();
+      if (typeof updateNotifBadge === 'function') updateNotifBadge();
+      if (typeof renderProfActiveBonuses === 'function') renderProfActiveBonuses();
+    };
+  }
+
+  if (typeof switchTab !== 'function') {
+    window.switchTab = function switchTab(tabName) {
+      if ((tabName === 'profile' || tabName === 'tournaments') && !requireAuth(tabName === 'profile' ? 'Профиль' : 'Турниры')) {
+        return;
+      }
+      const views = ['home', 'bonuses', 'tournaments', 'profile'];
+      views.forEach(v => {
+        const sec = document.getElementById('view-' + v);
+        if (sec) sec.classList.toggle('active', v === tabName);
+        const navBtn = document.getElementById('nav-' + v);
+        if (navBtn) navBtn.classList.toggle('active', v === tabName);
+      });
+      if (tabName === 'profile') {
+        if (typeof refreshUserFromServer === 'function') refreshUserFromServer();
+        syncUI();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+  }
+
+  if (typeof switchProfTab !== 'function') {
+    window.switchProfTab = function switchProfTab(subKey) {
+      const tabs = ['account', 'bonuses', 'payments', 'withdraws', 'games', 'settings', 'referrals', 'partners'];
+      tabs.forEach(k => {
+        const b = document.getElementById('ptab-' + k);
+        if (b) b.classList.toggle('active', k === subKey);
+        const v = document.getElementById('pview-' + k);
+        if (v) v.classList.toggle('active', k === subKey);
+      });
+      if (subKey === 'bonuses' && typeof renderProfActiveBonuses === 'function') renderProfActiveBonuses();
+    };
+  }
+
+  if (typeof scrollToEl !== 'function') {
+    window.scrollToEl = function scrollToEl(elId) {
+      const el = document.getElementById(elId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+  }
+
+  if (typeof toggleAcc !== 'function') {
+    window.toggleAcc = function toggleAcc(btnOrItem) {
+      const item = (btnOrItem && btnOrItem.classList && btnOrItem.classList.contains('acc-item'))
+        ? btnOrItem
+        : (btnOrItem && btnOrItem.closest ? btnOrItem.closest('.acc-item') : null);
+      if (item) item.classList.toggle('open');
+    };
+  }
+
+  if (typeof enterGameGuarded !== 'function') {
+    window.enterGameGuarded = function enterGameGuarded(url, title) {
+      if (!requireAuth(title || 'Игра')) return;
+      try {
+        localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Number(appState.realBalance || 0))));
+      } catch (_) {}
+      window.location.href = url;
+    };
+  }
+
+  if (typeof appendChatMsg !== 'function') {
+    window.appendChatMsg = function appendChatMsg(sender, htmlText) {
+      const box = document.getElementById('chatMessages');
+      if (!box) return;
+      const row = document.createElement('div');
+      row.className = 'msg-row ' + (sender === 'user' ? 'user' : 'bot');
+      const now = new Date();
+      const tm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      row.innerHTML = `<div class="msg-bubble">${htmlText}</div><div class="msg-time">${tm}</div>`;
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+    };
+  }
+
+  if (typeof openChat !== 'function') {
+    window.openChat = function openChat() {
+      const bd = document.getElementById('chatBackdrop');
+      if (!bd) return;
+      const box = document.getElementById('chatMessages');
+      if (box && box.childElementCount === 0) {
+        appendChatMsg('bot', 'Привет! Это чат поддержки <b>ONEX</b>. Задай вопрос по пополнению, выводу, вейджеру или партнёрке.');
+      }
+      bd.classList.add('open');
+      if (appState && appState.loggedIn && appState.sessionToken && typeof apiCall === 'function') {
+        apiCall('/api/support/messages').then(d => {
+          if (d && d.ok && Array.isArray(d.messages) && d.messages.length && box) {
+            box.innerHTML = '';
+            d.messages.forEach(m => {
+              appendChatMsg(m.sender === 'user' ? 'user' : 'bot', String(m.message || '').replace(/</g, '&lt;'));
+            });
+          }
+        }).catch(() => {});
+      }
+    };
+  }
+
+  if (typeof closeChat !== 'function') {
+    window.closeChat = function closeChat() {
+      const bd = document.getElementById('chatBackdrop');
+      if (bd) bd.classList.remove('open');
+    };
+  }
+
+  if (typeof sendQuickChat !== 'function') {
+    window.sendQuickChat = function sendQuickChat(text) {
+      if (!text) return;
+      appendChatMsg('user', text);
+      if (appState && appState.loggedIn && appState.sessionToken && typeof apiCall === 'function') {
+        apiCall('/api/support/message', { message: text }).catch(() => {});
+      }
+      setTimeout(() => {
+        appendChatMsg('bot', 'Приняли ваш запрос: «' + text + '». Минимальный депозит — 100 ₽, по всем спорным вопросам пишите сюда ваш ID.');
+      }, 250);
+    };
+  }
+
+  if (typeof handleChatSubmit !== 'function') {
+    window.handleChatSubmit = function handleChatSubmit(ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      const inp = document.getElementById('chatInput');
+      if (!inp) return;
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      sendQuickChat(txt);
+    };
+  }
+
+  if (typeof applyPromoCode !== 'function') {
+    window.applyPromoCode = async function applyPromoCode() {
+      if (!requireAuth('Промокод')) return;
+      const inp = document.getElementById('promoInput');
+      const msgEl = document.getElementById('promoMsg');
+      const code = String((inp && inp.value) || '').trim().toUpperCase();
+      if (!code) {
+        if (msgEl) msgEl.textContent = 'Введите промокод';
+        return;
+      }
+      const r = await apiCall('/api/promo/redeem', { code });
+      if (!r || !r.ok) {
+        const errTxt = (r && r.error) || 'Промокод не найден';
+        if (msgEl) msgEl.textContent = errTxt;
+        showTopRightToast('Промокод', errTxt, true);
+        return;
+      }
+      if (r.user) {
+        appState.realBalance = Number(r.user.realBalance || 0);
+        appState.bonusBalance = Number(r.user.bonusBalance || 0);
+        appState.wagerRequired = Number(r.user.wagerRequired || 0);
+        appState.spins = Number(r.user.spins || appState.spins);
+      }
+      saveState();
+      if (msgEl) msgEl.textContent = r.message || 'Промокод активирован!';
+      showTopRightToast('Промокод', r.message || 'Награда начислена!');
+    };
+  }
+
+  if (typeof saveProfileSettings !== 'function') {
+    window.saveProfileSettings = async function saveProfileSettings() {
+      const inp = document.getElementById('setNickInput');
+      const nick = String((inp && inp.value) || '').trim();
+      if (nick.length < 2) {
+        showTopRightToast('Никнейм', 'Введите ник от 2 символов', true);
+        return;
+      }
+      appState.nickname = nick;
+      if (appState.loggedIn && appState.sessionToken && typeof apiCall === 'function') {
+        await apiCall('/api/profile/update', { nickname: nick });
+      }
+      saveState();
+      showTopRightToast('Сохранено', 'Никнейм обновлён: ' + nick);
+    };
+  }
+
+  if (typeof copySimpleText !== 'function') {
+    window.copySimpleText = function copySimpleText(txt, toastLabel) {
+      if (!txt || txt === '—') return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(String(txt)).catch(() => {});
+      }
+      showTopRightToast(toastLabel || 'Скопировано', String(txt));
+    };
+  }
+
+  if (typeof copyRefLink !== 'function') {
+    window.copyRefLink = function copyRefLink() {
+      const inp = document.getElementById('profRefLinkInput');
+      const val = (inp && inp.value) || window.location.href;
+      copySimpleText(val, 'Ссылка скопирована');
+    };
+  }
+
+  if (typeof closeConfirmPay !== 'function') {
+    window.closeConfirmPay = function closeConfirmPay() {
+      const ov = document.getElementById('confirmPayOverlay');
+      if (ov) ov.classList.remove('open');
+    };
+  }
+
+  if (typeof confirmPaidYes !== 'function') {
+    window.confirmPaidYes = function confirmPaidYes() {
+      closeConfirmPay();
+      if (typeof refreshUserFromServer === 'function') refreshUserFromServer();
+      showTopRightToast('Проверка оплаты', 'Проверяем статус перевода...');
+    };
+  }
+
+  if (typeof setTournFilter !== 'function') {
+    window.setTournFilter = function setTournFilter(mode) {
+      ['active', 'done'].forEach(k => {
+        const b = document.getElementById('tSeg-' + k);
+        if (b) b.classList.toggle('active', k === mode);
+      });
+    };
+  }
+
+  if (typeof createCustomTournament !== 'function') {
+    window.createCustomTournament = function createCustomTournament() {
+      showTopRightToast('Турниры', 'Управление турнирами доступно через сервер/админку');
+    };
+  }
+
+  syncUI();
   }
 
   function toggleCurrencyDropdown(ev) {
@@ -7271,302 +7568,6 @@ async function confirmCancelWithdraw() {
   }
 
 
-  // ===== SAFE FALLBACK HANDLERS FOR ALL UI BUTTONS =====
-  if (typeof showTopRightToast !== 'function') {
-    window.showTopRightToast = function showTopRightToast(title, msg, isErr) {
-      const toast = document.getElementById('successToast');
-      const strongEl = toast ? toast.querySelector('strong') : null;
-      const msgEl = document.getElementById('toastMessage');
-      if (strongEl && title) strongEl.textContent = title;
-      if (msgEl) msgEl.textContent = msg || '';
-      if (!toast) {
-        alert((title ? title + ': ' : '') + (msg || ''));
-        return;
-      }
-      toast.style.borderColor = isErr ? 'rgba(239,68,68,0.75)' : 'rgba(34,197,94,0.65)';
-      toast.classList.add('show');
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
-    };
-  }
-
-  if (typeof requireAuth !== 'function') {
-    window.requireAuth = function requireAuth(actionLabel) {
-      if (appState && appState.loggedIn) return true;
-      showTopRightToast('Требуется вход', 'Войдите или зарегистрируйтесь (' + (actionLabel || 'ONEX') + ')', true);
-      if (typeof openAuthModal === 'function') openAuthModal('login');
-      return false;
-    };
-  }
-
-  if (typeof syncUI !== 'function') {
-    window.syncUI = function syncUI() {
-      if (typeof syncAuthHeader === 'function') syncAuthHeader();
-      const isUsd = appState && appState.displayCurrency === 'USD';
-      const rate = 74.67;
-      const realRub = Number((appState && appState.realBalance) || 0);
-      const bonusRub = Number((appState && appState.bonusBalance) || 0);
-      const totalRub = realRub + bonusRub;
-      const dispTotal = isUsd ? (totalRub / rate).toFixed(2) : totalRub.toFixed(2);
-      const sym = isUsd ? '$' : '₽';
-
-      const balAmt = document.getElementById('balanceAmount');
-      const balSym = document.getElementById('balCurrSym');
-      const optRub = document.getElementById('currOptRub');
-      const optUsd = document.getElementById('currOptUsd');
-      if (balAmt) balAmt.textContent = dispTotal;
-      if (balSym) balSym.textContent = sym;
-      if (optRub) optRub.classList.toggle('active', !isUsd);
-      if (optUsd) optUsd.classList.toggle('active', isUsd);
-
-      const rTab = document.getElementById('realBalanceTab');
-      const bTab = document.getElementById('bonusBalanceTab');
-      if (rTab) rTab.textContent = realRub.toFixed(2);
-      if (bTab) bTab.textContent = bonusRub.toFixed(2);
-
-      const pMain = document.getElementById('profMainBalance');
-      const pSym = document.getElementById('profBalCurrSym');
-      const pReal = document.getElementById('profRealSub');
-      const pBonus = document.getElementById('profBonusSub');
-      const pNick = document.getElementById('profNicknameDisplay');
-      const pNickInp = document.getElementById('setNickInput');
-      if (pMain) pMain.textContent = dispTotal;
-      if (pSym) pSym.textContent = sym;
-      if (pReal) pReal.textContent = realRub.toFixed(2);
-      if (pBonus) pBonus.textContent = bonusRub.toFixed(2);
-      if (pNick && appState.nickname) pNick.textContent = appState.nickname;
-      if (pNickInp && document.activeElement !== pNickInp && appState.nickname) pNickInp.value = appState.nickname;
-
-      const spinsBadge = document.getElementById('spinsLeftBadge');
-      if (spinsBadge) spinsBadge.textContent = String(Math.max(0, Number((appState && appState.spins) || 0)));
-
-      if (typeof updateRankUI === 'function') updateRankUI();
-      if (typeof updateRealProfileMeta === 'function') updateRealProfileMeta();
-      if (typeof updateNotifBadge === 'function') updateNotifBadge();
-      if (typeof renderProfActiveBonuses === 'function') renderProfActiveBonuses();
-    };
-  }
-
-  if (typeof switchTab !== 'function') {
-    window.switchTab = function switchTab(tabName) {
-      if ((tabName === 'profile' || tabName === 'tournaments') && !requireAuth(tabName === 'profile' ? 'Профиль' : 'Турниры')) {
-        return;
-      }
-      const views = ['home', 'bonuses', 'tournaments', 'profile'];
-      views.forEach(v => {
-        const sec = document.getElementById('view-' + v);
-        if (sec) sec.classList.toggle('active', v === tabName);
-        const navBtn = document.getElementById('nav-' + v);
-        if (navBtn) navBtn.classList.toggle('active', v === tabName);
-      });
-      if (tabName === 'profile') {
-        if (typeof refreshUserFromServer === 'function') refreshUserFromServer();
-        syncUI();
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    };
-  }
-
-  if (typeof switchProfTab !== 'function') {
-    window.switchProfTab = function switchProfTab(subKey) {
-      const tabs = ['account', 'bonuses', 'payments', 'withdraws', 'games', 'settings', 'referrals', 'partners'];
-      tabs.forEach(k => {
-        const b = document.getElementById('ptab-' + k);
-        if (b) b.classList.toggle('active', k === subKey);
-        const v = document.getElementById('pview-' + k);
-        if (v) v.classList.toggle('active', k === subKey);
-      });
-      if (subKey === 'bonuses' && typeof renderProfActiveBonuses === 'function') renderProfActiveBonuses();
-    };
-  }
-
-  if (typeof scrollToEl !== 'function') {
-    window.scrollToEl = function scrollToEl(elId) {
-      const el = document.getElementById(elId);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-  }
-
-  if (typeof toggleAcc !== 'function') {
-    window.toggleAcc = function toggleAcc(btnOrItem) {
-      const item = (btnOrItem && btnOrItem.classList && btnOrItem.classList.contains('acc-item'))
-        ? btnOrItem
-        : (btnOrItem && btnOrItem.closest ? btnOrItem.closest('.acc-item') : null);
-      if (item) item.classList.toggle('open');
-    };
-  }
-
-  if (typeof enterGameGuarded !== 'function') {
-    window.enterGameGuarded = function enterGameGuarded(url, title) {
-      if (!requireAuth(title || 'Игра')) return;
-      try {
-        localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Number(appState.realBalance || 0))));
-      } catch (_) {}
-      window.location.href = url;
-    };
-  }
-
-  if (typeof appendChatMsg !== 'function') {
-    window.appendChatMsg = function appendChatMsg(sender, htmlText) {
-      const box = document.getElementById('chatMessages');
-      if (!box) return;
-      const row = document.createElement('div');
-      row.className = 'msg-row ' + (sender === 'user' ? 'user' : 'bot');
-      const now = new Date();
-      const tm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-      row.innerHTML = `<div class="msg-bubble">${htmlText}</div><div class="msg-time">${tm}</div>`;
-      box.appendChild(row);
-      box.scrollTop = box.scrollHeight;
-    };
-  }
-
-  if (typeof openChat !== 'function') {
-    window.openChat = function openChat() {
-      const bd = document.getElementById('chatBackdrop');
-      if (!bd) return;
-      const box = document.getElementById('chatMessages');
-      if (box && box.childElementCount === 0) {
-        appendChatMsg('bot', 'Привет! Это чат поддержки <b>ONEX</b>. Задай вопрос по пополнению, выводу, вейджеру или партнёрке.');
-      }
-      bd.classList.add('open');
-      if (appState && appState.loggedIn && appState.sessionToken && typeof apiCall === 'function') {
-        apiCall('/api/support/messages').then(d => {
-          if (d && d.ok && Array.isArray(d.messages) && d.messages.length && box) {
-            box.innerHTML = '';
-            d.messages.forEach(m => {
-              appendChatMsg(m.sender === 'user' ? 'user' : 'bot', String(m.message || '').replace(/</g, '&lt;'));
-            });
-          }
-        }).catch(() => {});
-      }
-    };
-  }
-
-  if (typeof closeChat !== 'function') {
-    window.closeChat = function closeChat() {
-      const bd = document.getElementById('chatBackdrop');
-      if (bd) bd.classList.remove('open');
-    };
-  }
-
-  if (typeof sendQuickChat !== 'function') {
-    window.sendQuickChat = function sendQuickChat(text) {
-      if (!text) return;
-      appendChatMsg('user', text);
-      if (appState && appState.loggedIn && appState.sessionToken && typeof apiCall === 'function') {
-        apiCall('/api/support/message', { message: text }).catch(() => {});
-      }
-      setTimeout(() => {
-        appendChatMsg('bot', 'Приняли ваш запрос: «' + text + '». Минимальный депозит — 100 ₽, по всем спорным вопросам пишите сюда ваш ID.');
-      }, 250);
-    };
-  }
-
-  if (typeof handleChatSubmit !== 'function') {
-    window.handleChatSubmit = function handleChatSubmit(ev) {
-      if (ev && ev.preventDefault) ev.preventDefault();
-      const inp = document.getElementById('chatInput');
-      if (!inp) return;
-      const txt = inp.value.trim();
-      if (!txt) return;
-      inp.value = '';
-      sendQuickChat(txt);
-    };
-  }
-
-  if (typeof applyPromoCode !== 'function') {
-    window.applyPromoCode = async function applyPromoCode() {
-      if (!requireAuth('Промокод')) return;
-      const inp = document.getElementById('promoInput');
-      const msgEl = document.getElementById('promoMsg');
-      const code = String((inp && inp.value) || '').trim().toUpperCase();
-      if (!code) {
-        if (msgEl) msgEl.textContent = 'Введите промокод';
-        return;
-      }
-      const r = await apiCall('/api/promo/redeem', { code });
-      if (!r || !r.ok) {
-        const errTxt = (r && r.error) || 'Промокод не найден';
-        if (msgEl) msgEl.textContent = errTxt;
-        showTopRightToast('Промокод', errTxt, true);
-        return;
-      }
-      if (r.user) {
-        appState.realBalance = Number(r.user.realBalance || 0);
-        appState.bonusBalance = Number(r.user.bonusBalance || 0);
-        appState.wagerRequired = Number(r.user.wagerRequired || 0);
-        appState.spins = Number(r.user.spins || appState.spins);
-      }
-      saveState();
-      if (msgEl) msgEl.textContent = r.message || 'Промокод активирован!';
-      showTopRightToast('Промокод', r.message || 'Награда начислена!');
-    };
-  }
-
-  if (typeof saveProfileSettings !== 'function') {
-    window.saveProfileSettings = async function saveProfileSettings() {
-      const inp = document.getElementById('setNickInput');
-      const nick = String((inp && inp.value) || '').trim();
-      if (nick.length < 2) {
-        showTopRightToast('Никнейм', 'Введите ник от 2 символов', true);
-        return;
-      }
-      appState.nickname = nick;
-      if (appState.loggedIn && appState.sessionToken && typeof apiCall === 'function') {
-        await apiCall('/api/profile/update', { nickname: nick });
-      }
-      saveState();
-      showTopRightToast('Сохранено', 'Никнейм обновлён: ' + nick);
-    };
-  }
-
-  if (typeof copySimpleText !== 'function') {
-    window.copySimpleText = function copySimpleText(txt, toastLabel) {
-      if (!txt || txt === '—') return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(String(txt)).catch(() => {});
-      }
-      showTopRightToast(toastLabel || 'Скопировано', String(txt));
-    };
-  }
-
-  if (typeof copyRefLink !== 'function') {
-    window.copyRefLink = function copyRefLink() {
-      const inp = document.getElementById('profRefLinkInput');
-      const val = (inp && inp.value) || window.location.href;
-      copySimpleText(val, 'Ссылка скопирована');
-    };
-  }
-
-  if (typeof closeConfirmPay !== 'function') {
-    window.closeConfirmPay = function closeConfirmPay() {
-      const ov = document.getElementById('confirmPayOverlay');
-      if (ov) ov.classList.remove('open');
-    };
-  }
-
-  if (typeof confirmPaidYes !== 'function') {
-    window.confirmPaidYes = function confirmPaidYes() {
-      closeConfirmPay();
-      if (typeof refreshUserFromServer === 'function') refreshUserFromServer();
-      showTopRightToast('Проверка оплаты', 'Проверяем статус перевода...');
-    };
-  }
-
-  if (typeof setTournFilter !== 'function') {
-    window.setTournFilter = function setTournFilter(mode) {
-      ['active', 'done'].forEach(k => {
-        const b = document.getElementById('tSeg-' + k);
-        if (b) b.classList.toggle('active', k === mode);
-      });
-    };
-  }
-
-  if (typeof createCustomTournament !== 'function') {
-    window.createCustomTournament = function createCustomTournament() {
-      showTopRightToast('Турниры', 'Управление турнирами доступно через сервер/админку');
-    };
-  }
-</script>
+  </script>
 </body>
 </html>
