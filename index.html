@@ -5607,22 +5607,9 @@
 
   function openDepositModal(preselectBonusId) {
     if (!requireAuth('Пополнение')) return;
-    depState.uniqueOffset = rollPayOffset();
-    depState.useUniqueOffset = true;
-    const avail = getAllSelectableBonuses();
-    if (preselectBonusId && avail.some(b => b.id === preselectBonusId)) {
-      depState.selectedBonusId = preselectBonusId;
-      depState.bonusToggle = true;
-      depState.step = 2;
-      const bObj = avail.find(b => b.id === preselectBonusId);
-      depState.amount = Math.max(100, bObj.minDep);
-    } else {
-      depState.step = 1;
-      depState.amount = 500;
-      depState.selectedBonusId = avail.length ? avail[0].id : null;
-    }
-    depState.promoOpen = false;
-    openModal('deposit');
+    const pid = String(appState.publicId || appState.serverId || '');
+    const qs = pid ? ('?player_id=' + encodeURIComponent(pid)) : '';
+    window.location.href = '/pay.html' + qs;
   }
 
   function selectPayMethod(id) {
