@@ -1,4 +1,4 @@
-<!-- ONEX NY v8 -->
+<!-- ONEX NY v9 -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -3121,7 +3121,7 @@
   }
 
 
-  /* ===== WINTER CHEST MODAL (ny_chest.jpg + USER RUNE PILLARS 33-36) ===== */
+  /* ===== WINTER CHEST ROULETTE MODAL (ny_chest + ny_case_arrow + ny_rune_winter + coins) ===== */
   .chest-stage {
     position: relative;
     border-radius: 18px;
@@ -3139,56 +3139,126 @@
     transition: transform 0.25s ease, filter 0.25s ease;
   }
   .chest-stage.opening .chest-hero-img {
-    animation: chestShakeGlow 0.95s ease-in-out;
+    filter: brightness(1.18) saturate(1.12);
   }
-  @keyframes chestShakeGlow {
-    0%   { transform: scale(1) rotate(0deg); filter: brightness(1); }
-    20%  { transform: scale(1.04) rotate(-2deg); filter: brightness(1.25); }
-    40%  { transform: scale(1.06) rotate(2deg); filter: brightness(1.45); }
-    60%  { transform: scale(1.07) rotate(-1.5deg); filter: brightness(1.65); }
-    80%  { transform: scale(1.05) rotate(1.5deg); filter: brightness(1.4); }
-    100% { transform: scale(1) rotate(0deg); filter: brightness(1.1); }
+
+  /* Roulette track */
+  .chest-roulette-wrap {
+    position: relative;
+    margin: 0 0 12px;
+    padding: 24px 0;
+    border-radius: 16px;
+    overflow: hidden;
+    background: linear-gradient(180deg, #060d1c 0%, #0b162e 50%, #060d1c 100%);
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.88), 0 8px 22px rgba(0, 0, 0, 0.58);
   }
-  .chest-pillars-row {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+  .chest-roulette-wrap::before,
+  .chest-roulette-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 36px;
+    z-index: 4;
+    pointer-events: none;
+  }
+  .chest-roulette-wrap::before {
+    left: 0;
+    background: linear-gradient(90deg, rgba(6, 13, 28, 0.96) 0%, rgba(6, 13, 28, 0) 100%);
+  }
+  .chest-roulette-wrap::after {
+    right: 0;
+    background: linear-gradient(270deg, rgba(6, 13, 28, 0.96) 0%, rgba(6, 13, 28, 0) 100%);
+  }
+  .chest-center-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 2px;
+    transform: translateX(-50%);
+    background: linear-gradient(180deg, #38bdf8 0%, #fde047 50%, #38bdf8 100%);
+    box-shadow: 0 0 12px rgba(253, 224, 71, 0.85), 0 0 20px rgba(56, 189, 248, 0.75);
+    z-index: 5;
+    pointer-events: none;
+  }
+  .chest-arrow-img {
+    position: absolute;
+    left: 50%;
+    width: 34px;
+    height: 34px;
+    object-fit: contain;
+    z-index: 6;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 8px rgba(56, 189, 248, 0.75)) drop-shadow(0 0 6px rgba(250, 204, 21, 0.55));
+  }
+  .chest-arrow-img.top {
+    top: 0;
+    transform: translateX(-50%);
+  }
+  .chest-arrow-img.bottom {
+    bottom: 0;
+    transform: translateX(-50%) rotate(180deg);
+  }
+  .chest-roulette-viewport {
+    width: 100%;
+    overflow: hidden;
+  }
+  .chest-roulette-track {
+    display: flex;
     gap: 8px;
-    padding: 10px 10px 12px;
-    background: linear-gradient(180deg, rgba(7, 13, 28, 0.85) 0%, rgba(10, 18, 36, 0.98) 100%);
-    border-top: 1px solid rgba(56, 189, 248, 0.3);
+    will-change: transform;
+    padding: 2px 0;
   }
-  .chest-pillar {
+  .chest-slot {
+    flex: 0 0 92px;
+    width: 92px;
+    border-radius: 12px;
+    padding: 8px 6px 7px;
+    background: linear-gradient(180deg, rgba(16, 28, 52, 0.94) 0%, rgba(8, 14, 28, 0.98) 100%);
+    border: 1.5px solid rgba(56, 189, 248, 0.35);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 5px;
-    padding: 8px 4px 7px;
-    border-radius: 12px;
-    background: linear-gradient(180deg, rgba(16, 28, 52, 0.92) 0%, rgba(8, 14, 28, 0.98) 100%);
-    border: 1px solid rgba(56, 189, 248, 0.42);
-    box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.18), 0 4px 12px rgba(0, 0, 0, 0.45);
+    text-align: center;
   }
-  .chest-stage.opening .chest-pillar {
-    border-color: rgba(253, 224, 71, 0.85);
-    box-shadow: 0 0 16px rgba(250, 204, 21, 0.45);
+  .chest-slot.tier-rune {
+    border-color: #38bdf8;
+    background: linear-gradient(180deg, rgba(14, 116, 144, 0.42) 0%, rgba(8, 18, 38, 0.98) 100%);
+    box-shadow: inset 0 0 14px rgba(56, 189, 248, 0.35);
   }
-  .chest-pillar-rune {
-    width: 46px;
-    height: 46px;
+  .chest-slot.tier-epic {
+    border-color: #f59e0b;
+    background: linear-gradient(180deg, rgba(180, 83, 9, 0.34) 0%, rgba(22, 16, 36, 0.98) 100%);
+    box-shadow: inset 0 0 14px rgba(245, 158, 11, 0.35);
+  }
+  .chest-slot.tier-legend {
+    border-color: #fde047;
+    background: linear-gradient(180deg, rgba(234, 179, 8, 0.42) 0%, rgba(56, 189, 248, 0.22) 55%, rgba(16, 14, 32, 0.98) 100%);
+    box-shadow: inset 0 0 18px rgba(253, 224, 71, 0.45);
+  }
+  .chest-slot img {
+    width: 52px;
+    height: 52px;
     border-radius: 10px;
     object-fit: cover;
-    border: 1.5px solid var(--gold-bright);
-    box-shadow: 0 0 12px rgba(229, 184, 92, 0.38);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: #070d1c;
     display: block;
-    background: #090710;
   }
-  .chest-pillar-name {
-    font-size: 9.5px;
+  .chest-slot span {
+    font-size: 11px;
     font-weight: 800;
-    color: #dbeafe;
-    text-align: center;
+    color: #f1f5f9;
     line-height: 1.15;
+    white-space: nowrap;
   }
+  .chest-slot.tier-rune span { color: #7dd3fc; }
+  .chest-slot.tier-epic span { color: #fcd34d; }
+  .chest-slot.tier-legend span { color: #fef08a; }
+
   .chest-cond-box {
     background: rgba(10, 18, 36, 0.9);
     border: 1px solid rgba(56, 189, 248, 0.38);
@@ -3204,42 +3274,149 @@
     background: rgba(36, 22, 12, 0.55);
     color: #fde68a;
   }
-  .chest-odds-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 7px;
-    margin: 10px 0 14px;
-  }
-  .chest-odd-item {
-    background: var(--bg-elevated);
-    border: 1px solid rgba(56, 189, 248, 0.28);
-    border-radius: 10px;
-    padding: 8px 10px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    font-size: 11.5px;
-  }
-  .chest-odd-item.rare {
-    border-color: rgba(250, 204, 21, 0.52);
-    background: linear-gradient(135deg, rgba(234, 179, 8, 0.14), rgba(20, 18, 36, 0.96));
-  }
-  .chest-odd-item strong { color: #fff; }
-  .chest-odd-item span { color: var(--gold-bright); font-weight: 800; font-size: 11px; }
-  .chest-result-box {
-    background: linear-gradient(135deg, rgba(34, 197, 94, 0.18), rgba(16, 24, 44, 0.96));
-    border: 1.5px solid rgba(74, 222, 128, 0.65);
-    border-radius: 14px;
-    padding: 12px;
-    text-align: center;
-    margin-bottom: 12px;
-  }
-  .chest-result-box strong {
-    display: block;
+
+  /* Contents grid (NO percentages, exact amounts, highlighted big wins) */
+  .chest-contents-title {
     font-family: 'Cinzel', serif;
-    font-size: 18px;
+    font-size: 13.5px;
+    font-weight: 900;
+    color: var(--gold-bright);
+    margin: 12px 0 8px;
+  }
+  .chest-contents-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .chest-drop-card {
+    background: linear-gradient(180deg, rgba(16, 26, 48, 0.94) 0%, rgba(9, 15, 30, 0.98) 100%);
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    border-radius: 12px;
+    padding: 9px 6px 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .chest-drop-card img {
+    width: 48px;
+    height: 48px;
+    border-radius: 10px;
+    object-fit: cover;
+    display: block;
+    background: #070d1c;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  .chest-drop-card strong {
+    font-size: 12px;
+    font-weight: 900;
+    color: #f8fafc;
+    line-height: 1.15;
+  }
+  .chest-drop-card.tier-rune {
+    border: 1.5px solid #38bdf8;
+    background: linear-gradient(155deg, rgba(14, 116, 144, 0.42), rgba(10, 18, 38, 0.98));
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.32);
+  }
+  .chest-drop-card.tier-rune strong { color: #7dd3fc; }
+  .chest-drop-card.tier-epic {
+    border: 1.5px solid #f59e0b;
+    background: linear-gradient(155deg, rgba(217, 119, 6, 0.34), rgba(18, 16, 36, 0.98));
+    box-shadow: 0 0 18px rgba(245, 158, 11, 0.34);
+  }
+  .chest-drop-card.tier-epic strong { color: #fde68a; }
+  .chest-drop-card.tier-legend {
+    border: 1.5px solid #fde047;
+    background: linear-gradient(145deg, rgba(234, 179, 8, 0.42) 0%, rgba(56, 189, 248, 0.25) 55%, rgba(16, 14, 34, 0.98) 100%);
+    box-shadow: 0 0 24px rgba(253, 224, 71, 0.48), inset 0 0 14px rgba(253, 224, 71, 0.24);
+    animation: chestLegendGlow 2.2s ease-in-out infinite;
+  }
+  .chest-drop-card.tier-legend strong { color: #fef08a; font-size: 13px; }
+  @keyframes chestLegendGlow {
+    0%, 100% { box-shadow: 0 0 16px rgba(253, 224, 71, 0.4), inset 0 0 10px rgba(253, 224, 71, 0.2); }
+    50% { box-shadow: 0 0 28px rgba(253, 224, 71, 0.78), inset 0 0 18px rgba(56, 189, 248, 0.35); }
+  }
+
+  /* Mini Win Popup Window */
+  .chest-win-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 7, 16, 0.86);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 3400;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .chest-win-overlay.open { display: flex; }
+  .chest-win-card {
+    width: 100%;
+    max-width: 320px;
+    border-radius: 22px;
+    padding: 22px 18px 18px;
+    text-align: center;
+    background: radial-gradient(circle at 50% 18%, rgba(56, 189, 248, 0.28) 0%, rgba(14, 20, 42, 0.98) 60%, #080d1c 100%);
+    border: 1.5px solid #38bdf8;
+    box-shadow: 0 0 42px rgba(56, 189, 248, 0.45), 0 18px 40px rgba(0, 0, 0, 0.85);
+    animation: popReveal 0.36s var(--ease-smooth);
+  }
+  .chest-win-card.is-big {
+    border-color: #fde047;
+    background: radial-gradient(circle at 50% 18%, rgba(250, 204, 21, 0.34) 0%, rgba(18, 22, 46, 0.98) 62%, #080d1c 100%);
+    box-shadow: 0 0 50px rgba(250, 204, 21, 0.55), 0 18px 40px rgba(0, 0, 0, 0.88);
+  }
+  .chest-win-eyebrow {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.9px;
+    color: #bae6fd;
+    background: rgba(14, 116, 144, 0.38);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    padding: 3px 10px;
+    border-radius: 99px;
+    margin-bottom: 10px;
+  }
+  .chest-win-card.is-big .chest-win-eyebrow {
+    color: #160d02;
+    background: linear-gradient(135deg, #fde047, #f59e0b);
+    border-color: #fef08a;
+  }
+  .chest-win-img {
+    width: 112px;
+    height: 112px;
+    border-radius: 18px;
+    object-fit: cover;
+    margin: 4px auto 12px;
+    display: block;
+    border: 2px solid #38bdf8;
+    box-shadow: 0 0 26px rgba(56, 189, 248, 0.5);
+    background: #070d1c;
+  }
+  .chest-win-card.is-big .chest-win-img {
+    border-color: #fde047;
+    box-shadow: 0 0 32px rgba(250, 204, 21, 0.65);
+  }
+  .chest-win-amount {
+    font-family: 'Cinzel', serif;
+    font-size: 24px;
+    font-weight: 900;
     color: #fde047;
-    margin-bottom: 3px;
+    margin-bottom: 5px;
+    text-shadow: 0 2px 14px rgba(245, 158, 11, 0.5);
+  }
+  .chest-win-sub {
+    font-size: 12.5px;
+    color: #dbeafe;
+    margin-bottom: 16px;
+    line-height: 1.4;
   }
 
 </style>
@@ -3442,8 +3619,8 @@
                 <div class="dual-content">
                   <div class="dual-pill">Депозит от 50 ₽</div>
                   <h4>Зимний сундук ONEX</h4>
-                  <p>Открывай сундук при депозите от 50 ₽ — призы до 500 ₽ и осколки рун!</p>
-                  <span class="mission-mini-tag">От 50 ₽ депозита • До 500 ₽</span>
+                  <p>Открывай сундук при депозите от 50 ₽ — деньги до 500 ₽ и Зимняя руна!</p>
+                  <span class="mission-mini-tag">Деньги до 500 ₽ • Зимняя руна</span>
                 </div>
                 <div class="dual-link">Открыть сундук ▸</div>
               </div>
@@ -4106,6 +4283,11 @@
 <!-- CRAFT REVEAL -->
 <div class="craft-reveal-overlay" id="craftRevealOverlay" onclick="closeCraftReveal()">
   <div class="craft-reveal-card" onclick="event.stopPropagation()" id="craftRevealCard"></div>
+</div>
+
+<!-- WINTER CHEST MINI WIN POPUP -->
+<div class="chest-win-overlay" id="chestWinOverlay" onclick="closeChestWinPopup()">
+  <div class="chest-win-card" id="chestWinCard" onclick="event.stopPropagation()"></div>
 </div>
 
 <script>
@@ -6953,9 +7135,75 @@ async function confirmCancelWithdraw() {
 
 
 
-  // ===== WINTER CHEST ONEX (MIN DEPOSIT 50 RUB + USER RUNE PILLARS 33-36 + LOW 100-500 CHANCE) =====
+  // ===== WINTER CHEST ROULETTE (ONLY WINTER RUNE + EXACT COINS, NO %, WEB AUDIO SOUNDS, MINI WIN POPUP) =====
+  const WINTER_CHEST_ITEMS = [
+    { id: 'rub_5',    type: 'rub',   amount: 5,   label: '5 ₽',         img: 'ny_coin_small',  tier: 'common', weight: 34.0 },
+    { id: 'rub_10',   type: 'rub',   amount: 10,  label: '10 ₽',        img: 'ny_coin_small',  tier: 'common', weight: 26.0 },
+    { id: 'rub_15',   type: 'rub',   amount: 15,  label: '15 ₽',        img: 'ny_coin_small',  tier: 'common', weight: 15.0 },
+    { id: 'rub_25',   type: 'rub',   amount: 25,  label: '25 ₽',        img: 'ny_coin_mid',    tier: 'good',   weight: 10.0 },
+    { id: 'rub_50',   type: 'rub',   amount: 50,  label: '50 ₽',        img: 'ny_coin_mid',    tier: 'good',   weight: 4.0  },
+    { id: 'w_rune',   type: 'rune',  amount: 1,   label: 'Зимняя руна', img: 'ny_rune_winter', tier: 'rune',   weight: 8.5  },
+    { id: 'rub_100',  type: 'rub',   amount: 100, label: '100 ₽',       img: 'ny_coin_big',    tier: 'epic',   weight: 1.5  },
+    { id: 'rub_250',  type: 'rub',   amount: 250, label: '250 ₽',       img: 'ny_coin_big',    tier: 'epic',   weight: 0.7  },
+    { id: 'rub_500',  type: 'rub',   amount: 500, label: '500 ₽',       img: 'ny_coin_big',    tier: 'legend', weight: 0.3  }
+  ];
+
   let winterChestBusy = false;
-  let winterChestLastReward = null;
+  let winterChestAudioCtx = null;
+
+  function getChestAudioCtx() {
+    if (appState.soundEnabled === false) return null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!winterChestAudioCtx) winterChestAudioCtx = new AC();
+      if (winterChestAudioCtx.state === 'suspended') winterChestAudioCtx.resume();
+      return winterChestAudioCtx;
+    } catch (e) { return null; }
+  }
+
+  function playChestTickSound(pitchFactor) {
+    const ctx = getChestAudioCtx();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const baseFreq = 680 + (pitchFactor || 0) * 260;
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.032);
+      gain.gain.setValueAtTime(0.095, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.038);
+    } catch (e) {}
+  }
+
+  function playChestWinSound(isBig) {
+    const ctx = getChestAudioCtx();
+    if (!ctx) return;
+    try {
+      const now = ctx.currentTime;
+      const notes = isBig ? [523.25, 659.25, 783.99, 1046.5, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = isBig ? 'sine' : 'triangle';
+        const t = now + i * 0.075;
+        osc.frequency.setValueAtTime(freq, t);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(isBig ? 0.14 : 0.11, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + (isBig ? 0.48 : 0.34));
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + (isBig ? 0.5 : 0.36));
+      });
+    } catch (e) {}
+  }
 
   function getApprovedDepositTotal() {
     const list = Array.isArray(appState.payments) ? appState.payments : [];
@@ -6984,49 +7232,50 @@ async function confirmCancelWithdraw() {
     return `${h} ч ${String(m).padStart(2, '0')} мин`;
   }
 
-  function rollWinterChestDrop() {
-    // Low chance for 100-500 RUB: 100-250 RUB = 2.0%, 250-500 RUB = 0.5% (total 2.5%)
-    const r = Math.random() * 100;
-    if (r < 52.0) {
-      const val = +(5 + Math.random() * 10).toFixed(2);
-      return { type: 'rub', amount: val, label: `+${val.toFixed(2)} ₽`, tier: 'Обычный приз' };
+  function pickWeightedChestItem() {
+    const total = WINTER_CHEST_ITEMS.reduce((s, it) => s + it.weight, 0);
+    let r = Math.random() * total;
+    for (let i = 0; i < WINTER_CHEST_ITEMS.length; i++) {
+      r -= WINTER_CHEST_ITEMS[i].weight;
+      if (r <= 0) return WINTER_CHEST_ITEMS[i];
     }
-    if (r < 76.0) {
-      return { type: 'shard', amount: 1, label: '+1 Осколок руны', tier: 'Ресурс Алтаря' };
-    }
-    if (r < 91.0) {
-      const val = +(15 + Math.random() * 25).toFixed(2);
-      return { type: 'rub', amount: val, label: `+${val.toFixed(2)} ₽`, tier: 'Хороший приз' };
-    }
-    if (r < 97.5) {
-      const val = +(40 + Math.random() * 59).toFixed(2);
-      return { type: 'rub', amount: val, label: `+${val.toFixed(2)} ₽`, tier: 'Редкий приз' };
-    }
-    if (r < 99.5) {
-      const val = +(100 + Math.random() * 150).toFixed(2);
-      return { type: 'rub', amount: val, label: `+${val.toFixed(2)} ₽`, tier: 'Эпический дроп (100–250 ₽)' };
-    }
-    const val = +(250 + Math.random() * 250).toFixed(2);
-    return { type: 'rub', amount: val, label: `+${val.toFixed(2)} ₽`, tier: 'Легендарный дроп (250–500 ₽)' };
+    return WINTER_CHEST_ITEMS[0];
+  }
+
+  function pickVisualDecoyItem() {
+    // Visual reel includes exciting mix of coins & winter rune for engaging spin
+    const pool = [0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 1, 2, 3, 0];
+    return WINTER_CHEST_ITEMS[pool[Math.floor(Math.random() * pool.length)]];
+  }
+
+  function buildChestSlotHTML(item) {
+    const cls = item.tier === 'rune' ? ' tier-rune' : (item.tier === 'epic' ? ' tier-epic' : (item.tier === 'legend' ? ' tier-legend' : ''));
+    return `
+      <div class="chest-slot${cls}">
+        <img src="${item.img}.jpg" data-base="${item.img}" onerror="tryNextExt(this)" alt="${item.label}">
+        <span>${item.label}</span>
+      </div>
+    `;
   }
 
   function renderWinterChestHTML() {
     const depOk = hasMinChestDeposit();
     const depSum = getApprovedDepositTotal();
     const cdMs = getChestCooldownLeftMs();
-    const pillarsHtml = RUNE_CATALOG.map(r => `
-      <div class="chest-pillar">
-        <img src="${r.img}.jpg" data-base="${r.img}" onerror="tryNextExt(this)" alt="${r.name}" class="chest-pillar-rune">
-        <span class="chest-pillar-name">${r.name.replace('Руна ', '')}</span>
-      </div>
-    `).join('');
 
-    const resultHtml = winterChestLastReward ? `
-      <div class="chest-result-box">
-        <strong>${winterChestLastReward.label}</strong>
-        <span style="font-size:12px;color:#dbeafe;">${winterChestLastReward.tier} — зачислено!</span>
-      </div>
-    ` : '';
+    // Preview idle reel
+    const previewSlots = [];
+    for (let i = 0; i < 14; i++) previewSlots.push(WINTER_CHEST_ITEMS[i % WINTER_CHEST_ITEMS.length]);
+
+    const contentsHtml = WINTER_CHEST_ITEMS.map(item => {
+      const cls = item.tier === 'rune' ? ' tier-rune' : (item.tier === 'epic' ? ' tier-epic' : (item.tier === 'legend' ? ' tier-legend' : ''));
+      return `
+        <div class="chest-drop-card${cls}">
+          <img src="${item.img}.jpg" data-base="${item.img}" onerror="tryNextExt(this)" alt="${item.label}">
+          <strong>${item.label}</strong>
+        </div>
+      `;
+    }).join('');
 
     let actionBtn = '';
     if (!depOk) {
@@ -7040,29 +7289,61 @@ async function confirmCancelWithdraw() {
     return `
       <div class="chest-stage" id="winterChestStage">
         <img src="ny_chest.jpg" data-base="ny_chest" onerror="tryNextExt(this)" alt="Зимний сундук ONEX" class="chest-hero-img">
-        <div class="chest-pillars-row">${pillarsHtml}</div>
       </div>
-      ${resultHtml}
+
+      <div class="chest-roulette-wrap">
+        <img src="ny_case_arrow.png" data-base="ny_case_arrow" onerror="tryNextExt(this)" alt="Указатель" class="chest-arrow-img top">
+        <div class="chest-center-line"></div>
+        <div class="chest-roulette-viewport" id="chestRouletteViewport">
+          <div class="chest-roulette-track" id="chestRouletteTrack">
+            ${previewSlots.map(buildChestSlotHTML).join('')}
+          </div>
+        </div>
+        <img src="ny_case_arrow.png" data-base="ny_case_arrow" onerror="tryNextExt(this)" alt="Указатель" class="chest-arrow-img bottom">
+      </div>
+
       <div class="chest-cond-box ${depOk ? '' : 'locked'}">
         ${depOk
-          ? `<b>Условие выполнено ✓</b> Депозит подтверждён (${depSum.toFixed(0)} ₽). Сундук доступен к открытию раз в 24 часа.`
-          : `<b>Условие открытия:</b> минимальный депозит <b>от 50 ₽</b>. Пополните счёт от 50 ₽, чтобы разблокировать Зимний сундук ONEX.`}
+          ? `<b>Условие выполнено ✓</b> Депозит подтверждён (${depSum.toFixed(0)} ₽). Доступно открытие раз в 24 часа.`
+          : `<b>Условие открытия:</b> минимальный депозит <b>от 50 ₽</b>. Пополните счёт от 50 ₽, чтобы открыть Зимний сундук ONEX.`}
       </div>
-      <div class="chest-odds-grid">
-        <div class="chest-odd-item"><strong>5–15 ₽</strong><span>52%</span></div>
-        <div class="chest-odd-item"><strong>+1 Осколок</strong><span>24%</span></div>
-        <div class="chest-odd-item"><strong>15–40 ₽</strong><span>15%</span></div>
-        <div class="chest-odd-item"><strong>40–99 ₽</strong><span>6.5%</span></div>
-        <div class="chest-odd-item rare"><strong>100–250 ₽</strong><span>2%</span></div>
-        <div class="chest-odd-item rare"><strong>250–500 ₽</strong><span>0.5%</span></div>
-      </div>
+
       ${actionBtn}
+
+      <div class="chest-contents-title">Содержимое кейса</div>
+      <div class="chest-contents-grid">${contentsHtml}</div>
     `;
+  }
+
+  function showChestWinPopup(item) {
+    const overlay = document.getElementById('chestWinOverlay');
+    const card = document.getElementById('chestWinCard');
+    if (!overlay || !card) return;
+    const isBig = item.tier === 'epic' || item.tier === 'legend' || item.tier === 'rune';
+    card.className = 'chest-win-card' + (isBig ? ' is-big' : '');
+    const eyebrow = item.tier === 'legend'
+      ? '✦ Легендарный дроп'
+      : (item.tier === 'epic' ? '✦ Крупный выигрыш' : (item.tier === 'rune' ? '❄ Редкая находка' : '❄ Выпало из сундука'));
+    const subText = item.type === 'rune'
+      ? 'Зимняя руна добавлена в ваш Алтарь Рун (+1 осколок)!'
+      : `Сумма <b>+${item.amount} ₽</b> зачислена на ваш основной баланс!`;
+    card.innerHTML = `
+      <span class="chest-win-eyebrow">${eyebrow}</span>
+      <img src="${item.img}.jpg" data-base="${item.img}" onerror="tryNextExt(this)" alt="${item.label}" class="chest-win-img">
+      <div class="chest-win-amount">${item.type === 'rub' ? ('+' + item.label) : item.label}</div>
+      <div class="chest-win-sub">${subText}</div>
+      <button type="button" class="hero-btn gold-btn" onclick="closeChestWinPopup()">Забрать</button>
+    `;
+    overlay.classList.add('open');
+  }
+
+  function closeChestWinPopup() {
+    const overlay = document.getElementById('chestWinOverlay');
+    if (overlay) overlay.classList.remove('open');
   }
 
   function openWinterChestModal() {
     if (!requireAuth('Зимний сундук ONEX')) return;
-    winterChestLastReward = null;
     document.getElementById('modalTitle').textContent = 'Зимний сундук ONEX';
     document.getElementById('modalBody').innerHTML = renderWinterChestHTML();
     document.getElementById('modalBackdrop').classList.add('open');
@@ -7078,29 +7359,78 @@ async function confirmCancelWithdraw() {
       showTopRightToast('Сундук уже открыт', 'Возвращайтесь через 24 часа', true);
       return;
     }
-    winterChestBusy = true;
-    const stage = document.getElementById('winterChestStage');
+
+    const track = document.getElementById('chestRouletteTrack');
+    const viewport = document.getElementById('chestRouletteViewport');
     const btn = document.getElementById('openChestGoBtn');
+    const stage = document.getElementById('winterChestStage');
+    if (!track || !viewport) return;
+
+    winterChestBusy = true;
+    getChestAudioCtx(); // unlock AudioContext on user gesture
     if (stage) stage.classList.add('opening');
-    if (btn) { btn.disabled = true; btn.textContent = 'Открываем сундук...'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Крутим сундук...'; }
 
-    setTimeout(() => {
-      const drop = rollWinterChestDrop();
-      winterChestLastReward = drop;
-      appState.lastChestOpenTs = Date.now();
-      if (drop.type === 'shard') {
-        appState.spins = Number(appState.spins || 0) + drop.amount;
-      } else {
-        appState.realBalance = +(Number(appState.realBalance || 0) + drop.amount).toFixed(2);
-        appState.totalWon = +(Number(appState.totalWon || 0) + drop.amount).toFixed(2);
+    const winner = pickWeightedChestItem();
+    const TOTAL_SLOTS = 56;
+    const WIN_INDEX = 45;
+    const SLOT_STEP = 100; // 92px card + 8px gap
+    const slots = [];
+    for (let i = 0; i < TOTAL_SLOTS; i++) {
+      slots.push(i === WIN_INDEX ? winner : pickVisualDecoyItem());
+    }
+    track.innerHTML = slots.map(buildChestSlotHTML).join('');
+    track.style.transform = 'translateX(0px)';
+
+    const vpWidth = viewport.clientWidth || 320;
+    const jitter = Math.floor((Math.random() - 0.5) * 44); // natural landing offset inside winning slot
+    const winCenter = WIN_INDEX * SLOT_STEP + 46;
+    const targetX = Math.max(0, winCenter - vpWidth / 2 + jitter);
+    const DURATION = 4600;
+    const startTs = performance.now();
+    let lastTickIdx = -1;
+
+    function animateSpin(now) {
+      const elapsed = now - startTs;
+      const t = Math.min(1, elapsed / DURATION);
+      // Quartic ease-out for crisp realistic deceleration
+      const ease = 1 - Math.pow(1 - t, 4);
+      const curX = targetX * ease;
+      track.style.transform = `translate3d(-${curX.toFixed(2)}px, 0, 0)`;
+
+      const centerPos = curX + vpWidth / 2;
+      const idxUnderArrow = Math.floor(centerPos / SLOT_STEP);
+      if (idxUnderArrow !== lastTickIdx) {
+        lastTickIdx = idxUnderArrow;
+        playChestTickSound(1 - ease);
       }
-      saveState();
-      winterChestBusy = false;
-      document.getElementById('modalBody').innerHTML = renderWinterChestHTML();
-      showTopRightToast('Зимний сундук ONEX', `${drop.label} (${drop.tier})`);
-    }, 950);
-  }
 
+      if (t < 1) {
+        requestAnimationFrame(animateSpin);
+      } else {
+        appState.lastChestOpenTs = Date.now();
+        if (winner.type === 'rune') {
+          appState.spins = Number(appState.spins || 0) + 1;
+        } else {
+          appState.realBalance = +(Number(appState.realBalance || 0) + winner.amount).toFixed(2);
+          appState.totalWon = +(Number(appState.totalWon || 0) + winner.amount).toFixed(2);
+        }
+        saveState();
+        winterChestBusy = false;
+        if (stage) stage.classList.remove('opening');
+        const isBig = winner.tier === 'epic' || winner.tier === 'legend' || winner.tier === 'rune';
+        playChestWinSound(isBig);
+        showChestWinPopup(winner);
+        if (btn) {
+          btn.disabled = true;
+          btn.className = 'hero-btn disabled-btn';
+          btn.textContent = 'Следующее открытие через 24 ч 00 мин';
+        }
+      }
+    }
+
+    requestAnimationFrame(animateSpin);
+  }
 </script>
 </body>
 </html>
