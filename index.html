@@ -3657,6 +3657,63 @@
     text-align: center;
   }
 
+
+  .chest-arrow-svg {
+    position: absolute;
+    left: 50%;
+    width: 30px;
+    height: 24px;
+    z-index: 6;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 8px rgba(56, 189, 248, 0.85)) drop-shadow(0 0 6px rgba(250, 204, 21, 0.65));
+  }
+  .chest-arrow-svg.top {
+    top: 1px;
+    transform: translateX(-50%);
+  }
+  .chest-arrow-svg.bottom {
+    bottom: 1px;
+    transform: translateX(-50%) rotate(180deg);
+  }
+  .chest-count-pill {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(6, 12, 26, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.6);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #e0f2fe;
+    z-index: 3;
+    backdrop-filter: blur(6px);
+  }
+  .chest-count-pill .pill-dot.has-case {
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+    box-shadow: 0 0 10px rgba(34, 197, 94, 0.75);
+  }
+  .chest-count-pill .pill-dot.no-case {
+    background: #475569;
+  }
+  .chest-cond-small {
+    margin: 7px 2px 12px;
+    text-align: center;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: #cbd5e1;
+  }
+  .chest-cond-small b {
+    color: #fde68a;
+  }
+  .chest-roulette-wrap.show-spin {
+    display: block !important;
+    animation: fadeInView 0.28s var(--ease-smooth);
+  }
+
 </style>
 </head>
 <body>
@@ -3855,7 +3912,7 @@
               <div class="dual-card" onclick="openWinterChestModal()">
                 <img src="ny_chest.jpg" data-base="ny_chest" onerror="tryNextExt(this)" alt="Зимний сундук" class="dual-bg">
                 <div class="dual-content">
-                  <div class="dual-pill">Депозит от 50 ₽</div>
+                  <div class="dual-pill">Кейсов готово <span class="pill-dot" id="chestCountBadge">0</span></div>
                   <h4>Зимний сундук ONEX</h4>
                   <p>Открывай сундук при депозите от 50 ₽ — деньги до 500 ₽ и Зимняя руна!</p>
                   <span class="mission-mini-tag">Деньги до 500 ₽ • Зимняя руна</span>
@@ -5073,6 +5130,12 @@
     if (pNickIn) pNickIn.value = appState.nickname;
     const sp = document.getElementById('spinsLeftBadge');
     if (sp) sp.textContent = appState.spins;
+    const chBadge = document.getElementById('chestCountBadge');
+    if (chBadge) {
+      const chCnt = typeof getAvailableWinterChests === 'function' ? getAvailableWinterChests() : 0;
+      chBadge.textContent = String(chCnt);
+      chBadge.style.background = chCnt > 0 ? 'linear-gradient(135deg, #22c55e, #16a34a)' : '#475569';
+    }
     const stT = document.getElementById('statTournCount');
     if (stT) stT.textContent = String(TOURNAMENTS_DATA.filter(t => t.status === 'active').length + appState.joinedTournaments.length);
 
@@ -7541,31 +7604,32 @@ async function confirmCancelWithdraw() {
     } catch (e) {}
   }
 
-  function getApprovedDepositTotal() {
+  function getTodayMskPrefix() {
+    const m = getMskNow();
+    const p = n => String(n).padStart(2, '0');
+    return `${p(m.getUTCDate())}.${p(m.getUTCMonth() + 1)}.${String(m.getUTCFullYear()).slice(-2)}`;
+  }
+
+  function getTodayApprovedDepositTotal() {
+    const todayPrefix = getTodayMskPrefix();
     const list = Array.isArray(appState.payments) ? appState.payments : [];
-    const sumOk = list
-      .filter(p => p.status === 'ok')
+    const sumToday = list
+      .filter(p => p.status === 'ok' && String(p.date || '').startsWith(todayPrefix))
       .reduce((acc, p) => acc + Number(p.amount || 0), 0);
-    if (sumOk >= 50) return sumOk;
-    if (appState.missions && appState.missions.depDone) return Math.max(sumOk, 100);
-    return sumOk;
+    if (sumToday >= 50) return sumToday;
+    if (appState.missions && appState.missions.depDone && appState.missions.date === getMskDateKey()) {
+      return Math.max(sumToday, 100);
+    }
+    return sumToday;
   }
 
-  function hasMinChestDeposit() {
-    return getApprovedDepositTotal() >= 50;
+  function hasOpenedChestToday() {
+    return String(appState.lastChestOpenDate || '') === getMskDateKey();
   }
 
-  function getChestCooldownLeftMs() {
-    const last = Number(appState.lastChestOpenTs || 0);
-    if (!last) return 0;
-    return Math.max(0, (last + 24 * 3600 * 1000) - Date.now());
-  }
-
-  function formatChestCooldown(ms) {
-    const totalSec = Math.ceil(ms / 1000);
-    const h = Math.floor(totalSec / 3600);
-    const m = Math.floor((totalSec % 3600) / 60);
-    return `${h} ч ${String(m).padStart(2, '0')} мин`;
+  function getAvailableWinterChests() {
+    if (hasOpenedChestToday()) return 0;
+    return getTodayApprovedDepositTotal() >= 50 ? 1 : 0;
   }
 
   function pickWeightedChestItem() {
@@ -7579,7 +7643,6 @@ async function confirmCancelWithdraw() {
   }
 
   function pickVisualDecoyItem() {
-    // Visual reel includes exciting mix of coins & winter rune for engaging spin
     const pool = [0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 1, 2, 3, 0];
     return WINTER_CHEST_ITEMS[pool[Math.floor(Math.random() * pool.length)]];
   }
@@ -7594,14 +7657,24 @@ async function confirmCancelWithdraw() {
     `;
   }
 
-  function renderWinterChestHTML() {
-    const depOk = hasMinChestDeposit();
-    const depSum = getApprovedDepositTotal();
-    const cdMs = getChestCooldownLeftMs();
+  function getChestArrowSvg(posClass) {
+    return `
+      <svg class="chest-arrow-svg ${posClass}" viewBox="0 0 36 28" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="nyArrGrad_${posClass}" x1="18" y1="0" x2="18" y2="28" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#fde047"/>
+            <stop offset="55%" stop-color="#38bdf8"/>
+            <stop offset="100%" stop-color="#0284c7"/>
+          </linearGradient>
+        </defs>
+        <path d="M18 27L3 5H12.5L18 12.5L23.5 5H33L18 27Z" fill="url(#nyArrGrad_${posClass})" stroke="#e0f2fe" stroke-width="1.6" stroke-linejoin="round"/>
+      </svg>
+    `;
+  }
 
-    // Preview idle reel
-    const previewSlots = [];
-    for (let i = 0; i < 14; i++) previewSlots.push(WINTER_CHEST_ITEMS[i % WINTER_CHEST_ITEMS.length]);
+  function renderWinterChestHTML() {
+    const casesAvail = getAvailableWinterChests();
+    const openedToday = hasOpenedChestToday();
 
     const contentsHtml = WINTER_CHEST_ITEMS.map(item => {
       const cls = item.tier === 'rune' ? ' tier-rune' : (item.tier === 'epic' ? ' tier-epic' : (item.tier === 'legend' ? ' tier-legend' : ''));
@@ -7614,37 +7687,39 @@ async function confirmCancelWithdraw() {
     }).join('');
 
     let actionBtn = '';
-    if (!depOk) {
-      actionBtn = `<button type="button" class="hero-btn gold-btn" onclick="openDepositModal()">Пополнить от 50 ₽</button>`;
-    } else if (cdMs > 0) {
-      actionBtn = `<button type="button" class="hero-btn disabled-btn" disabled>Следующее открытие через ${formatChestCooldown(cdMs)}</button>`;
+    if (casesAvail > 0) {
+      actionBtn = `<button type="button" class="hero-btn gold-btn" id="openChestGoBtn" onclick="spinWinterChest()">Открыть</button>`;
+    } else if (openedToday) {
+      actionBtn = `<button type="button" class="hero-btn disabled-btn" id="openChestGoBtn" disabled>Открыть</button>`;
     } else {
-      actionBtn = `<button type="button" class="hero-btn gold-btn" id="openChestGoBtn" onclick="spinWinterChest()">Открыть Зимний сундук</button>`;
+      actionBtn = `<button type="button" class="hero-btn gold-btn" id="openChestGoBtn" onclick="openDepositModal()">Открыть</button>`;
     }
+
+    const condNote = openedToday
+      ? `Вы уже открыли кейс сегодня. Сделайте депозит от <b>50 ₽</b> завтра, чтобы открыть новый кейс.`
+      : (casesAvail > 0
+          ? `Условие выполнено ✓ Доступен <b>1 кейс</b> на сегодня.`
+          : `Сделайте депозит от <b>50 ₽</b> — депозит от 50 ₽ нужно делать каждый день, чтобы открыть этот кейс.`);
 
     return `
       <div class="chest-stage" id="winterChestStage">
+        <div class="chest-count-pill">
+          Кейсов <span class="pill-dot ${casesAvail > 0 ? 'has-case' : 'no-case'}" id="modalChestCountDot">${casesAvail}</span>
+        </div>
         <img src="ny_chest.jpg" data-base="ny_chest" onerror="tryNextExt(this)" alt="Зимний сундук ONEX" class="chest-hero-img">
       </div>
 
-      <div class="chest-roulette-wrap">
-        <img src="ny_case_arrow.png" data-base="ny_case_arrow" onerror="tryNextExt(this)" alt="Указатель" class="chest-arrow-img top">
+      <div class="chest-roulette-wrap" id="chestRouletteWrap" style="display:none;">
+        ${getChestArrowSvg('top')}
         <div class="chest-center-line"></div>
         <div class="chest-roulette-viewport" id="chestRouletteViewport">
-          <div class="chest-roulette-track" id="chestRouletteTrack">
-            ${previewSlots.map(buildChestSlotHTML).join('')}
-          </div>
+          <div class="chest-roulette-track" id="chestRouletteTrack"></div>
         </div>
-        <img src="ny_case_arrow.png" data-base="ny_case_arrow" onerror="tryNextExt(this)" alt="Указатель" class="chest-arrow-img bottom">
-      </div>
-
-      <div class="chest-cond-box ${depOk ? '' : 'locked'}">
-        ${depOk
-          ? `<b>Условие выполнено ✓</b> Депозит подтверждён (${depSum.toFixed(0)} ₽). Доступно открытие раз в 24 часа.`
-          : `<b>Условие открытия:</b> минимальный депозит <b>от 50 ₽</b>. Пополните счёт от 50 ₽, чтобы открыть Зимний сундук ONEX.`}
+        ${getChestArrowSvg('bottom')}
       </div>
 
       ${actionBtn}
+      <div class="chest-cond-small">${condNote}</div>
 
       <div class="chest-contents-title">Содержимое кейса</div>
       <div class="chest-contents-grid">${contentsHtml}</div>
@@ -7661,7 +7736,7 @@ async function confirmCancelWithdraw() {
       ? '✦ Легендарный дроп'
       : (item.tier === 'epic' ? '✦ Крупный выигрыш' : (item.tier === 'rune' ? '❄ Редкая находка' : '❄ Выпало из сундука'));
     const subText = item.type === 'rune'
-      ? 'Зимняя руна добавлена в ваш Алтарь Рун (+1 осколок)!'
+      ? 'Зимняя руна добавлена на 5-й столб Алтаря Рун!'
       : `Сумма <b>+${item.amount} ₽</b> зачислена на ваш основной баланс!`;
     card.innerHTML = `
       <span class="chest-win-eyebrow">${eyebrow}</span>
@@ -7687,30 +7762,33 @@ async function confirmCancelWithdraw() {
 
   function spinWinterChest() {
     if (winterChestBusy) return;
-    if (!hasMinChestDeposit()) {
-      showTopRightToast('Нужен депозит от 50 ₽', 'Пополните баланс минимум на 50 ₽ для открытия сундука', true);
-      return;
-    }
-    if (getChestCooldownLeftMs() > 0) {
-      showTopRightToast('Сундук уже открыт', 'Возвращайтесь через 24 часа', true);
+    if (getAvailableWinterChests() <= 0) {
+      if (hasOpenedChestToday()) {
+        showTopRightToast('Кейс уже открыт', 'Возвращайтесь завтра и сделайте депозит от 50 ₽', true);
+      } else {
+        showTopRightToast('Нужен депозит от 50 ₽', 'Сделайте депозит от 50 ₽ сегодня, чтобы открыть кейс', true);
+        openDepositModal();
+      }
       return;
     }
 
+    const wrap = document.getElementById('chestRouletteWrap');
     const track = document.getElementById('chestRouletteTrack');
     const viewport = document.getElementById('chestRouletteViewport');
     const btn = document.getElementById('openChestGoBtn');
     const stage = document.getElementById('winterChestStage');
-    if (!track || !viewport) return;
+    if (!track || !viewport || !wrap) return;
 
     winterChestBusy = true;
-    getChestAudioCtx(); // unlock AudioContext on user gesture
+    getChestAudioCtx();
+    wrap.classList.add('show-spin');
     if (stage) stage.classList.add('opening');
-    if (btn) { btn.disabled = true; btn.textContent = 'Крутим сундук...'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Открываем...'; }
 
     const winner = pickWeightedChestItem();
     const TOTAL_SLOTS = 56;
     const WIN_INDEX = 45;
-    const SLOT_STEP = 100; // 92px card + 8px gap
+    const SLOT_STEP = 100;
     const slots = [];
     for (let i = 0; i < TOTAL_SLOTS; i++) {
       slots.push(i === WIN_INDEX ? winner : pickVisualDecoyItem());
@@ -7719,7 +7797,7 @@ async function confirmCancelWithdraw() {
     track.style.transform = 'translateX(0px)';
 
     const vpWidth = viewport.clientWidth || 320;
-    const jitter = Math.floor((Math.random() - 0.5) * 44); // natural landing offset inside winning slot
+    const jitter = Math.floor((Math.random() - 0.5) * 44);
     const winCenter = WIN_INDEX * SLOT_STEP + 46;
     const targetX = Math.max(0, winCenter - vpWidth / 2 + jitter);
     const DURATION = 4600;
@@ -7729,7 +7807,6 @@ async function confirmCancelWithdraw() {
     function animateSpin(now) {
       const elapsed = now - startTs;
       const t = Math.min(1, elapsed / DURATION);
-      // Quartic ease-out for crisp realistic deceleration
       const ease = 1 - Math.pow(1 - t, 4);
       const curX = targetX * ease;
       track.style.transform = `translate3d(-${curX.toFixed(2)}px, 0, 0)`;
@@ -7744,6 +7821,7 @@ async function confirmCancelWithdraw() {
       if (t < 1) {
         requestAnimationFrame(animateSpin);
       } else {
+        appState.lastChestOpenDate = getMskDateKey();
         appState.lastChestOpenTs = Date.now();
         if (winner.type === 'rune') {
           const rc = getRuneCounts();
@@ -7763,13 +7841,15 @@ async function confirmCancelWithdraw() {
         saveState();
         winterChestBusy = false;
         if (stage) stage.classList.remove('opening');
+        const dot = document.getElementById('modalChestCountDot');
+        if (dot) { dot.textContent = '0'; dot.className = 'pill-dot no-case'; }
         const isBig = winner.tier === 'epic' || winner.tier === 'legend' || winner.tier === 'rune';
         playChestWinSound(isBig);
         showChestWinPopup(winner);
         if (btn) {
           btn.disabled = true;
           btn.className = 'hero-btn disabled-btn';
-          btn.textContent = 'Следующее открытие через 24 ч 00 мин';
+          btn.textContent = 'Открыть';
         }
       }
     }
