@@ -72,6 +72,57 @@ async function notifyAdminTg(text) {
   } catch (e) {}
 }
 
+function normalizeBankName(method, bankName) {
+  const raw = String(bankName || method || 'ВТБ').trim();
+  const low = raw.toLowerCase();
+  if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт')) return 'Крипта BSC USDT';
+  if (low.includes('т-банк') || low.includes('tbank') || low.includes('t-bank') || low.includes('тиньк')) return 'Т-Банк';
+  if (low.includes('ozon') || low.includes('озон')) return 'OZON Банк';
+  if (low.includes('сбп') || low.includes('sbp')) return 'СБП';
+  if (low.includes('втб') || low.includes('vtb')) return 'ВТБ';
+  return raw || 'ВТБ';
+}
+
+function formatDepositTgHtml(u, tx, opts = {}) {
+  const isCrypto = Boolean(opts.isCrypto);
+  const unit = isCrypto ? '$' : '₽';
+  const bankLabel = opts.bankLabel || tx.method || 'ВТБ';
+  const bonusRub = Number(opts.bonusRub || 0);
+  const oid = opts.orderId || tx.id;
+  const pubId = makeDistinctPublicId(u.id);
+  return (
+    `💳 <b>НОВАЯ ЗАЯВКА НА ПОПОЛНЕНИЕ</b>\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `👤 <b>Игрок:</b> ${u.username} (ID: <code>${pubId}</code>)\n` +
+    `🏦 <b>Банк / Метод:</b> ${bankLabel}\n` +
+    `💰 <b>Сумма к оплате:</b> <code>${Number(tx.amount || 0).toFixed(2)} ${unit}</code>\n` +
+    (bonusRub > 0 ? `🎁 <b>Бонус:</b> +${bonusRub.toFixed(2)} ₽\n` : '') +
+    `🆔 <b>Заявка:</b> <code>${oid}</code>\n` +
+    `🕒 <b>Время (МСК):</b> ${tx.created_at || nowFormatted()}`
+  );
+}
+
+function formatWithdrawTgHtml(u, tx, opts = {}) {
+  const bankLabel = opts.bankLabel || tx.method || 'ВТБ';
+  const pubId = makeDistinctPublicId(u.id);
+  const reqAmt = Number(opts.requestedAmt || tx.amount || 0);
+  const fee = Number(opts.fee || 0);
+  const feePct = Number(opts.feePct || 0);
+  const payoutAmt = Number(tx.amount || 0);
+  const wallet = opts.wallet || '';
+  return (
+    `💸 <b>НОВАЯ ЗАЯВКА НА ВЫВОД</b>\n` +
+    `━━━━━━━━━━━━━━━━━━━━\n` +
+    `👤 <b>Игрок:</b> ${u.username} (ID: <code>${pubId}</code>)\n` +
+    `🏦 <b>Банк / Метод:</b> ${bankLabel}\n` +
+    `💳 <b>Реквизиты:</b> <code>${wallet}</code>\n` +
+    `📥 <b>Запрошено:</b> ${reqAmt.toFixed(2)} ₽\n` +
+    `📉 <b>Комиссия (${feePct}%):</b> -${fee.toFixed(2)} ₽\n` +
+    `✅ <b>К выплате:</b> <code>${payoutAmt.toFixed(2)} ₽</code>\n` +
+    `🕒 <b>Время (МСК):</b> ${tx.created_at || nowFormatted()}`
+  );
+}
+
 // ===== MSK TIME HELPERS =====
 function getMskDate() {
   return new Date(Date.now() + 3 * 3600 * 1000);
@@ -1524,9 +1575,9 @@ app.get('/api/big-wins', async (req, res) => {
 // ===== DEPOSIT & WITHDRAW =====
 app.post('/api/deposit-request', requireUser, async (req, res) => {
   try {
-    const { method, amount, bonusRub, bonusId, promoCode, orderId } = req.body || {};
+    const { method, bankName, amount, bonusRub, bonusId, promoCode, orderId } = req.body || {};
     const amt = Number(amount || 0);
-    const mStr = String(method || 'VTB');
+    const mStr = normalizeBankName(method, bankName);
     const isCrypto = mStr.toLowerCase().includes('usdt') || mStr.toLowerCase().includes('крипт') || mStr.toLowerCase().includes('bsc');
     if (isCrypto) {
       if (amt < 2) return res.status(400).json({ ok: false, error: 'Минимальное пополнение в BSC USDT — 2$' });
@@ -1566,13 +1617,13 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
     const oid = orderId || String(Date.now()).slice(-8);
     const insertedTxRows = await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
-      VALUES (${u.id}, ${u.username}, 'deposit', ${mStr}, ${amt}, 'pending', ${JSON.stringify({ orderId: oid, bonusRub: finalBonusRub, promo: promoNote })}, ${nowFormatted()})
+      VALUES (${u.id}, ${u.username}, 'deposit', ${mStr}, ${amt}, 'pending', ${JSON.stringify({ orderId: oid, bankName: mStr, bonusRub: finalBonusRub, bonusId: bonusId || '', promo: promoNote })}, ${nowFormatted()})
       RETURNING *
     `;
     if (insertedTxRows[0]) {
       await sendDepositAlertToBot(sql, insertedTxRows[0]);
     } else {
-      notifyAdminTg(`💰 <b>Новая заявка на ПОПОЛНЕНИЕ</b>\nИгрок: <b>${u.username}</b> (ID ${u.id})\nСумма: <b>${amt} ${isCrypto ? '$' : '₽'}</b> (${mStr})\nБонус: ${finalBonusRub} ₽`);
+      notifyAdminTg(formatDepositTgHtml(u, { id: oid, method: mStr, amount: amt, created_at: nowFormatted() }, { isCrypto, bankLabel: mStr, bonusRub: finalBonusRub, orderId: oid }));
     }
     res.json({ ok: true, message: 'Заявка на пополнение отправлена на проверку' });
   } catch (err) {
@@ -1602,14 +1653,13 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
       }
       feeRate = 0.07;
     } else {
-      const allowedBanks = ['ВТБ', 'OZON'];
-      const chosenBank = allowedBanks.includes(String(bankName || '').toUpperCase()) ? String(bankName).toUpperCase() : 'ВТБ';
+      const chosenBank = normalizeBankName(mStr, bankName);
       const digitsOnly = cleanWallet.replace(/[\s\-]/g, '');
       if (!/^\d{16}$/.test(digitsOnly)) {
-        return res.status(400).json({ ok: false, error: 'Некорректный номер карты! Введите ровно 16 цифр карты ВТБ или OZON Банка.' });
+        return res.status(400).json({ ok: false, error: 'Некорректный номер карты! Введите ровно 16 цифр карты.' });
       }
       if (amt < 1000 || amt > 20000) {
-        return res.status(400).json({ ok: false, error: 'Вывод на карту (ВТБ / OZON): от 1 000 ₽ до 20 000 ₽' });
+        return res.status(400).json({ ok: false, error: 'Вывод на карту: от 1 000 ₽ до 20 000 ₽' });
       }
       walletFormatted = `${chosenBank} • ${digitsOnly.replace(/(\d{4})(?=\d)/g, '$1 ')}`;
     }
@@ -1622,15 +1672,16 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
     const feePctLabel = Math.round(feeRate * 100);
     const detailsWithFee = `${walletFormatted} | Комиссия ${feePctLabel}%: -${fee.toFixed(2)} ₽ | К выплате: ${payoutAmt.toFixed(2)} ₽`;
 
+    const wdBankLabel = isCrypto ? 'Крипта BSC USDT' : normalizeBankName(mStr, bankName);
     const wdRows = await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
-      VALUES (${req.user.id}, ${req.user.username}, 'withdraw', ${mStr}, ${payoutAmt}, 'pending', ${detailsWithFee}, ${nowFormatted()})
+      VALUES (${req.user.id}, ${req.user.username}, 'withdraw', ${wdBankLabel}, ${payoutAmt}, 'pending', ${detailsWithFee}, ${nowFormatted()})
       RETURNING *
     `;
     if (wdRows[0]) {
       await sendTxAlertToBot(sql, wdRows[0]);
     } else {
-      notifyAdminTg(`💸 <b>Новая заявка на ВЫВОД</b>\nИгрок: <b>${req.user.username}</b> (ID ${req.user.id})\nЗапрошено: <b>${amt.toFixed(2)} ₽</b> • Комиссия ${feePctLabel}%: <b>-${fee.toFixed(2)} ₽</b> • К выплате: <b>${payoutAmt.toFixed(2)} ₽</b> (${mStr})\nРеквизиты: <code>${walletFormatted}</code>`);
+      notifyAdminTg(formatWithdrawTgHtml(req.user, { method: wdBankLabel, amount: payoutAmt, created_at: nowFormatted() }, { bankLabel: wdBankLabel, requestedAmt: amt, fee, feePct: feePctLabel, wallet: walletFormatted }));
     }
     res.json({ ok: true, fee, feePct: feePctLabel, payoutAmount: payoutAmt, user: formatUserPayload(spent.user) });
   } catch (err) {
