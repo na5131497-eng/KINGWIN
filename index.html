@@ -6179,6 +6179,725 @@ async function confirmCancelWithdraw() {
     );
   }
 
+  function closeCraftReveal() {
+    const el = document.getElementById('craftRevealOverlay');
+    if (el) el.classList.remove('open');
+  }
+
+  const RANK_TIERS = [
+    { name: 'Послушник', minXp: 0, nextXp: 10000, img: '29', perk: 'Кэшбэк 2% (вейджер x15)' },
+    { name: 'Страж Теней', minXp: 10000, nextXp: 35000, img: '30', perk: 'Кэшбэк 3% (вейджер x15)' },
+    { name: 'Рыцарь Бездны', minXp: 35000, nextXp: 100000, img: '31', perk: 'Кэшбэк 5% (вейджер x15)' },
+    { name: 'Владыка ONEX', minXp: 100000, nextXp: 100000, img: '32', perk: 'Кэшбэк 7% (вейджер x15)' }
+  ];
+
+  function getCurrentRankInfo(xpVal) {
+    const xp = Math.max(0, Number(xpVal || 0));
+    let idx = 0;
+    for (let i = 0; i < RANK_TIERS.length; i++) {
+      if (xp >= RANK_TIERS[i].minXp) idx = i;
+    }
+    const tier = RANK_TIERS[idx];
+    const nextTier = RANK_TIERS[idx + 1] || null;
+    const pct = nextTier
+      ? Math.min(100, Math.max(0, Math.round(((xp - tier.minXp) / (nextTier.minXp - tier.minXp)) * 100)))
+      : 100;
+    return { idx, tier, nextTier, xp, pct };
+  }
+
+  function updateRankUI() {
+    const info = getCurrentRankInfo(appState.xp);
+    const nameEl = document.getElementById('profRankName');
+    const fillEl = document.getElementById('profXpFill');
+    const curEl = document.getElementById('profXpCur');
+    const nextEl = document.getElementById('profXpNext');
+    const lgImg = document.getElementById('profRankEmblemLg');
+    const miniImg = document.getElementById('profAvatarRankImg');
+    if (nameEl) nameEl.textContent = info.tier.name;
+    if (fillEl) fillEl.style.width = info.pct + '%';
+    if (curEl) curEl.textContent = info.xp.toLocaleString('ru-RU') + ' XP';
+    if (nextEl) nextEl.textContent = info.nextTier ? (info.nextTier.minXp.toLocaleString('ru-RU') + ' XP') : 'MAX';
+    if (lgImg && lgImg.getAttribute('data-base') !== info.tier.img) {
+      lgImg.setAttribute('data-base', info.tier.img);
+      lgImg.src = info.tier.img + '.jpg';
+    }
+    if (miniImg && miniImg.getAttribute('data-base') !== info.tier.img) {
+      miniImg.setAttribute('data-base', info.tier.img);
+      miniImg.src = info.tier.img + '.jpg';
+    }
+  }
+
+  const ADVENT_REWARDS_UI = [
+    { day: 1, img: '33', label: '+3 ₽ бонус (x20)', runeName: 'Руна Огня' },
+    { day: 2, img: '34', label: '+1 Осколок руны', runeName: 'Руна Тени' },
+    { day: 3, img: '35', label: '+5 ₽ бонус (x20)', runeName: 'Руна Крови' },
+    { day: 4, img: '36', label: '+1 Осколок руны', runeName: 'Руна Бездны' },
+    { day: 5, img: '34', label: '+10 ₽ бонус (x20)', runeName: 'Руна Тени' },
+    { day: 6, img: '35', label: '+2 Осколка рун', runeName: 'Руна Крови' },
+    { day: 7, img: '36', label: '+20 ₽ бонус (x20)', runeName: 'Руна Бездны' }
+  ];
+
+  function getActiveAdventDay() {
+    const todayKey = getMskDateKey();
+    const claimedToday = String(appState.adventLastDate || '') === todayKey;
+    const streak = Number(appState.adventStreak || 0);
+    const curCycleDone = streak % 7;
+    const activeDay = claimedToday ? (streak === 0 ? 1 : ((streak - 1) % 7) + 1) : (curCycleDone + 1);
+    return { todayKey, claimedToday, curCycleDone, activeDay };
+  }
+
+  function renderAdventModalHTML() {
+    const { claimedToday, curCycleDone, activeDay } = getActiveAdventDay();
+    return `
+      <p style="margin-bottom:10px;color:#dfd6f0;">Семидневный календарь наград Ордена. Денежные подарки зачисляются на бонусный счёт с вейджером <b>x20</b> (финальный 7-й день — <b>+20 ₽</b>). Обновление в <b>00:00 МСК</b>.</p>
+      <div class="advent-grid">
+        ${ADVENT_REWARDS_UI.map(r => {
+          const isDone = claimedToday ? (r.day <= activeDay) : (r.day <= curCycleDone);
+          const isToday = !claimedToday && r.day === activeDay;
+          const cls = `advent-day-card ${r.day === 7 ? 'day7' : ''} ${isDone ? 'done' : ''} ${isToday ? 'today' : ''}`;
+          const stText = isDone ? 'Получено ✓' : (isToday ? 'Доступно сегодня' : (r.day > activeDay ? 'Ждёт дня ' + r.day : 'Пройдено'));
+          return `
+            <div class="${cls}">
+              <span class="advent-day-num">День ${r.day} • ${r.runeName}</span>
+              <img src="${r.img}.jpg" data-base="${r.img}" onerror="tryNextExt(this)" alt="${r.runeName}" class="advent-rune-thumb">
+              <div class="advent-day-val">${r.label}</div>
+              <div class="advent-day-st">${stText}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      ${claimedToday
+        ? `<button class="hero-btn disabled-btn" disabled>Подарок за сегодня получен ✓</button>`
+        : `<button class="hero-btn gold-btn" onclick="claimAdventDay(${activeDay})">Забрать награду (День ${activeDay})</button>`}
+    `;
+  }
+
+  function openAdventModal() {
+    if (!requireAuth('Адвент-календарь')) return;
+    document.getElementById('modalTitle').textContent = '7-дневный Адвент ONEX';
+    document.getElementById('modalBody').innerHTML = renderAdventModalHTML();
+    document.getElementById('modalBackdrop').classList.add('open');
+  }
+
+  async function claimAdventDay(dayNum) {
+    if (!requireAuth('Адвент-календарь')) return;
+    const { todayKey, claimedToday, activeDay } = getActiveAdventDay();
+    const targetDay = Number(dayNum || activeDay);
+    if (claimedToday) {
+      showTopRightToast('Уже получено', 'Возвращайтесь завтра в 00:00 МСК', true);
+      return;
+    }
+    if (targetDay !== activeDay) {
+      showTopRightToast('Недоступно', `Сейчас можно открыть только День ${activeDay}`, true);
+      return;
+    }
+    if (!appState.sessionToken) {
+      showTopRightToast('Требуется вход', 'Войдите в аккаунт для получения награды', true);
+      return;
+    }
+    const d = await apiCall('/api/advent/claim', { day: targetDay });
+    if (!d || !d.ok) {
+      showTopRightToast('Адвент', (d && d.error) || 'Не удалось получить подарок', true);
+      return;
+    }
+    if (d.user) {
+      appState.bonusBalance = Number(d.user.bonusBalance || 0);
+      appState.wagerRequired = Number(d.user.wagerRequired || 0);
+      appState.spins = Number(d.user.spins || 0);
+      appState.adventStreak = Number(d.user.adventStreak || 0);
+      appState.adventLastDate = d.user.adventLastDate || todayKey;
+    }
+    saveState();
+    document.getElementById('modalBody').innerHTML = renderAdventModalHTML();
+    showTopRightToast(`День ${d.day} открыт!`, d.reward ? d.reward.label : 'Награда начислена');
+  }
+
+  function renderMissionCard(key, title, desc, cur, target, rewardTxt, claimed) {
+    const clamped = Math.min(target, Math.max(0, Number(cur || 0)));
+    const pct = Math.round((clamped / target) * 100);
+    const isReady = clamped >= target && !claimed;
+    return `
+      <div class="mission-card-v2 ${isReady ? 'ready' : ''}">
+        <div class="mission-top-row">
+          <div>
+            <strong>${title}</strong>
+            <span>${desc}</span>
+          </div>
+          <span class="mission-reward">${rewardTxt}</span>
+        </div>
+        <div class="mission-prog-track"><div class="mission-prog-fill" style="width:${pct}%;"></div></div>
+        <div class="mission-foot-row">
+          <span>Прогресс: <b style="color:#fff;">${clamped} / ${target}</b> (${pct}%)</span>
+          ${claimed
+            ? `<span style="color:#4ade80;font-weight:800;">Получено ✓</span>`
+            : (isReady
+                ? `<button type="button" class="mission-claim-btn" onclick="claimMission('${key}')">Забрать</button>`
+                : `<span>В процессе</span>`)}
+        </div>
+      </div>
+    `;
+  }
+
+  async function claimMission(key) {
+    if (!requireAuth('Миссии')) return;
+    if (appState.sessionToken) {
+      const r = await apiCall('/api/missions/claim', { missionKey: key });
+      if (!r || !r.ok) {
+        showTopRightToast('Миссия', (r && r.error) || 'Не удалось забрать награду', true);
+        return;
+      }
+      if (r.user) {
+        appState.realBalance = Number(r.user.realBalance || 0);
+        appState.spins = Number(r.user.spins || 0);
+        appState.missions = r.user.missions || appState.missions;
+      }
+      saveState();
+      document.getElementById('modalBody').innerHTML = MODALS.missions.html();
+      showTopRightToast('Награда получена!', `+${Number(r.rewardRub || 0).toFixed(2)} ₽ и +${r.rewardSpins || 1} осколок`);
+      return;
+    }
+    const m = appState.missions || {};
+    const table = { crash: [10, 'crashClaimed'], miner: [7, 'minerClaimed'], deposit: [10, 'depClaimed'] };
+    if (!table[key]) return;
+    m[table[key][1]] = true;
+    appState.bonusBalance = +(Number(appState.bonusBalance || 0) + table[key][0]).toFixed(2);
+    appState.wagerRequired = +(Number(appState.wagerRequired || 0) + table[key][0] * 10).toFixed(2);
+    appState.spins = Number(appState.spins || 0) + 1;
+    saveState();
+    document.getElementById('modalBody').innerHTML = MODALS.missions.html();
+    showTopRightToast('Награда зачислена на бонус!', `+${table[key][0].toFixed(2)} ₽ (вейджер x10) и +1 осколок`);
+  }
+
+  const MODALS = {
+    missions: {
+      title: 'Награды за миссии',
+      html: () => {
+        const m = appState.missions || { crashBets: 0, crashDone: false, crashClaimed: false, minerRounds: 0, minerDone: false, minerClaimed: false, depDone: false, depClaimed: false };
+        return `
+          <img src="13.jpg" data-base="13" onerror="tryNextExt(this)" class="race-banner-img" alt="Награды за миссии">
+          ${renderMissionCard('crash', 'Испытание Бездны', '10 ставок в Бездне (Краш) • Вейджер x10', m.crashBets || 0, 10, '+10 ₽ бонус (x10) • 1 осколок', Boolean(m.crashClaimed))}
+          ${renderMissionCard('miner', 'Страницы Гримуара', '5 раундов в Гримуаре • Вейджер x10', m.minerRounds || 0, 5, '+7 ₽ бонус (x10) • 1 осколок', Boolean(m.minerClaimed))}
+          ${renderMissionCard('deposit', 'Дар сокровищницы', 'Пополнение от 100 ₽ • Вейджер x10', m.depDone ? 1 : 0, 1, '+10 ₽ бонус (x10) • 1 осколок', Boolean(m.depClaimed))}
+          <button class="hero-btn gold-btn" onclick="openModal('altar')">Открыть Алтарь Рун</button>
+        `;
+      }
+    },
+    ranks: {
+      title: 'Ранги Ордена ONEX',
+      html: () => {
+        const info = getCurrentRankInfo(appState.xp);
+        return RANK_TIERS.map((t, i) => `
+          <div class="rank-tier-row ${i === info.idx ? 'current' : ''}">
+            <img src="${t.img}.jpg" data-base="${t.img}" onerror="tryNextExt(this)" alt="${t.name}" class="rank-tier-img">
+            <div class="rank-tier-info">
+              <strong>${i + 1}. ${t.name} (${t.minXp.toLocaleString('ru-RU')} XP)${i === info.idx ? ' • Текущий' : ''}</strong>
+              <span>${t.perk}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+    },
+    bonus_rules: {
+      title: 'Бонусные условия и кэшбэк',
+      html: () => `
+        <h4>1. Бонусный баланс и вейджер</h4>
+        <p>Бонусные рубли зачисляются на отдельный <b>Бонусный счёт</b>. Для Адвент-календаря действует вейджер <b>x20</b> (до 20 ₽ в 7-й день), для кэшбэка — <b>x15</b>, для миссий — <b>x10</b>.</p>
+        <h4>2. Ежедневные предложения и Реферальная программа</h4>
+        <p>Предложения обновляются каждый день в <b>00:00 МСК</b>. Реферал засчитывается и активирует подарки <b>только после минимального депозита от 50 ₽ или 2$</b>.</p>
+        <h4>3. Как работает кэшбэк</h4>
+        <p>Кэшбэк начисляется на бонусный баланс с вейджером <b>x15</b> и зависит от твоего ранга (от <b>2% до 7%</b>). Прогресс отыгрыша, остаток и кнопку отмены бонуса всегда можно посмотреть в <b>Профиль → Бонусы</b>.</p>
+      `
+    },
+    terms: {
+      title: 'Общие положения и условия',
+      html: () => `
+        <h4>1. Возраст и допуск</h4>
+        <p>Платформа <b>ONEX</b> предназначена исключительно для совершеннолетних пользователей (<b>18+</b>). Регистрируясь и делая ставки, игрок подтверждает дееспособность и соблюдение правил площадки.</p>
+        <h4>2. Учётная запись и баланс</h4>
+        <p>Основной и бонусный балансы ведутся раздельно. Все игровые ходы и расчёты фиксируются на стороне сервера. Запрещены мультиаккаунты, попытки обхода лимитов и злоупотребление бонусами.</p>
+        <h4>3. Выплаты и споры</h4>
+        <p>Заявки на вывод проверяются перед отправкой. При любых спорных ситуациях обращайтесь в чат «Поддержка ONEX» с указанием ID аккаунта.</p>
+      `
+    },
+    responsible: {
+      title: 'Ответственная игра',
+      html: () => `
+        <h4>Игра — это развлечение, а не способ заработка</h4>
+        <p>Относитесь к играм ONEX как к досугу. Заранее определяйте сумму, которую готовы потратить без ущерба для бюджета, и не пытайтесь отыграться любой ценой.</p>
+        <h4>Полезные правила контроля</h4>
+        <p>• Делайте регулярные перерывы и следите за временем сессии.<br>• Не играйте в состоянии усталости или сильных эмоций.<br>• Используйте лимит ставки и при необходимости обратитесь в поддержку для блокировки аккаунта.</p>
+      `
+    },
+    bugs_exploits: {
+      title: 'Баги и лазейки',
+      html: () => `
+        <h4>Аннулирование выигрышей при багах и лазейках</h4>
+        <p>Мы вправе аннулировать вам выигрыш из-за нахождения багов. Если вы используете лазейки, выигрыш будет аннулирован полностью, а возвращён только начальный депозит.</p>
+        <p style="margin-top:10px;">Спасибо за понимание — это связано с тем, что мы только открылись.</p>
+      `
+    },
+    privacy: {
+      title: 'Политика конфиденциальности',
+      html: () => `
+        <h4>Какие данные обрабатываются</h4>
+        <p>Для работы аккаунта и истории операций сохраняются данные профиля (логин/почта, никнейм, ID, история ставок, пополнений и выводов, а также технические метаданные сессии для защиты от злоупотреблений).</p>
+        <h4>Защита и передача данных</h4>
+        <p>Пароли хранятся в хэшированном виде. Мы не передаём персональные данные третьим лицам без законных оснований, кроме случаев обработки платежей и требований безопасности.</p>
+      `
+    },
+    aml: {
+      title: 'AML Policy (Противодействие отмыванию средств)',
+      html: () => `
+        <h4>Контроль операций</h4>
+        <p>Платформа ONEX придерживается принципов противодействия отмыванию средств и мошенническим операциям. Пополнение и вывод должны совершаться самим владельцем аккаунта с собственных реквизитов.</p>
+        <h4>Ограничения при нарушениях</h4>
+        <p>При выявлении подозрительной активности, транзитных переводов без игровой активности или попыток подмены данных вывод средств может быть приостановлен до выяснения обстоятельств.</p>
+      `
+    },
+    kyc: {
+      title: 'KYC Policy (Верификация личности)',
+      html: () => `
+        <h4>Когда требуется проверка</h4>
+        <p>В стандартном режиме игра доступна после входа в аккаунт, однако при крупных выводах, смене реквизитов или спорных операциях служба безопасности может запросить подтверждение личности и принадлежности платёжного средства.</p>
+        <h4>Сроки и конфиденциальность</h4>
+        <p>Запрошенные сведения используются только для проверки безопасности аккаунта и защиты средств игрока от несанкционированного доступа.</p>
+      `
+    }
+  };
+
+  function openModal(key) {
+    const backdrop = document.getElementById('modalBackdrop');
+    const titleEl = document.getElementById('modalTitle');
+    const bodyEl = document.getElementById('modalBody');
+    if (key === 'deposit') refreshDepositView();
+    else if (key === 'withdraw') { titleEl.textContent = 'Вывод средств'; bodyEl.innerHTML = renderWithdrawHTML(); }
+    else if (key === 'altar') { if (!requireAuth('Алтарь Рун')) return; titleEl.textContent = 'Алтарь Рун ONEX'; bodyEl.innerHTML = renderAltarHTML(); }
+    else if (MODALS[key]) { if ((key === 'missions' || key === 'advent') && !requireAuth(MODALS[key].title)) return; titleEl.textContent = MODALS[key].title; bodyEl.innerHTML = MODALS[key].html(); }
+    backdrop.classList.add('open');
+  }
+  function closeModal() { clearTimeout(depState.loaderTimeout); document.getElementById('modalBackdrop').classList.remove('open'); }
+
+  let heroAutoTimer = null;
+  function goToHeroSlide(index) {
+    const tr = document.getElementById('heroTrack');
+    const dots = document.querySelectorAll('#heroDots .hero-dot');
+    if (!tr || !dots.length) return;
+    const total = dots.length;
+    const target = ((index % total) + total) % total;
+    tr.scrollTo({ left: target * tr.clientWidth, behavior: 'smooth' });
+    dots.forEach((d, i) => d.classList.toggle('active', i === target));
+    resetHeroAutoSlide();
+  }
+  function slideHero(dir) {
+    const tr = document.getElementById('heroTrack');
+    if (!tr) return;
+    const cur = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
+    goToHeroSlide(cur + dir);
+  }
+  function updateHeroDots() {
+    const tr = document.getElementById('heroTrack');
+    const dots = document.querySelectorAll('#heroDots .hero-dot');
+    if (!tr || !dots.length) return;
+    const idx = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
+    dots.forEach((d, i) => d.classList.toggle('active', i === idx));
+  }
+  function resetHeroAutoSlide() {
+    clearInterval(heroAutoTimer);
+    heroAutoTimer = setInterval(() => {
+      const tr = document.getElementById('heroTrack');
+      const dots = document.querySelectorAll('#heroDots .hero-dot');
+      if (!tr || !dots.length || tr.clientWidth <= 0) return;
+      const cur = Math.round(tr.scrollLeft / Math.max(1, tr.clientWidth));
+      const next = (cur + 1) % dots.length;
+      tr.scrollTo({ left: next * tr.clientWidth, behavior: 'smooth' });
+      dots.forEach((d, i) => d.classList.toggle('active', i === next));
+    }, 8000);
+  }
+  (function initHeroAutoSlider() {
+    const tr = document.getElementById('heroTrack');
+    if (tr) {
+      tr.addEventListener('touchstart', () => clearInterval(heroAutoTimer), { passive: true });
+      tr.addEventListener('touchend', () => resetHeroAutoSlide(), { passive: true });
+      tr.addEventListener('pointerdown', () => clearInterval(heroAutoTimer), { passive: true });
+      tr.addEventListener('pointerup', () => resetHeroAutoSlide(), { passive: true });
+    }
+    resetHeroAutoSlide();
+  })();
+
+  function syncAuthHeader() {
+    const authBtns = document.getElementById('topAuthBtns');
+    const walletPill = document.getElementById('topWalletPill');
+    if (!authBtns || !walletPill) return;
+    authBtns.style.display = appState.loggedIn ? 'none' : 'flex';
+    walletPill.style.display = appState.loggedIn ? 'flex' : 'none';
+  }
+
+  let regBonusEnabled = true;
+
+  function toggleRegBonusBanner() {
+    regBonusEnabled = !regBonusEnabled;
+    const card = document.getElementById('regBonusBannerCard');
+    const pill = document.getElementById('regBonusPill');
+    if (card) {
+      card.style.opacity = regBonusEnabled ? '1' : '0.55';
+      card.style.filter = regBonusEnabled ? 'none' : 'grayscale(0.75)';
+    }
+    if (pill) {
+      pill.textContent = regBonusEnabled ? 'Выбран' : 'Нажмите чтобы выбрать';
+    }
+  }
+
+  function openAuthModal(mode) {
+    const titleEl = document.getElementById('modalTitle');
+    const bodyEl = document.getElementById('modalBody');
+    const isReg = mode === 'register';
+    titleEl.textContent = isReg ? 'Регистрация' : 'Вход';
+
+    const regBannerHtml = isReg ? `
+      <div class="auth-banner-card" id="regBonusBannerCard" onclick="toggleRegBonusBanner()">
+        <img src="2.jpg" data-base="2" onerror="tryNextExt(this)" alt="Бонус при регистрации" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.28;z-index:0;pointer-events:none;">
+        <div style="position:relative;z-index:1;">
+          <div class="auth-banner-top">
+            <span style="font-size:11px;font-weight:700;color:#e6dff5;">Бонус при регистрации</span>
+            <span class="auth-banner-pill" id="regBonusPill">${regBonusEnabled ? 'Выбран' : 'Нажмите чтобы выбрать'}</span>
+          </div>
+          <div class="auth-banner-title">+100% к первому депозиту от 100 рублей</div>
+          <div class="auth-banner-sub">Активируется на странице пополнения при депозите от 100 ₽${localStorage.getItem('onex_ref_id') ? '<br><b style="color:#4ade80;">+ Подарок по реф-ссылке: +10 ₽ (x15) и +1 осколок после первого депозита от 50 ₽ / 2$!</b>' : ''}</div>
+        </div>
+      </div>
+    ` : '';
+
+    const switchHtml = isReg
+      ? `<div class="auth-switch-link">Уже есть аккаунт? <button type="button" onclick="openAuthModal('login')">Войти по паролю</button></div>`
+      : `<div class="auth-switch-link">Нет аккаунта? <button type="button" onclick="openAuthModal('register')">Зарегистрироваться</button></div>`;
+
+    if (isReg) {
+      bodyEl.innerHTML = `
+        ${regBannerHtml}
+        <label class="set-field-label">Почта</label>
+        <input type="email" class="set-input" id="authLoginInput" placeholder="name@mail.com" autocomplete="email">
+        <label class="set-field-label">Ник</label>
+        <input type="text" class="set-input" id="authNickInput" placeholder="Ваш никнейм" autocomplete="nickname">
+        <label class="set-field-label">Пароль</label>
+        <input type="password" class="set-input" id="authPassInput" placeholder="Пароль (от 4 символов)" autocomplete="new-password">
+        <label class="set-field-label">Повтор пароля</label>
+        <input type="password" class="set-input" id="authPassRepeatInput" placeholder="Повторите пароль" autocomplete="new-password">
+        <button type="button" class="hero-btn gold-btn" onclick="submitDirectRegister()">Зарегистрироваться</button>
+        ${switchHtml}
+      `;
+    } else {
+      bodyEl.innerHTML = `
+        <label class="set-field-label">Почта</label>
+        <input type="email" class="set-input" id="authLoginInput" placeholder="name@gmail.com" autocomplete="email">
+        <label class="set-field-label">Пароль</label>
+        <input type="password" class="set-input" id="authPassInput" placeholder="Ваш пароль" autocomplete="current-password">
+        <button type="button" class="hero-btn gold-btn" onclick="submitAuth('login')">Войти</button>
+        ${switchHtml}
+      `;
+    }
+    document.getElementById('modalBackdrop').classList.add('open');
+  }
+
+  function logoutUser() {
+    personalCashbackAmount = 0;
+    appState = Object.assign({}, DEFAULT_STATE, {
+      realBalance: 0,
+      bonusBalance: 0,
+      wagerRequired: 0,
+      wagerProgress: 0,
+      xp: 0,
+      gamesPlayed: 0,
+      totalWon: 0,
+      referralsCount: 0,
+      refEarned: 0,
+      lastCashbackDate: '',
+      payments: [],
+      withdrawals: [],
+      notifications: [],
+      loggedIn: false,
+      sessionToken: ''
+    });
+    saveState();
+    updateCashbackUI();
+    switchTab('home');
+    showTopRightToast('Выход выполнен', 'Вы вышли из аккаунта');
+  }
+
+  function renderProfActiveBonuses() {
+    const box = document.getElementById('profActiveBonusesList');
+    if (!box) return;
+    const bonusBal = Number(appState.bonusBalance || 0);
+    const wReq = Number(appState.wagerRequired || 0);
+    const wProg = Number(appState.wagerProgress || 0);
+    const wLeft = Math.max(0, +(wReq - wProg).toFixed(2));
+    const list = appState.activeBonuses || [];
+
+    if (bonusBal <= 0 && wReq <= 0 && !list.length) {
+      box.innerHTML = `<div class="prof-card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">Активных бонусов и вейджеров нет.</div>`;
+      return;
+    }
+
+    const wagerPct = wReq > 0 ? Math.min(100, Math.max(0, Math.round((wProg / wReq) * 100))) : 0;
+    const wagerCard = (bonusBal > 0 || wReq > 0) ? `
+      <div class="prof-bonus-hero-card">
+        <img src="16.jpg" data-base="16" onerror="tryNextExt(this)" alt="Бонус ONEX" class="pb-bg">
+        <div class="pb-inner">
+          <div class="pb-top">
+            <span class="pb-badge">Активный бонус</span>
+            <button type="button" class="btn-cancel-bonus" onclick="cancelAllBonuses()">Отказаться от бонуса</button>
+          </div>
+          <div class="pb-amount">${bonusBal.toFixed(2)} ₽</div>
+          <div class="pb-bar-row">
+            <div class="pb-bar-track"><div class="pb-bar-fill" style="width:${wagerPct}%;"></div></div>
+            <strong style="font-size:12px;color:var(--gold-bright);min-width:34px;text-align:right;">${wagerPct}%</strong>
+          </div>
+          <div class="pb-bar-meta">
+            <span>Отыграно: <b style="color:#fff;">${wProg.toFixed(2)} ₽</b></span>
+            <span>Осталось: <b style="color:var(--gold-bright);">${wLeft.toFixed(2)} ₽</b></span>
+          </div>
+        </div>
+      </div>
+    ` : '';
+
+    const itemsHtml = list.map(b => `
+      <div class="prof-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div>
+          <strong style="display:block;font-size:13.5px;color:var(--gold-bright);">${b.title}</strong>
+          <span style="font-size:12px;color:#fff;">Сумма: <b>${b.amount} ₽</b> • Вейджер: <b>${b.wager || 'x2'}</b></span>
+        </div>
+        <button class="btn-cancel-bonus" onclick="cancelActiveBonus('${b.uid}')">Отменить</button>
+      </div>
+    `).join('');
+
+    box.innerHTML = wagerCard + itemsHtml;
+  }
+
+  async function cancelAllBonuses() {
+    if (appState.sessionToken) {
+      const r = await apiCall('/api/bonuses/cancel', {});
+      if (r && r.ok && r.user) {
+        appState.bonusBalance = Number(r.user.bonusBalance || 0);
+        appState.wagerRequired = Number(r.user.wagerRequired || 0);
+        appState.wagerProgress = Number(r.user.wagerProgress || 0);
+      }
+    }
+    appState.bonusBalance = 0;
+    appState.wagerRequired = 0;
+    appState.wagerProgress = 0;
+    appState.activeBonuses = [];
+    saveState();
+    showTopRightToast('Бонус отменён', 'Бонусный баланс и вейджер обнулены');
+  }
+
+  function cancelActiveBonus(uid) {
+    const idx = (appState.activeBonuses || []).findIndex(b => b.uid === uid);
+    if (idx === -1) return;
+    const item = appState.activeBonuses[idx];
+    appState.activeBonuses.splice(idx, 1);
+    appState.bonusBalance = Math.max(0, Number(appState.bonusBalance || 0) - Number(item.amount || 0));
+    if (!appState.activeBonuses.length) {
+      appState.wagerRequired = 0;
+      appState.wagerProgress = 0;
+    }
+    saveState();
+    showTopRightToast('Бонус отменён', 'Отменено: ' + item.title);
+  }
+
+  function getMskNow() { return new Date(Date.now() + 3 * 3600 * 1000); }
+  function getMskDateKey() {
+    const m = getMskNow();
+    const p = n => String(n).padStart(2, '0');
+    return `${m.getUTCFullYear()}-${p(m.getUTCMonth() + 1)}-${p(m.getUTCDate())}`;
+  }
+  let personalCashbackAmount = 0;
+
+  function getAccumulatedCashback() {
+    return Math.max(0, Number(personalCashbackAmount || 0));
+  }
+
+  async function syncPersonalCashback() {
+    if (!appState.loggedIn || !appState.sessionToken) {
+      personalCashbackAmount = 0;
+      updateCashbackUI();
+      return;
+    }
+    const d = await apiCall('/api/cashback/status');
+    if (d && d.ok) {
+      personalCashbackAmount = Math.max(0, Number(d.amount || 0));
+      if (d.claimedToday) {
+        appState.lastCashbackDate = getMskDateKey();
+      }
+      updateCashbackUI();
+    }
+  }
+
+  function updateCashbackUI() {
+    const btn = document.getElementById('claimCashbackBtn');
+    const pill = document.getElementById('cashbackAmountPill');
+    const acc = getAccumulatedCashback();
+    if (pill) pill.textContent = `Ваш кэшбэк: ${acc.toFixed(2)} ₽`;
+    if (btn) {
+      const claimedToday = appState.lastCashbackDate === getMskDateKey();
+      btn.textContent = claimedToday ? 'Получено ✓' : 'Забрать';
+      btn.disabled = claimedToday || acc <= 0;
+    }
+  }
+
+  async function claimMondayCashback() {
+    if (!requireAuth('Кэшбэк')) return;
+    if (!appState.sessionToken) {
+      showTopRightToast('Требуется вход', 'Войдите в аккаунт для получения кэшбэка', true);
+      return;
+    }
+    const r = await apiCall('/api/cashback/claim', {});
+    if (!r || !r.ok || !r.user) {
+      showTopRightToast('Кэшбэк недоступен', (r && r.error) || 'Забрать кэшбэк можно только в понедельник по МСК', true);
+      return;
+    }
+    personalCashbackAmount = 0;
+    appState.bonusBalance = Number(r.user.bonusBalance || 0);
+    appState.wagerRequired = Number(r.user.wagerRequired || 0);
+    appState.wagerProgress = Number(r.user.wagerProgress || 0);
+    appState.lastCashbackDate = r.user.lastCashbackDate || getMskDateKey();
+    appState.activeBonuses = [{ uid: 'cb_' + Date.now(), title: 'Кэшбэк (вейджер x15)', amount: Number(r.amount || 0), wager: 'x15', date: getDateNowStr() }];
+    saveState();
+    showTopRightToast('Кэшбэк начислен', `+${Number(r.amount || 0).toFixed(2)} ₽ на бонусный баланс (вейджер x15)`);
+  }
+
+  async function claimRealAdvent() {
+    if (!requireAuth('Адвент-календарь')) return;
+    const todayKey = getMskDateKey();
+    if (appState.sessionToken) {
+      try {
+        const res = await fetch('/api/advent/claim', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-session-token': appState.sessionToken }
+        });
+        const d = await res.json();
+        if (d && d.ok && d.user) {
+          appState.bonusBalance = Number(d.user.bonusBalance || 0);
+          appState.spins = Number(d.user.spins || 0);
+          appState.adventStreak = Number(d.user.adventStreak || 0);
+          appState.adventLastDate = todayKey;
+        }
+      } catch (e) {}
+    }
+    appState.adventLastDate = todayKey;
+    saveState();
+    openDepositModal('daily10');
+  }
+
+  async function apiCall(url, payload) {
+    try {
+      const headers = { 'x-session-token': appState.sessionToken || '' };
+      if (payload) headers['Content-Type'] = 'application/json';
+      const opts = payload ? { method: 'POST', headers, body: JSON.stringify(payload) } : { method: 'GET', headers };
+      const res = await fetch(url, opts);
+      return await res.json().catch(() => null);
+    } catch (e) { return null; }
+  }
+
+  async function submitDirectRegister() {
+    const emailVal = (document.getElementById('authLoginInput').value || '').trim().toLowerCase();
+    const nickVal = (document.getElementById('authNickInput').value || '').trim();
+    const pass = (document.getElementById('authPassInput').value || '').trim();
+    const repPass = (document.getElementById('authPassRepeatInput').value || '').trim();
+    if (!emailVal || !emailVal.includes('@')) {
+      showTopRightToast('Ошибка почты', 'Введите корректную почту', true);
+      return;
+    }
+    if (nickVal.length < 2) {
+      showTopRightToast('Ошибка ника', 'Введите ник (от 2 символов)', true);
+      return;
+    }
+    if (pass.length < 4) {
+      showTopRightToast('Слабый пароль', 'Пароль должен быть от 4 символов', true);
+      return;
+    }
+    if (pass !== repPass) {
+      showTopRightToast('Ошибка пароля', 'Пароли не совпадают', true);
+      return;
+    }
+    const refId = localStorage.getItem('onex_ref_id') || null;
+    const apiRes = await apiCall('/api/auth/register-direct', {
+      email: emailVal,
+      nickname: nickVal,
+      password: pass,
+      repeatPassword: repPass,
+      refId,
+      claimRegBonus: Boolean(regBonusEnabled)
+    });
+    if (!apiRes || !apiRes.ok || !apiRes.user) {
+      showTopRightToast('Ошибка регистрации', (apiRes && apiRes.error) || 'Ошибка регистрации', true);
+      return;
+    }
+    appState.serverId = apiRes.user.id;
+    appState.publicId = apiRes.user.publicId;
+    appState.sessionToken = apiRes.user.sessionToken || '';
+    appState.nickname = nickVal;
+    appState.email = emailVal;
+    appState.savedEmail = emailVal;
+    appState.realBalance = 0;
+    appState.bonusBalance = 0;
+    appState.wagerRequired = 0;
+    appState.wagerProgress = 0;
+    appState.xp = 0;
+    appState.spins = 0;
+    appState.gamesPlayed = 0;
+    appState.totalWon = 0;
+    appState.referralsCount = 0;
+    appState.refEarned = 0;
+    appState.loggedIn = true;
+    saveState();
+    closeModal();
+    openDepositModal();
+  }
+
+  async function submitAuth(mode) {
+    const emailVal = (document.getElementById('authLoginInput').value || '').trim().toLowerCase();
+    const pass = (document.getElementById('authPassInput').value || '').trim();
+    if (!emailVal || !emailVal.includes('@')) {
+      showTopRightToast('Ошибка входа', 'Укажите корректную почту', true);
+      return;
+    }
+    if (pass.length < 4) {
+      showTopRightToast('Ошибка входа', 'Укажите пароль (от 4 символов)', true);
+      return;
+    }
+    const apiRes = await apiCall('/api/auth', {
+      mode: 'login',
+      email: emailVal,
+      username: emailVal,
+      password: pass
+    });
+    if (apiRes && apiRes.ok && apiRes.user) {
+      appState.savedEmail = emailVal;
+      appState.serverId = apiRes.user.id;
+      appState.publicId = apiRes.user.publicId;
+      appState.sessionToken = apiRes.user.sessionToken || '';
+      appState.nickname = apiRes.user.nickname;
+      appState.realBalance = apiRes.user.realBalance;
+      appState.bonusBalance = apiRes.user.bonusBalance;
+      appState.wagerRequired = apiRes.user.wagerRequired || 0;
+      appState.wagerProgress = apiRes.user.wagerProgress || 0;
+      appState.xp = apiRes.user.xp;
+      appState.spins = apiRes.user.spins;
+      appState.runeCounts = apiRes.user.runeCounts;
+      appState.gamesPlayed = apiRes.user.gamesPlayed || 0;
+      appState.totalWon = apiRes.user.totalWon || 0;
+      appState.referralsCount = apiRes.user.referralsCount || 0;
+      appState.refEarned = apiRes.user.refEarned || 0;
+      appState.partnerPct = apiRes.user.partnerPct || 0;
+      appState.missions = apiRes.user.missions || appState.missions;
+      appState.loggedIn = true;
+      saveState();
+      closeModal();
+      showTopRightToast('Готово', 'Вы вошли как ' + appState.nickname);
+      return;
+    }
+    showTopRightToast('Ошибка входа', (apiRes && apiRes.error) || 'Ошибка авторизации', true);
+  }
+
   function openPartnerBotCheck() {
     if (!requireAuth('ONEX Partners')) return;
     const rInfo = getCurrentRankInfo(appState.xp);
