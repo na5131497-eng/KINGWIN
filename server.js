@@ -1842,9 +1842,9 @@ app.post('/api/payments/create', async (req, res) => {
     }
 
     const amount = Number(String(body.amount ?? '').replace(',', '.'));
-    const minAmount = currency === 'RUB' ? 100 : 1;
-    if (!Number.isFinite(amount) || amount < minAmount || amount > 10000000) {
-      const msg = currency === 'RUB' ? 'Сумма должна быть не менее 100 ₽' : 'Сумма должна быть не менее 1 USDT';
+    const minAmount = 100;
+    if (!Number.isFinite(amount) || amount < minAmount || amount > 150000) {
+      const msg = 'Минимальный депозит во всех способах пополнения — 100 ₽';
       return res.status(400).json({ status: 'error', ok: false, message: msg, error: msg });
     }
 
