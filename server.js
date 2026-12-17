@@ -262,6 +262,7 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS missions_state TEXT NOT NULL DEFAULT '{}'`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reg_ip TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_qualified INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS rune_winter INTEGER NOT NULL DEFAULT 0`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS cashback_claimed_weeks (
@@ -511,7 +512,8 @@ function formatUserPayload(u, includeToken = false) {
       fire: Number(u.rune_fire || 0),
       shadow: Number(u.rune_shadow || 0),
       blood: Number(u.rune_blood || 0),
-      abyss: Number(u.rune_abyss || 0)
+      abyss: Number(u.rune_abyss || 0),
+      winter: Number(u.rune_winter || 0)
     },
     gamesPlayed: Number(u.games_played || 0),
     totalWon: Number(u.total_won || 0),
@@ -2452,22 +2454,46 @@ app.post('/api/runes/craft', requireUser, async (req, res) => {
   }
 });
 
+app.post('/api/runes/add-winter', requireUser, async (req, res) => {
+  try {
+    const updatedRows = await sql`
+      UPDATE users SET rune_winter = rune_winter + 1 WHERE id = ${req.user.id} RETURNING *
+    `;
+    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка начисления Зимней руны' });
+  }
+});
+
 app.post('/api/runes/ritual', requireUser, async (req, res) => {
   try {
     const u = req.user;
-    if (u.rune_fire < 1 || u.rune_shadow < 1 || u.rune_blood < 1 || u.rune_abyss < 1) {
-      return res.status(400).json({ ok: false, error: 'Нужны все 4 руны для Ритуала' });
+    const mode = String((req.body && req.body.mode) || '4') === '5' ? '5' : '4';
+    const basicOk = u.rune_fire >= 1 && u.rune_shadow >= 1 && u.rune_blood >= 1 && u.rune_abyss >= 1;
+    if (!basicOk) {
+      return res.status(400).json({ ok: false, error: 'Нужны 4 базовые руны для Ритуала' });
     }
-    const reward = +(10 + Math.random() * 40).toFixed(2);
+    if (mode === '5' && Number(u.rune_winter || 0) < 1) {
+      return res.status(400).json({ ok: false, error: 'Для Ритуала 5 рун нужна Зимняя руна' });
+    }
+    const reward = mode === '5'
+      ? +(10 + Math.random() * 40).toFixed(2)
+      : +(1 + Math.random() * 9).toFixed(2);
+
     const updatedRows = await sql`
       UPDATE users
-      SET rune_fire = rune_fire - 1, rune_shadow = rune_shadow - 1, rune_blood = rune_blood - 1, rune_abyss = rune_abyss - 1,
-          real_balance = real_balance + ${reward}, total_won = total_won + ${reward}
+      SET rune_fire = rune_fire - 1,
+          rune_shadow = rune_shadow - 1,
+          rune_blood = rune_blood - 1,
+          rune_abyss = rune_abyss - 1,
+          rune_winter = rune_winter - ${mode === '5' ? 1 : 0},
+          real_balance = real_balance + ${reward},
+          total_won = total_won + ${reward}
       WHERE id = ${u.id} RETURNING *
     `;
     await recordWinToFeed(u.username, 'Алтарь Рун', reward, '12', u.id);
-    await pushUserNotification(u.id, 'Ритуал Алтаря завершён', `На основной баланс зачислено +${reward.toFixed(2)} ₽!`);
-    res.json({ ok: true, reward, user: formatUserPayload(updatedRows[0]) });
+    await pushUserNotification(u.id, mode === '5' ? 'Великий Ритуал 5 рун' : 'Ритуал 4 рун', `На реальный баланс зачислено +${reward.toFixed(2)} ₽!`);
+    res.json({ ok: true, reward, mode, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка проведения Ритуала' });
   }
@@ -2726,6 +2752,124 @@ app.post('/api/admin/support/reply', requireAdmin, async (req, res) => {
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка отправки ответа' });
   }
+});
+
+// ===== ЖИВОЙ ЧАТ ПОДДЕРЖКИ НА САЙТЕ (ОТКРЫВАЕТСЯ ПО ССЫЛКЕ ИЗ ТГ-БОТА) =====
+app.get('/api/admin/support/thread', requireAdmin, async (req, res) => {
+  try {
+    const uid = Number(req.query.userId || 0);
+    const uRows = await sql`SELECT id, username, real_balance FROM users WHERE id = ${uid} LIMIT 1`;
+    const msgs = await sql`
+      SELECT id, user_id, username, sender, topic, message, created_at
+      FROM support_messages WHERE user_id = ${uid} ORDER BY id ASC LIMIT 120
+    `;
+    res.json({ ok: true, user: uRows[0] || null, messages: msgs });
+  } catch (err) {
+    res.status(500).json({ ok: false });
+  }
+});
+
+app.post('/api/admin/support/connect', requireAdmin, async (req, res) => {
+  try {
+    const uid = Number((req.body && req.body.userId) || 0);
+    if (!uid) return res.status(400).json({ ok: false });
+    const last = await sql`SELECT sender, message FROM support_messages WHERE user_id = ${uid} ORDER BY id DESC LIMIT 1`;
+    if (!(last[0] && last[0].sender === 'system' && last[0].message.includes('подключилась'))) {
+      const uRows = await sql`SELECT username FROM users WHERE id = ${uid} LIMIT 1`;
+      const uname = (uRows[0] && uRows[0].username) || 'Игрок';
+      await sql`
+        INSERT INTO support_messages (user_id, username, sender, topic, message, created_at)
+        VALUES (${uid}, ${uname}, 'system', 'support', 'Поддержка подключилась к чату', ${nowFormatted()})
+      `;
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false });
+  }
+});
+
+app.post('/api/admin/support/close', requireAdmin, async (req, res) => {
+  try {
+    const uid = Number((req.body && req.body.userId) || 0);
+    if (!uid) return res.status(400).json({ ok: false });
+    const uRows = await sql`SELECT username FROM users WHERE id = ${uid} LIMIT 1`;
+    const uname = (uRows[0] && uRows[0].username) || 'Игрок';
+    await sql`
+      INSERT INTO support_messages (user_id, username, sender, topic, message, created_at)
+      VALUES (${uid}, ${uname}, 'system', 'support', 'Чат закрыт поддержкой', ${nowFormatted()})
+    `;
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false });
+  }
+});
+
+app.get('/support-chat', (req, res) => {
+  const token = String(req.query.token || '');
+  const uid = Number(req.query.userId || 0);
+  if (token !== ADMIN_SECRET || !uid) return res.status(403).send('Нет доступа');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ONEX Поддержка — Чат #${uid}</title>
+<style>
+  body{margin:0;background:#070d1a;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column;height:100vh}
+  header{padding:12px 16px;background:#0f172a;border-bottom:1px solid #1e293b;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .title{font-weight:800;font-size:15px}
+  .close-btn{background:#dc2626;color:#fff;border:none;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer}
+  #msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+  .m{max-width:82%;padding:9px 12px;border-radius:12px;font-size:14px;line-height:1.35}
+  .m.user{align-self:flex-start;background:#1e293b}
+  .m.admin{align-self:flex-end;background:#0284c7;color:#fff}
+  .m.system{align-self:center;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.35);color:#bae6fd;font-size:12px;border-radius:999px;padding:4px 12px}
+  .tm{font-size:10px;opacity:.7;margin-top:3px}
+  form{display:flex;gap:8px;padding:10px;background:#0f172a;border-top:1px solid #1e293b}
+  input{flex:1;background:#1e293b;color:#fff;border:1px solid #334155;border-radius:10px;padding:10px 12px;font-size:14px}
+  button.send{background:#f59e0b;color:#0b1120;border:none;border-radius:10px;padding:0 16px;font-weight:800;cursor:pointer}
+</style></head><body>
+<header>
+  <div class="title" id="hdr">Чат с игроком #${uid}</div>
+  <button class="close-btn" id="closeBtn">✅ Закрыть чат</button>
+</header>
+<div id="msgs"></div>
+<form id="f"><input id="inp" placeholder="Напишите ответ игроку..." autocomplete="off"><button class="send" type="submit">Отправить</button></form>
+<script>
+  const uid = ${uid}, token = ${JSON.stringify(token)};
+  const hdr = document.getElementById('hdr'), box = document.getElementById('msgs'), inp = document.getElementById('inp');
+  async function api(url, body) {
+    const r = await fetch(url, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', 'x-admin-token': token },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    return r.json();
+  }
+  async function load() {
+    const d = await api('/api/admin/support/thread?userId=' + uid);
+    if (!d || !d.ok) return;
+    if (d.user) hdr.textContent = 'Чат: ' + d.user.username + ' (ID ' + d.user.id + ')';
+    box.innerHTML = (d.messages || []).map(m =>
+      '<div class="m ' + m.sender + '">' + String(m.message || '').replace(/</g,'&lt;') + '<div class="tm">' + (m.created_at || '') + '</div></div>'
+    ).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    const t = inp.value.trim();
+    if (!t) return;
+    inp.value = '';
+    await api('/api/admin/support/reply', { userId: uid, message: t, topic: 'support' });
+    load();
+  };
+  document.getElementById('closeBtn').onclick = async () => {
+    await api('/api/admin/support/close', { userId: uid });
+    document.getElementById('closeBtn').textContent = 'Чат закрыт';
+    document.getElementById('closeBtn').disabled = true;
+    load();
+  };
+  api('/api/admin/support/connect', { userId: uid }).then(load);
+  setInterval(load, 2500);
+</script></body></html>`);
 });
 
 app.post('/api/admin/promos', requireAdmin, async (req, res) => {
