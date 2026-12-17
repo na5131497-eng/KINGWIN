@@ -2,7 +2,19 @@ const express = require('express');
 const path = require('path');
 const crypto = require('crypto');
 const { neon } = require('@neondatabase/serverless');
-const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, startDepositBotPolling } = require('./deposit-bot');
+let sendDepositAlertToBot = async () => {};
+let sendTxAlertToBot = async () => {};
+let sendSupportAlertToBot = async () => {};
+let startDepositBotPolling = () => {};
+try {
+  const botMod = require('./deposit-bot');
+  if (botMod) {
+    if (typeof botMod.sendDepositAlertToBot === 'function') sendDepositAlertToBot = botMod.sendDepositAlertToBot;
+    if (typeof botMod.sendTxAlertToBot === 'function') sendTxAlertToBot = botMod.sendTxAlertToBot;
+    if (typeof botMod.sendSupportAlertToBot === 'function') sendSupportAlertToBot = botMod.sendSupportAlertToBot;
+    if (typeof botMod.startDepositBotPolling === 'function') startDepositBotPolling = botMod.startDepositBotPolling;
+  }
+} catch (_) {}
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
