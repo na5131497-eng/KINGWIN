@@ -168,6 +168,41 @@
     .risk-high { background: rgba(251, 146, 60, 0.2); color: #fdba74; border: 1px solid rgba(251, 146, 60, 0.55); }
     .risk-super { background: rgba(225, 29, 72, 0.26); color: #ffe4e6; border: 1px solid #fb7185; box-shadow: 0 0 12px rgba(225,29,72,0.35); }
 
+    .promo-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .promo-preset-chip {
+      background: rgba(217, 119, 6, 0.14);
+      border: 1px solid rgba(255, 217, 130, 0.35);
+      color: #ffd982;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .promo-preset-chip:hover { background: rgba(217, 119, 6, 0.28); }
+    .promo-hint-box {
+      margin-top: 10px;
+      padding: 10px 13px;
+      border-radius: 10px;
+      background: rgba(139, 92, 246, 0.12);
+      border: 1px solid rgba(155, 114, 242, 0.35);
+      font-size: 12.5px;
+      color: #e9d5ff;
+      line-height: 1.45;
+    }
+    .promo-type-pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(139, 92, 246, 0.18);
+      border: 1px solid rgba(155, 114, 242, 0.4);
+      color: #ddd6fe;
+    }
+    .field-col { display: flex; flex-direction: column; gap: 5px; }
+    .field-col label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+
     .toast {
       position: fixed; right: 18px; bottom: 18px; background: var(--panel-2); border: 1px solid var(--border);
       color: var(--text); padding: 12px 16px; border-radius: 12px; font-size: 13px; z-index: 100;
@@ -200,6 +235,7 @@
       </div>
       <nav class="tabs">
         <button class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">Обзор</button>
+        <button class="tab-btn" data-tab="promos" onclick="switchTab('promos')">🎁 Промокоды</button>
         <button class="tab-btn" data-tab="slot" onclick="switchTab('slot')">Слот</button>
         <button class="tab-btn" data-tab="deposits" onclick="switchTab('deposits')">Пополнения</button>
         <button class="tab-btn" data-tab="withdrawals" onclick="switchTab('withdrawals')">Выводы</button>
@@ -287,6 +323,72 @@
           <h3>Очистка всех данных и сброс статистики</h3>
           <p class="muted" style="margin-bottom:10px;">Очищает ленту выигрышей, заявки, ставки, сообщения и обнуляет балансы/статистику игроков (аккаунты сохраняются), выставляя кассу 1000 ₽.</p>
           <button class="btn btn-err" onclick="wipeAllDataAdmin()">Очистить все данные</button>
+        </div>
+      </section>
+
+      <section id="tab-promos" class="section">
+        <div class="card" style="border-color:rgba(229,184,92,0.45);">
+          <h2>Создать промокод</h2>
+          <p class="muted" style="margin-bottom:10px;">Выберите быстрый шаблон или настройте свой промокод ниже:</p>
+          <div class="promo-presets">
+            <button type="button" class="promo-preset-chip" onclick="applyPromoPreset('DEP50', 'deposit_pct', 50, 0)">💰 +50% к депозиту</button>
+            <button type="button" class="promo-preset-chip" onclick="applyPromoPreset('DEP100', 'deposit_pct', 100, 50)">💰 +100% к депозиту (50 шт)</button>
+            <button type="button" class="promo-preset-chip" onclick="applyPromoPreset('FREE25', 'bonus_rub', 25, 100)">🎁 +25 ₽ бонус</button>
+            <button type="button" class="promo-preset-chip" onclick="applyPromoPreset('CASH50', 'real_rub', 50, 20)">💵 +50 ₽ на реал</button>
+            <button type="button" class="promo-preset-chip" onclick="applyPromoPreset('KEY1', 'chest_keys', 1, 50)">🔑 +1 ключ сундука</button>
+            <button type="button" class="promo-preset-chip" onclick="applyPromoPreset('RUNE3', 'spins', 3, 50)">✨ +3 осколка рун</button>
+            <button type="button" class="promo-preset-chip" onclick="applyPromoPreset('WINTER1', 'winter_rune', 1, 10)">❄️ Зимняя руна</button>
+          </div>
+          <div class="row" style="align-items:flex-end;">
+            <div class="field-col" style="min-width:170px;">
+              <label for="promoCodeInput">Код промокода</label>
+              <input id="promoCodeInput" type="text" placeholder="Напр. NY2027" />
+            </div>
+            <div class="field-col" style="min-width:250px;flex:1;">
+              <label for="promoTypeSelect">Что даёт промокод (Тип)</label>
+              <select id="promoTypeSelect" onchange="updatePromoHint()">
+                <option value="deposit_pct">💰 +% к пополнению (Депозитный)</option>
+                <option value="bonus_rub">🎁 Бонусные ₽ (вейджер x3)</option>
+                <option value="real_rub">💵 Реальные ₽ на баланс (без вейджера)</option>
+                <option value="chest_keys">🔑 Ключи Зимнего сундука (шт.)</option>
+                <option value="spins">✨ Осколки рун для Алтаря (шт.)</option>
+                <option value="winter_rune">❄️ Зимняя руна на 5-й столб Алтаря (шт.)</option>
+              </select>
+            </div>
+            <div class="field-col">
+              <label id="promoValLabel" for="promoValInput">Процент к депозиту (%)</label>
+              <input id="promoValInput" type="number" min="1" step="1" value="50" />
+            </div>
+            <div class="field-col">
+              <label for="promoMaxUsesInput">Лимит (0 = безлимит)</label>
+              <input id="promoMaxUsesInput" type="number" min="0" step="1" value="0" />
+            </div>
+            <button type="button" class="btn btn-primary" onclick="createPromoAdmin()">+ Создать промокод</button>
+          </div>
+          <div id="promoHintBox" class="promo-hint-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h2 style="margin:0;">Список всех промокодов</h2>
+            <button type="button" class="btn btn-sm" onclick="refreshAll()">Обновить</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Код</th>
+                  <th>Тип</th>
+                  <th>Номинал</th>
+                  <th>Активации</th>
+                  <th>Статус</th>
+                  <th>Создан</th>
+                  <th>Действия</th>
+                </tr>
+              </thead>
+              <tbody id="promosBody"><tr><td colspan="7" class="muted">Промокодов пока нет</td></tr></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -547,6 +649,124 @@
     const SLOT_RTP_KEY = 'onex_slot_rtp';
     const SLOT_CASHBOX_KEY = 'onex_slot_cashbox_rub';
 
+    const PROMO_META = {
+      deposit_pct: {
+        name: '💰 +% к пополнению',
+        valLabel: 'Процент к депозиту (%)',
+        unit: '% к депозиту',
+        hint: '<b>Промокод на пополнение:</b> игрок вводит его в окне «Пополнение» (или в разделе «Бонусы») и получает указанный <b>% сверху</b> к сумме депозита на бонусный счёт после одобрения заявки.'
+      },
+      bonus_rub: {
+        name: '🎁 Бонусные ₽',
+        valLabel: 'Сумма бонуса (₽)',
+        unit: '₽ бонус (x3)',
+        hint: '<b>Бонусные рубли:</b> сразу начисляются игроку на бонусный баланс с вейджером <b>x3</b>.'
+      },
+      real_rub: {
+        name: '💵 Реальные ₽',
+        valLabel: 'Сумма на реал (₽)',
+        unit: '₽ на реал',
+        hint: '<b>Реальные рубли:</b> сразу начисляются на основной баланс игрока <b>без вейджера</b>.'
+      },
+      chest_keys: {
+        name: '🔑 Ключи сундука',
+        valLabel: 'Количество ключей (шт.)',
+        unit: 'ключ(ей)',
+        hint: '<b>Ключи Зимнего сундука:</b> сразу добавляют игроку ключи для открытия Зимнего сундука ONEX.'
+      },
+      spins: {
+        name: '✨ Осколки рун',
+        valLabel: 'Количество осколков (шт.)',
+        unit: 'осколк(ов)',
+        hint: '<b>Осколки рун:</b> добавляют осколки для ковки рун в Алтаре Рун.'
+      },
+      winter_rune: {
+        name: '❄️ Зимняя руна',
+        valLabel: 'Количество Зимних рун (шт.)',
+        unit: 'Зимн. рун(а)',
+        hint: '<b>Зимняя руна:</b> сразу зажигает 5-й столб в Алтаре Рун (для Великого Ритуала на 10–50 ₽).'
+      }
+    };
+
+    function updatePromoHint() {
+      const sel = document.getElementById('promoTypeSelect');
+      if (!sel) return;
+      const m = PROMO_META[sel.value] || PROMO_META.deposit_pct;
+      const lbl = document.getElementById('promoValLabel');
+      const box = document.getElementById('promoHintBox');
+      if (lbl) lbl.textContent = m.valLabel;
+      if (box) box.innerHTML = m.hint;
+    }
+
+    function applyPromoPreset(code, type, val, maxUses) {
+      const c = document.getElementById('promoCodeInput');
+      const t = document.getElementById('promoTypeSelect');
+      const v = document.getElementById('promoValInput');
+      const m = document.getElementById('promoMaxUsesInput');
+      if (c) c.value = code;
+      if (t) t.value = type;
+      if (v) v.value = val;
+      if (m) m.value = maxUses;
+      updatePromoHint();
+    }
+
+    function renderPromos() {
+      const tb = document.getElementById('promosBody');
+      if (!tb) return;
+      const list = overviewData.promos || [];
+      tb.innerHTML = list.length ? list.map(p => {
+        const m = PROMO_META[p.type] || { name: p.type, unit: '' };
+        const isOn = Number(p.active) === 1;
+        const lim = Number(p.max_uses || 0) === 0 ? '∞' : p.max_uses;
+        return `
+          <tr>
+            <td><b style="color:#ffd982;font-size:13.5px;">${p.code}</b></td>
+            <td><span class="promo-type-pill">${m.name}</span></td>
+            <td><b>+${p.value}</b> ${m.unit}</td>
+            <td>${p.used_count || 0} / ${lim}</td>
+            <td>${isOn ? '<span class="status-approved">Активен</span>' : '<span class="status-rejected">Выключен</span>'}</td>
+            <td class="muted">${p.created_at || ''}</td>
+            <td>
+              <button type="button" class="btn btn-sm" onclick="togglePromoAdmin(${p.id}, ${isOn ? 'false' : 'true'})">${isOn ? 'Выкл' : 'Вкл'}</button>
+              <button type="button" class="btn btn-err btn-sm" onclick="deletePromoAdmin(${p.id})">Удалить</button>
+            </td>
+          </tr>
+        `;
+      }).join('') : '<tr><td colspan="7" class="muted">Промокодов пока нет</td></tr>';
+    }
+
+    async function createPromoAdmin() {
+      const code = String((document.getElementById('promoCodeInput') || {}).value || '').trim().toUpperCase();
+      const type = String((document.getElementById('promoTypeSelect') || {}).value || 'deposit_pct');
+      const value = Number((document.getElementById('promoValInput') || {}).value || 0);
+      const maxUses = parseInt((document.getElementById('promoMaxUsesInput') || {}).value || '0', 10);
+      if (code.length < 2) { showToast('Введите код (от 2 символов)', 'error'); return; }
+      if (value <= 0) { showToast('Укажите номинал больше 0', 'error'); return; }
+      try {
+        await adminApi('/api/admin/promos', { code, type, value, maxUses });
+        document.getElementById('promoCodeInput').value = '';
+        showToast('Промокод ' + code + ' создан');
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    async function togglePromoAdmin(id, active) {
+      try {
+        await adminApi('/api/admin/promos/toggle', { id, active });
+        showToast(active ? 'Промокод включён' : 'Промокод выключен');
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
+    async function deletePromoAdmin(id) {
+      if (!confirm('Удалить этот промокод?')) return;
+      try {
+        await adminApi('/api/admin/promos/delete', { id });
+        showToast('Промокод удалён');
+        refreshAll();
+      } catch (e) { showToast(e.message, 'error'); }
+    }
+
     function getLocalCashbox() {
       try {
         const raw = localStorage.getItem(SLOT_CASHBOX_KEY);
@@ -759,6 +979,7 @@
     function renderAll() {
       renderSlotRtpButtons(getLocalSlotRtp());
       renderStats();
+      renderPromos();
       renderSlotTab();
       renderTxTables();
       renderPlayers();
@@ -998,7 +1219,7 @@
         hintEl.textContent = 'Текущий баланс игрока: выберите игрока';
         return;
       }
-      hintEl.innerHTML = `Игрок <b>${u.nickname || u.username}</b> (ID ${u.publicId || (100000 + Number(u.id))}) — Реальный баланс: <b style="color:#4ade80;">${Number(u.realBalance || 0).toFixed(2)} ₽</b>, Бонусный: <b style="color:#ffd982;">${Number(u.bonusBalance || 0).toFixed(2)} ₽</b>, Осколки: <b>${Number(u.spins || 0)}</b>`;
+      hintEl.innerHTML = `Игрок <b>${u.nickname || u.username}</b> (ID ${u.publicId || (100000 + Number(u.id))}) — Реальный баланс: <b style="color:#4ade80;">${Number(u.realBalance || 0).toFixed(2)} ₽</b>, Бонусный: <b style="color:#ffd982;">${Number(u.bonusBalance || 0).toFixed(2)} ₽</b>, Осколки: <b>${Number(u.spins || 0)}</b>, Ключи сундука: <b>${Number(u.purchasedChestKeys || 0)}</b>`;
     }
 
     async function applyBalanceDelta(sign) {
@@ -1287,6 +1508,7 @@
       renderSlotRtpButtons(getLocalSlotRtp());
     });
 
+    updatePromoHint();
     renderSlotRtpButtons(getLocalSlotRtp());
     renderStats();
     syncCrashAdminStatus();
