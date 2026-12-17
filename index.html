@@ -4722,13 +4722,14 @@
   });
 
   // ===== CACTUSPAY DEPOSIT MODAL (ONEX DARK FANTASY / NY STYLE) =====
-  // Only methods supported by CactusPay that have existing project art assets:
-  // '23' (Т-Банк / T-Pay), '26' (ВТБ / Банковская карта), '28' (Криптовалюта / USDT)
+  // Popular payment methods supported by CactusPay with existing art assets ('23', '26', '28')
   const PAY_METHODS = [
     { id: 'link_tbank', name: 'Т-Банк', cactusMethod: 'link_tbank', min: 100, unit: '₽', rec: true, soon: false, img: '23', label: 'Т-Банк' },
     { id: 'link_vtb', name: 'ВТБ', cactusMethod: 'link_vtb', min: 100, unit: '₽', rec: true, soon: false, img: '26', label: 'ВТБ' },
+    { id: 'link_sber', name: 'Сбербанк', cactusMethod: 'link_sber', min: 100, unit: '₽', rec: false, soon: false, img: '23', label: 'Сбербанк' },
     { id: 'card', name: 'Банковская карта', cactusMethod: 'card', min: 100, unit: '₽', rec: false, soon: false, img: '26', label: 'Карта' },
-    { id: 'usdt-trc20', name: 'Криптовалюта', cactusMethod: 'usdt-trc20', min: 1, unit: 'USDT', rec: false, soon: false, img: '28', label: 'Крипта' }
+    { id: 'sbp', name: 'СБП', cactusMethod: 'sbp', min: 100, unit: '₽', rec: false, soon: false, img: '23', label: 'СБП' },
+    { id: 'usdt-trc20', name: 'Криптовалюта', cactusMethod: 'usdt-trc20', min: 100, unit: '₽', rec: false, soon: false, img: '28', label: 'Крипта' }
   ];
 
   function getMethodById(id) {
@@ -4736,8 +4737,8 @@
   }
 
   const DEPOSIT_BONUSES = [
-    { id: 'welcome100', title: '+100% к первому депозиту', short: 'От 100 ₽ • +1 осколок руны • 1 раз', percent: 100, minDep: 100, maxBonus: 5000, wager: 'x3', payout: 'x2', img: '2.jpg', imgBase: '2', badge: 'Приветственный' },
-    { id: 'daily10', title: '+10% к депозиту дня', short: 'От 150 ₽ • Вейджер x1 • 1 раз', percent: 10, minDep: 150, maxBonus: 1500, wager: 'x1', payout: 'x1', img: '16.jpg', imgBase: '16', badge: 'Сегодня' }
+    { id: 'welcome100', title: '+100% к первому депозиту', short: 'Мин. депозит 100 ₽ • +1 осколок руны', percent: 100, minDep: 100, maxBonus: 5000, wager: 'x3', payout: 'x2', img: '2.jpg', imgBase: '2', badge: 'Приветственный' },
+    { id: 'daily10', title: '+10% к депозиту дня', short: 'Мин. депозит 100 ₽ • Вейджер x1', percent: 10, minDep: 100, maxBonus: 1500, wager: 'x1', payout: 'x1', img: '16.jpg', imgBase: '16', badge: 'Сегодня' }
   ];
 
   function getAvailableBonuses() {
@@ -4766,9 +4767,7 @@
   };
 
   function getFinalPayAmount() {
-    const m = getMethodById(depState.methodId);
     const base = Math.max(0, Number(depState.amount || 0));
-    if (!m || m.unit === 'USDT') return base;
     if (base <= 0) return 0;
     return depState.useUniqueOffset ? (base + Number(depState.uniqueOffset || 3)) : base;
   }
@@ -4790,14 +4789,14 @@
     }
     const idx = Math.abs(hash);
     const pctList = [
-      { id: 'daily_pct_1', title: '+10% к депозиту дня', percent: 10, minDep: 150, maxBonus: 1500, wager: 'x15', badge: 'Обновление дня', img: '16.jpg', imgBase: '16', bonusSpins: 0 },
+      { id: 'daily_pct_1', title: '+10% к депозиту дня', percent: 10, minDep: 100, maxBonus: 1500, wager: 'x15', badge: 'Обновление дня', img: '16.jpg', imgBase: '16', bonusSpins: 0 },
       { id: 'daily_pct_2', title: '+7% к депозиту дня', percent: 7, minDep: 100, maxBonus: 1200, wager: 'x15', badge: 'Обновление дня', img: '16.jpg', imgBase: '16', bonusSpins: 1 },
-      { id: 'daily_pct_3', title: '+15% к депозиту дня', percent: 15, minDep: 200, maxBonus: 2000, wager: 'x15', badge: 'Обновление дня', img: '16.jpg', imgBase: '16', bonusSpins: 0 }
+      { id: 'daily_pct_3', title: '+15% к депозиту дня', percent: 15, minDep: 100, maxBonus: 2000, wager: 'x15', badge: 'Обновление дня', img: '16.jpg', imgBase: '16', bonusSpins: 0 }
     ];
     const shardList = [
-      { id: 'daily_sh_3', title: 'Пополни от 150 ₽ → 3 осколка рун', percent: 0, minDep: 150, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 3 },
-      { id: 'daily_sh_5', title: 'Пополни от 250 ₽ → 5 осколков рун', percent: 0, minDep: 250, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 5 },
-      { id: 'daily_sh_10', title: 'Пополни от 500 ₽ → 10 осколков рун', percent: 0, minDep: 500, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 10 }
+      { id: 'daily_sh_3', title: 'Пополни от 100 ₽ → 3 осколка рун', percent: 0, minDep: 100, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 3 },
+      { id: 'daily_sh_5', title: 'Пополни от 100 ₽ → 5 осколков рун', percent: 0, minDep: 100, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 5 },
+      { id: 'daily_sh_10', title: 'Пополни от 100 ₽ → 10 осколков рун', percent: 0, minDep: 100, maxBonus: 0, wager: '—', badge: 'Дар дня', img: '12.jpg', imgBase: '12', bonusSpins: 10 }
     ];
     return [pctList[idx % pctList.length], shardList[(idx >> 1) % shardList.length]];
   }
@@ -4838,7 +4837,7 @@
     depState.methodId = m.id;
     depState.uniqueOffset = rollPayOffset();
     depState.useUniqueOffset = true;
-    depState.amount = m.unit === 'USDT' ? 25 : 500;
+    depState.amount = 500;
     const avail = getAllSelectableBonuses();
     if (!depState.selectedBonusId && avail.length) {
       depState.selectedBonusId = avail[0].id;
@@ -4867,7 +4866,7 @@
     let base = 0;
     if (depState.bonusToggle && depState.selectedBonusId) {
       const bObj = getAllSelectableBonuses().find(b => b.id === depState.selectedBonusId);
-      if (bObj && amt >= Number(bObj.minDep || 0)) {
+      if (bObj && amt >= Number(bObj.minDep || 100)) {
         if (Number(bObj.fixedRub || 0) > 0) {
           base = Number(bObj.fixedRub || 0);
         } else {
@@ -4924,34 +4923,29 @@
   }
 
   function setDepAmount(val, rerender) {
-    const m = getMethodById(depState.methodId);
-    const curUnit = (m && m.unit) || '₽';
-    const isUsdt = curUnit === 'USDT';
-    const maxCap = isUsdt ? 5000 : 150000;
+    const maxCap = 150000;
     let n = parseFloat(String(val || '0').replace(',', '.'));
     if (isNaN(n)) n = 0;
-    depState.amount = Math.max(0, Math.min(maxCap, isUsdt ? Math.round(n * 100) / 100 : Math.floor(n)));
+    depState.amount = Math.max(0, Math.min(maxCap, Math.floor(n)));
     if (rerender) {
       refreshDepositView();
     } else {
       const payAmt = getFinalPayAmount();
       const payEl = document.getElementById('depPayBadgeVal');
       const btnEl = document.getElementById('depGoPayBtn');
-      if (payEl) payEl.textContent = payAmt + ' ' + curUnit;
-      if (btnEl) btnEl.textContent = 'Оплатить ' + payAmt + ' ' + curUnit;
+      if (payEl) payEl.textContent = payAmt + ' ₽';
+      if (btnEl) btnEl.textContent = 'Оплатить ' + payAmt + ' ₽';
     }
   }
 
   async function startPaymentGeneration() {
     if (depState.submittingCactus) return;
     const m = getMethodById(depState.methodId);
-    const curUnit = (m && m.unit) || '₽';
-    const isUsdt = curUnit === 'USDT';
-    const minReq = isUsdt ? Number(m.min || 1) : 100;
-    const maxReq = isUsdt ? 5000 : 150000;
+    const minReq = 100;
+    const maxReq = 150000;
 
     if (!Number.isFinite(depState.amount) || depState.amount < minReq || depState.amount > maxReq) {
-      showTopRightToast('Неверная сумма', `Сумма депозита от ${minReq} ${curUnit} до ${maxReq.toLocaleString('ru-RU')} ${curUnit}`, true);
+      showTopRightToast('Минимальный депозит 100 ₽', `Минимальный депозит во всех способах — 100 ₽ (до ${maxReq.toLocaleString('ru-RU')} ₽)`, true);
       return;
     }
 
@@ -4974,7 +4968,7 @@
         headers,
         body: JSON.stringify({
           amount: payAmt,
-          currency: isUsdt ? 'USDT' : 'RUB',
+          currency: 'RUB',
           method: m ? m.cactusMethod : '',
           player_id: pid,
           sessionToken: appState.sessionToken || ''
@@ -4991,7 +4985,7 @@
         depState.submittingCactus = false;
         if (btnEl) {
           btnEl.disabled = false;
-          btnEl.textContent = 'Оплатить ' + payAmt + ' ' + curUnit;
+          btnEl.textContent = 'Оплатить ' + payAmt + ' ₽';
         }
         return;
       }
@@ -5002,7 +4996,7 @@
         depState.submittingCactus = false;
         if (btnEl) {
           btnEl.disabled = false;
-          btnEl.textContent = 'Оплатить ' + payAmt + ' ' + curUnit;
+          btnEl.textContent = 'Оплатить ' + payAmt + ' ₽';
         }
         return;
       }
@@ -5017,7 +5011,7 @@
       depState.submittingCactus = false;
       if (btnEl) {
         btnEl.disabled = false;
-        btnEl.textContent = 'Оплатить ' + payAmt + ' ' + curUnit;
+        btnEl.textContent = 'Оплатить ' + payAmt + ' ₽';
       }
       showTopRightToast('Ошибка сети', 'Не удалось связаться с сервером оплаты', true);
     }
@@ -5037,9 +5031,12 @@
 
     if (depState.step === 1) {
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <span style="font-size:12px;color:var(--text-muted);">Выберите банк или способ оплаты</span>
           <div class="dep-bal-mini"><span>Основной счёт</span><strong>${totalShown.toFixed(2)} ₽</strong></div>
+        </div>
+        <div style="background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.38);border-radius:11px;padding:8px 11px;margin-bottom:12px;font-size:12px;color:#e0f2fe;font-weight:700;text-align:center;">
+          Минимальный депозит во всех способах пополнения — <span style="color:#fde047;">100 ₽</span>
         </div>
         <div class="method-grid-2">
           ${PAY_METHODS.map(pm => `
@@ -5049,7 +5046,7 @@
                 ${pm.rec ? '<span class="method-badge-rec">Советуем</span>' : ''}
               </div>
               <div class="method-tile-name">${pm.name}</div>
-              <div class="method-tile-min">от ${pm.min} ${pm.unit}</div>
+              <div class="method-tile-min">Мин. депозит 100 ₽</div>
             </div>
           `).join('')}
         </div>
@@ -5058,11 +5055,9 @@
 
     const amt = depState.amount;
     const payAmt = getFinalPayAmount();
-    const curUnit = (m && m.unit) || '₽';
-    const isUsdt = curUnit === 'USDT';
     const avail = getAllSelectableBonuses();
     const bonusRub = calcDepBonus(payAmt);
-    const quickPresets = isUsdt ? [10, 25, 50, 100] : [500, 1000, 2500, 5000];
+    const quickPresets = [100, 500, 1000, 2500];
 
     return `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
@@ -5100,25 +5095,27 @@
       <div class="amount-dark-box">
         <div class="amount-inner-field">
           <div class="amount-inner-left">
-            <label for="depAmtField">Сумма пополнения (${curUnit})</label>
-            <input type="number" id="depAmtField" min="${isUsdt ? m.min : 100}" max="${isUsdt ? 5000 : 150000}" step="${isUsdt ? '1' : '1'}" value="${amt}" oninput="setDepAmount(this.value, false)">
+            <label for="depAmtField">Сумма пополнения (мин. депозит 100 ₽)</label>
+            <input type="number" id="depAmtField" min="100" max="150000" step="1" value="${amt}" oninput="setDepAmount(this.value, false)">
           </div>
           <div class="amount-pay-badge">
             <span>Внести</span>
-            <strong id="depPayBadgeVal">${payAmt} ${curUnit}</strong>
+            <strong id="depPayBadgeVal">${payAmt} ₽</strong>
           </div>
+        </div>
+
+        <div style="font-size:11px;color:#cbd5e1;margin-bottom:8px;">
+          Минимальный депозит — <b>100 ₽</b>. ${depState.useUniqueOffset ? `Система добавила <b>+${depState.uniqueOffset} ₽</b>, чтобы неровную сумму было легче отличить при переводе.` : 'Выбрана точная сумма без добавки.'}
         </div>
 
         <div class="quick-grid-4">
-          ${quickPresets.map(q => `<button type="button" class="quick-btn-dark ${amt === q ? 'active' : ''}" onclick="setDepAmount(${q}, true)">${q} ${curUnit}</button>`).join('')}
+          ${quickPresets.map(q => `<button type="button" class="quick-btn-dark ${amt === q ? 'active' : ''}" onclick="setDepAmount(${q}, true)">${q} ₽</button>`).join('')}
         </div>
 
-        ${!isUsdt ? `
-          <div class="dep-optout-row">
-            <span>${depState.useUniqueOffset ? ('+' + depState.uniqueOffset + ' ₽ к сумме — так перевод легче отличить') : 'Точная сумма без доплаты'}</span>
-            <button type="button" class="dep-optout-btn" onclick="toggleUniqueOffset()">${depState.useUniqueOffset ? 'Отказаться' : 'Вернуть'}</button>
-          </div>
-        ` : ''}
+        <div class="dep-optout-row">
+          <span>${depState.useUniqueOffset ? ('+' + depState.uniqueOffset + ' ₽ к сумме — так перевод легче отличить') : 'Точная сумма без доплаты'}</span>
+          <button type="button" class="dep-optout-btn" onclick="toggleUniqueOffset()">${depState.useUniqueOffset ? 'Отказаться' : 'Вернуть'}</button>
+        </div>
       </div>
 
       <div class="promo-input-box" style="margin:0 0 10px;">
@@ -5128,9 +5125,9 @@
           : `<button type="button" class="promo-apply-btn" onclick="applyDepositPromo()">Применить</button>`}
       </div>
       ${depState.appliedPromoCode ? `<div style="font-size:11.5px;color:#4ade80;text-align:center;margin:-4px 0 8px;">Промокод <b>${depState.appliedPromoCode}</b> активен: <b>+${depState.appliedPromoPct}%</b> к депозиту</div>` : ''}
-      ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ${curUnit} на бонусный счёт</div>` : ''}
+      ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ₽ на бонусный счёт</div>` : ''}
 
-      <button type="button" class="hero-btn gold-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Оплатить ${payAmt} ${curUnit}</button>
+      <button type="button" class="hero-btn gold-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Оплатить ${payAmt} ₽</button>
     `;
   }
   // ===== WITHDRAW MODAL =====
