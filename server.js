@@ -2,6 +2,32 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+
+// ===== АВТОЗАГРУЗКА .env БЕЗ ДОП. ПАКЕТОВ (ДЛЯ VPS / PM2) =====
+(function loadEnvFile() {
+  try {
+    const envPath = path.join(__dirname, '.env');
+    if (!fs.existsSync(envPath)) return;
+    const raw = fs.readFileSync(envPath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && (process.env[key] === undefined || process.env[key] === '')) {
+        process.env[key] = val;
+      }
+    }
+  } catch (e) {
+    console.warn('Warning: failed to read .env:', e && e.message);
+  }
+})();
+
 const { neon } = require('@neondatabase/serverless');
 const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, sendAdminHtmlAlert, startDepositBotPolling } = require('./deposit-bot');
 
@@ -9,6 +35,20 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+// CORS для корректной работы onexplay.site и www.onexplay.site
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-session-token, x-admin-token');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 // ===== UNIFIED SESSION & BALANCE BRIDGE FOR ALL MINI-GAMES =====
 // Автоматически связывает ВСЕ мини-игры (crash, miner, tower, keno, coinflip, dice, plinko, grimoire, onextime и др.)
 // единым серверным балансом и общей сессией даже без правки отдельных HTML-файлов игр.
@@ -58,6 +98,10 @@ const UNIFIED_GAME_BRIDGE_SCRIPT = `<script>
   var origFetch = window.fetch.bind(window);
   window.fetch = function(input, init) {
     var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    if (typeof url === 'string' && /^https?:\\/\\/[a-z0-9-]+\\.onrender\\.com\\/api\\//i.test(url)) {
+      url = url.replace(/^https?:\\/\\/[a-z0-9-]+\\.onrender\\.com/i, window.location.origin);
+      if (typeof input === 'string') input = url;
+    }
     var isApi = url.indexOf('/api/') === 0 || (url.indexOf(window.location.origin + '/api/') === 0);
     if (!isApi) return origFetch(input, init);
     var opts = Object.assign({}, init || {});
@@ -132,6 +176,9 @@ app.use((req, res, next) => {
         '/* allow cookie-based /api/me session restore */'
       );
     }
+    if (baseName === 'pay.html') {
+      html = html.replace(/https?:\/\/[a-z0-9-]+\.onrender\.com/gi, 'https://onexplay.site');
+    }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     return res.send(html);
@@ -189,13 +236,14 @@ const ADMIN_SECRET = process.env.ADMIN_SECRET || '56upahos_';
 if (!process.env.ADMIN_SECRET) {
   console.warn('SECURITY WARNING: ADMIN_SECRET не задан в переменных окружения! Задайте надёжный ADMIN_SECRET на хостинге до запуска реальных игроков.');
 }
+const SITE_BASE_URL = String(process.env.SERVER_BASE_URL || 'https://onexplay.site').replace(/\/+$/, '');
 const TG_BOT_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.TG_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
 const TG_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || process.env.TG_CHAT_ID || process.env.ADMIN_CHAT_ID || '').trim();
-const CACTUSPAY_TOKEN = String(process.env.CACTUSPAY_TOKEN || process.env.KAKTUSPAY_TOKEN || process.env.CACTUS_TOKEN || '').trim();
+const CACTUSPAY_TOKEN = String(process.env.CACTUSPAY_TOKEN || process.env.KAKTUSPAY_TOKEN || process.env.CACTUS_TOKEN || '41a251e3d4ea5400f3dd8a6c').trim();
 const CACTUSPAY_API_URL = String(process.env.CACTUSPAY_API_URL || process.env.CACTUS_API_URL || 'https://lk.cactuspay.pro/api/').trim();
 
 if (!DATABASE_URL) {
-  console.warn('WARNING: DATABASE_URL is not set. Add DATABASE_URL in Render Environment Variables.');
+  console.warn('WARNING: DATABASE_URL не задан! Добавьте DATABASE_URL в файл .env на VPS.');
 }
 
 const sql = DATABASE_URL ? neon(DATABASE_URL) : null;
@@ -5422,15 +5470,26 @@ function mapCactusMethod(rawMethod, currency) {
 
 async function callCactusPayApi(methodName, bodyObj) {
   const base = CACTUSPAY_API_URL.replace(/\/+$/, '');
-  const res = await fetch(`${base}/?method=${encodeURIComponent(methodName)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-    body: JSON.stringify(bodyObj)
-  });
-  const text = await res.text();
-  let json = null;
-  try { json = JSON.parse(text); } catch (_) {}
-  return { httpOk: res.ok, status: res.status, json, raw: text };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const res = await fetch(`${base}/?method=${encodeURIComponent(methodName)}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'User-Agent': 'ONEXPay/1.0 (+https://onexplay.site)'
+      },
+      body: JSON.stringify(bodyObj),
+      signal: ctrl.signal
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (_) {}
+    return { httpOk: res.ok, status: res.status, json, raw: text };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function handleCreateCactusPayment(req, res) {
@@ -5441,15 +5500,18 @@ async function handleCreateCactusPayment(req, res) {
     const amount = Number(body.amount || 0);
     const minAmt = currency === 'USDT' ? 1 : 100;
     if (!Number.isFinite(amount) || amount < minAmt || amount > 150000) {
-      return res.status(400).json({ ok: false, status: 'error', message: `Сумма должна быть от ${minAmt} ${currency === 'USDT' ? 'USDT' : '₽'}` });
+      const msg = `Сумма должна быть от ${minAmt} ${currency === 'USDT' ? 'USDT' : '₽'}`;
+      return res.status(400).json({ ok: false, status: 'error', error: msg, message: msg });
     }
 
     const user = await resolveOptionalUserForPayment(req);
     if (!user) {
-      return res.status(401).json({ ok: false, status: 'error', message: 'Войдите в аккаунт на сайте, чтобы пополнить баланс' });
+      const msg = 'Войдите в аккаунт на сайте, чтобы пополнить баланс';
+      return res.status(401).json({ ok: false, status: 'error', error: msg, message: msg });
     }
     if (Number(user.is_banned || 0) === 1) {
-      return res.status(403).json({ ok: false, status: 'error', message: 'Аккаунт заблокирован' });
+      const msg = 'Аккаунт заблокирован';
+      return res.status(403).json({ ok: false, status: 'error', error: msg, message: msg });
     }
 
     const clientIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
@@ -5511,11 +5573,13 @@ async function handleCreateCactusPayment(req, res) {
 
     if (!payUrl || (data.status && String(data.status).toLowerCase() === 'error')) {
       console.error('[CactusPay create] error:', apiRes.status, data || apiRes.raw);
+      const msg = (typeof data.response === 'string' && data.response) || data.message || 'CactusPay временно отклонил создание счёта. Попробуйте другой метод или сумму.';
       return res.status(502).json({
         ok: false,
         status: 'error',
         orderId,
-        message: (typeof data.response === 'string' && data.response) || data.message || 'CactusPay временно отклонил создание счёта. Попробуйте другой метод или сумму.'
+        error: msg,
+        message: msg
       });
     }
 
@@ -5567,7 +5631,8 @@ async function handleCreateCactusPayment(req, res) {
     });
   } catch (err) {
     console.error('[CactusPay create] exception:', err && err.message ? err.message : err);
-    res.status(500).json({ ok: false, status: 'error', message: 'Ошибка соединения с платёжным шлюзом CactusPay' });
+    const msg = 'Ошибка соединения с платёжным шлюзом CactusPay';
+    res.status(500).json({ ok: false, status: 'error', error: msg, message: msg });
   }
 }
 
@@ -5643,9 +5708,22 @@ app.post('/api/payments/check', requireUser, async (req, res) => {
   }
 });
 
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
+function sendSafeIndexHtml(req, res) {
+  const indexPath = path.join(__dirname, 'index.html');
+  try {
+    let html = fs.readFileSync(indexPath, 'utf8');
+    // Убираем возможные старые ссылки на Render, чтобы сайт всегда общался с onexplay.site
+    html = html.replace(/https?:\/\/[a-z0-9-]+\.onrender\.com/gi, SITE_BASE_URL);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(html);
+  } catch (e) {
+    return res.sendFile(indexPath);
+  }
+}
+
+app.get('/', sendSafeIndexHtml);
+app.get('/index.html', sendSafeIndexHtml);
 
 const PORT = process.env.PORT || 3000;
 initDb()
