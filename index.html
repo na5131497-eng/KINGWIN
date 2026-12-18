@@ -3872,6 +3872,96 @@
     display: none !important;
   }
 
+
+  .onex-pay-wait-card {
+    background: linear-gradient(160deg, rgba(16, 26, 48, 0.96) 0%, rgba(9, 14, 28, 0.99) 100%);
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    border-radius: 18px;
+    padding: 20px 16px;
+    text-align: center;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 22px rgba(56, 189, 248, 0.16);
+  }
+  .onex-pay-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 14px 0 16px;
+    text-align: left;
+  }
+  .onex-pay-step {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: rgba(8, 13, 26, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    font-size: 12px;
+    color: #cbd5e1;
+  }
+  .onex-pay-step.done {
+    border-color: rgba(74, 222, 128, 0.55);
+    color: #dcfce7;
+  }
+  .onex-pay-step.active {
+    border-color: var(--gold);
+    color: var(--gold-bright);
+    background: rgba(217, 119, 6, 0.12);
+  }
+  .onex-pay-badge-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .onex-pay-sum {
+    font-family: 'Cinzel', serif;
+    font-size: 24px;
+    font-weight: 900;
+    color: #fde68a;
+  }
+
+
+  .games-hist-pills {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .games-hist-pills::-webkit-scrollbar { display: none; }
+  .gh-pill {
+    flex: 0 0 auto;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 6px 11px;
+    border-radius: 99px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .gh-pill.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: #38bdf8;
+    color: #fde68a;
+  }
+  .pay-load-more-btn {
+    width: 100%;
+    margin-top: 8px;
+    padding: 10px;
+    border-radius: 12px;
+    background: var(--bg-elevated);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #7dd3fc;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
 </style>
 <script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
@@ -4496,7 +4586,7 @@
               </div>
             </div>
           </div>
-          <button class="prof-logout-btn" id="profLogoutBtn" title="Выйти из профиля" aria-label="Выйти из профиля" onclick="logoutUser()" style="flex-shrink:0;width:auto;padding:0 11px;gap:6px;color:#fda4af;border-color:rgba(225,29,72,0.45);background:rgba(225,29,72,0.14);">
+          <button class="prof-logout-btn" id="profLogoutBtn" title="Выйти из профиля" aria-label="Выйти из профиля" onclick="openLogoutConfirmModal()" style="flex-shrink:0;width:auto;padding:0 11px;gap:6px;color:#fda4af;border-color:rgba(225,29,72,0.45);background:rgba(225,29,72,0.14);">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
             <span style="font-size:11.5px;font-weight:800;">Выйти</span>
           </button>
@@ -4583,10 +4673,7 @@
         </div>
 
         <div class="prof-subview" id="pview-payments">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-            <h3 style="font-family:'Cinzel',serif;font-size:16px;color:#fff;">Мои платежи</h3>
-            <button class="btn-all" onclick="openDepositModal()">+ Пополнить</button>
-          </div>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;"><h3 style="font-family:'Cinzel',serif;font-size:16px;color:#fff;">Мои платежи</h3></div>
           <div id="paymentsHistoryList"></div>
         </div>
 
@@ -5274,6 +5361,61 @@
     return `${p(d.getUTCDate())}.${p(d.getUTCMonth() + 1)}.${String(d.getUTCFullYear()).slice(-2)} | ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
   }
 
+  let paymentsRenderLimit = 15;
+  let selectedGameHistFilter = 'all';
+  const ALL_GAME_NAMES = [
+    'Бездна (Краш)',
+    'Гримуар',
+    'Башня Теней',
+    'Гримуар Затмения',
+    'Плита Пророчеств',
+    'Печать Затмения',
+    'Весы Бездны',
+    'Падение Искры',
+    'ONEX TIME'
+  ];
+
+  function selectGameHistFilter(gameName) {
+    selectedGameHistFilter = gameName || 'all';
+    renderProfileHistories();
+  }
+
+  function loadMorePaymentsHistory() {
+    paymentsRenderLimit += 20;
+    renderProfileHistories();
+  }
+
+  function openGameHistoryModal(gameName) {
+    const list = (Array.isArray(GAMES_HIST) ? GAMES_HIST : []).filter(g => String(g.game || '') === gameName);
+    const titleEl = document.getElementById('modalTitle');
+    const bodyEl = document.getElementById('modalBody');
+    if (titleEl) titleEl.textContent = gameName;
+    if (bodyEl) {
+      if (!list.length) {
+        bodyEl.innerHTML = `<div class="prof-card" style="text-align:center;color:var(--text-muted);">Ставок в игре «${gameName}» пока нет.</div>`;
+      } else {
+        bodyEl.innerHTML = list.slice(0, 30).map(g => `
+          <div class="hist-row-card" style="margin-bottom:8px;">
+            <div class="hist-row-head" style="cursor:default;">
+              <div class="hist-left">
+                <div>
+                  <div class="hist-title">Ставка: ${g.bet}</div>
+                  <div style="font-size:10.5px;color:var(--text-muted);">${g.date || ''}</div>
+                </div>
+              </div>
+              <div class="hist-right">
+                <span class="coeff-pill ${g.isWin ? 'win' : 'loss'}">${g.coeff}</span>
+                <span class="hist-amount" style="color:${g.isWin ? '#4ade80' : '#f87171'};">${g.isWin ? ('+' + g.win) : ('-' + g.bet)}</span>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+    const bd = document.getElementById('modalBackdrop');
+    if (bd) bd.classList.add('open');
+  }
+
   function renderProfileHistories() {
     const payBox = document.getElementById('paymentsHistoryList');
     if (payBox) {
@@ -5281,36 +5423,49 @@
       if (!list.length) {
         payBox.innerHTML = `<div class="prof-card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">Пополнений пока нет.</div>`;
       } else {
-        payBox.innerHTML = list.map(p => {
+        const slice = list.slice(0, paymentsRenderLimit);
+        const frag = document.createDocumentFragment();
+        slice.forEach(p => {
           const vis = resolveBankVisualByLabel(p.methodId || p.method);
           const isCrypto = vis.img === '28';
           const unit = isCrypto ? '$' : '₽';
           const stCls = p.status === 'ok' ? 'ok' : (p.status === 'err' ? 'err' : 'wait');
           const stIcon = p.status === 'ok' ? '✓' : (p.status === 'err' ? '×' : '…');
-          const stText = p.statusText || (p.status === 'ok' ? 'Зачислено' : (p.status === 'err' ? 'Отклонено' : 'Ожидает оплаты'));
-          return `
-            <div class="hist-row-card acc-item">
-              <button type="button" class="hist-row-head" onclick="toggleAcc(this)">
-                <div class="hist-left">
-                  <img src="${vis.img}.jpg" data-base="${vis.img}" onerror="tryNextExt(this)" alt="${vis.name}" class="bank-card-mini">
-                  <span class="hist-title">${vis.name}</span>
-                </div>
-                <div class="hist-right">
-                  <span class="hist-amount">+${Number(p.amount || 0).toFixed(2)} ${unit}</span>
-                  <span class="status-dot ${stCls}">${stIcon}</span>
-                  <span class="acc-chev">▾</span>
-                </div>
-              </button>
-              <div class="acc-body"><div class="acc-inner">
-                <div class="hist-details-grid">
-                  <div class="hd-cell"><span>Заявка</span><strong>${p.id || '—'}</strong></div>
-                  <div class="hd-cell"><span>Статус</span><strong>${stText}</strong></div>
-                  <div class="hd-cell"><span>Дата (МСК)</span><strong>${p.date || '—'}</strong></div>
-                </div>
-              </div></div>
-            </div>
+          const stText = p.statusText || (p.status === 'ok' ? 'Зачислено' : (p.status === 'err' ? 'Отменено' : 'Ожидает оплаты'));
+          const card = document.createElement('div');
+          card.className = 'hist-row-card acc-item';
+          card.innerHTML = `
+            <button type="button" class="hist-row-head" onclick="toggleAcc(this)">
+              <div class="hist-left">
+                <img src="${vis.img}.jpg" data-base="${vis.img}" onerror="tryNextExt(this)" alt="${vis.name}" class="bank-card-mini" loading="lazy" decoding="async">
+                <span class="hist-title">${vis.name}</span>
+              </div>
+              <div class="hist-right">
+                <span class="hist-amount">+${Number(p.amount || 0).toFixed(2)} ${unit}</span>
+                <span class="status-dot ${stCls}">${stIcon}</span>
+                <span class="acc-chev">▾</span>
+              </div>
+            </button>
+            <div class="acc-body"><div class="acc-inner">
+              <div class="hist-details-grid">
+                <div class="hd-cell"><span>Заявка</span><strong>${p.id || '—'}</strong></div>
+                <div class="hd-cell"><span>Статус</span><strong>${stText}</strong></div>
+                <div class="hd-cell"><span>Дата (МСК)</span><strong>${p.date || '—'}</strong></div>
+              </div>
+            </div></div>
           `;
-        }).join('');
+          frag.appendChild(card);
+        });
+        payBox.innerHTML = '';
+        payBox.appendChild(frag);
+        if (list.length > paymentsRenderLimit) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pay-load-more-btn';
+          btn.textContent = `Показать ещё (${list.length - paymentsRenderLimit} осталось)`;
+          btn.onclick = loadMorePaymentsHistory;
+          payBox.appendChild(btn);
+        }
       }
     }
 
@@ -5320,7 +5475,7 @@
       if (!list.length) {
         wdBox.innerHTML = `<div class="prof-card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">Заявок на вывод пока нет.</div>`;
       } else {
-        wdBox.innerHTML = list.map(w => {
+        wdBox.innerHTML = list.slice(0, 25).map(w => {
           const vis = resolveBankVisualByLabel(w.methodId || w.method || w.wallet);
           const stCls = w.status === 'ok' ? 'ok' : (w.status === 'err' ? 'err' : 'wait');
           const stIcon = w.status === 'ok' ? '✓' : (w.status === 'err' ? '×' : '…');
@@ -5329,7 +5484,7 @@
             <div class="hist-row-card acc-item">
               <button type="button" class="hist-row-head" onclick="toggleAcc(this)">
                 <div class="hist-left">
-                  <img src="${vis.img}.jpg" data-base="${vis.img}" onerror="tryNextExt(this)" alt="${vis.name}" class="bank-card-mini">
+                  <img src="${vis.img}.jpg" data-base="${vis.img}" onerror="tryNextExt(this)" alt="${vis.name}" class="bank-card-mini" loading="lazy" decoding="async">
                   <span class="hist-title">${vis.name}</span>
                 </div>
                 <div class="hist-right">
@@ -5354,10 +5509,44 @@
 
     const gBox = document.getElementById('gamesHistoryList');
     if (gBox) {
-      if (!GAMES_HIST.length) {
-        gBox.innerHTML = `<div class="prof-card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">История ставок пока пуста.</div>`;
+      const pillsHtml = `
+        <div class="games-hist-pills">
+          <button type="button" class="gh-pill ${selectedGameHistFilter === 'all' ? 'active' : ''}" onclick="selectGameHistFilter('all')">Все игры</button>
+          ${ALL_GAME_NAMES.map(gn => `<button type="button" class="gh-pill ${selectedGameHistFilter === gn ? 'active' : ''}" onclick="selectGameHistFilter('${gn.replace(/'/g, '')}')">${gn}</button>`).join('')}
+        </div>
+      `;
+
+      const filtered = selectedGameHistFilter === 'all'
+        ? GAMES_HIST
+        : GAMES_HIST.filter(g => String(g.game || '') === selectedGameHistFilter);
+
+      if (selectedGameHistFilter === 'all') {
+        const cardsHtml = ALL_GAME_NAMES.map(gn => {
+          const gList = GAMES_HIST.filter(x => String(x.game || '') === gn);
+          const lastG = gList[0];
+          const winsCnt = gList.filter(x => x.isWin).length;
+          return `
+            <div class="hist-row-card" style="cursor:pointer;" onclick="openGameHistoryModal('${gn.replace(/'/g, '')}')">
+              <div class="hist-row-head">
+                <div class="hist-left">
+                  <div>
+                    <div class="hist-title">${gn}</div>
+                    <div style="font-size:10.5px;color:var(--text-muted);">${lastG ? ('Последняя: ' + lastG.coeff + ' • ' + (lastG.isWin ? ('+' + lastG.win) : ('-' + lastG.bet))) : 'Игр пока нет'}</div>
+                  </div>
+                </div>
+                <div class="hist-right">
+                  <span class="coeff-pill ${winsCnt > 0 ? 'win' : 'loss'}">${gList.length} игр</span>
+                  <span class="acc-chev">›</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+        gBox.innerHTML = pillsHtml + cardsHtml;
+      } else if (!filtered.length) {
+        gBox.innerHTML = pillsHtml + `<div class="prof-card" style="text-align:center;color:var(--text-muted);font-size:12.5px;">История по «${selectedGameHistFilter}» пока пуста.</div>`;
       } else {
-        gBox.innerHTML = GAMES_HIST.map(g => `
+        gBox.innerHTML = pillsHtml + filtered.slice(0, 30).map(g => `
           <div class="hist-row-card">
             <div class="hist-row-head" style="cursor:default;">
               <div class="hist-left">
@@ -5575,6 +5764,91 @@
     }
   }
 
+  function renderDepositWaitHTML(opts) {
+    const m = getMethodById(depState.methodId);
+    const payAmt = opts.payAmt;
+    const orderId = opts.orderId;
+    const payUrl = opts.payUrl || '';
+    const searching = Boolean(opts.searching);
+    const errMsg = opts.errMsg || '';
+
+    return `
+      <div class="onex-pay-wait-card">
+        <div class="onex-pay-badge-row">
+          <img src="${m.img}.jpg" data-base="${m.img}" onerror="tryNextExt(this)" alt="${m.name}" class="bank-card-mini">
+          <span style="font-family:'Cinzel',serif;font-size:15px;font-weight:900;color:#fff;">${m.name}</span>
+        </div>
+        <div class="onex-pay-sum">${payAmt} ${m.unit}</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">Заказ: <b>${orderId}</b></div>
+
+        ${searching ? `
+          <div class="dep-loader-box" style="padding:20px 8px 10px;">
+            <div class="rune-spinner"></div>
+            <div style="font-size:13.5px;font-weight:800;color:var(--gold-bright);">Подбираем реквизиты ${m.name}...</div>
+            <div class="dep-progress-track"><div class="dep-progress-fill"></div></div>
+          </div>
+          <div class="onex-pay-steps">
+            <div class="onex-pay-step done">✓ Заявка зафиксирована в системе ONEX</div>
+            <div class="onex-pay-step active">⏳ Запрос реквизитов у шлюза CactusPay</div>
+            <div class="onex-pay-step">○ Переход на страницу перевода</div>
+          </div>
+        ` : (errMsg ? `
+          <div class="onex-pay-steps">
+            <div class="onex-pay-step done">✓ Заявка зафиксирована</div>
+            <div class="onex-pay-step" style="border-color:rgba(248,113,113,0.6);color:#fca5a5;">✕ ${errMsg}</div>
+          </div>
+          <button type="button" class="hero-btn gold-btn" onclick="refreshDepositView()">Выбрать другой способ</button>
+        ` : `
+          <div class="onex-pay-steps">
+            <div class="onex-pay-step done">✓ Реквизиты получены</div>
+            <div class="onex-pay-step done">✓ Страница перевода открыта</div>
+            <div class="onex-pay-step active">⏳ Ожидаем подтверждение оплаты (до 3 мин)</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr;gap:8px;">
+            ${payUrl ? `<a href="${payUrl}" target="_blank" rel="noopener noreferrer" class="hero-btn gold-btn" style="text-decoration:none;text-align:center;">Открыть перевод снова</a>` : ''}
+            <button type="button" class="hero-btn green-btn" onclick="checkCactusOrderNow('${orderId}')">Я оплатил — проверить</button>
+            <button type="button" class="btn-cancel-bonus" style="width:100%;padding:11px;font-size:13px;" onclick="cancelPendingDepositOrder('${orderId}')">Отмена перевода</button>
+            <button type="button" class="hero-btn dark-btn" onclick="closeModal()">Свернуть в профиль</button>
+          </div>
+        `)}
+      </div>
+    `;
+  }
+
+  async function cancelPendingDepositOrder(orderId) {
+    if (!orderId) return;
+    await apiCall('/api/payments/cancel', { orderId }).catch(() => {});
+    const cleanId = String(orderId).replace(/^DEP-/i, '');
+    appState.payments = (appState.payments || []).map(p => {
+      const pid = String(p.id || '').replace(/^DEP-/i, '');
+      if (pid === cleanId || p.id === orderId) {
+        return Object.assign({}, p, { status: 'err', statusText: 'Отменено' });
+      }
+      return p;
+    });
+    saveState();
+    renderProfileHistories();
+    closeModal();
+    switchTab('home');
+    showTopRightToast('Перевод отменён', 'Заявка отмечена как отменённая в истории платежей', true);
+  }
+
+  async function checkCactusOrderNow(orderId) {
+    if (!orderId) return;
+    const r = await apiCall('/api/payments/check', { orderId });
+    if (r && r.paid) {
+      if (r.user) {
+        appState.realBalance = Number(r.user.realBalance || 0);
+        appState.bonusBalance = Number(r.user.bonusBalance || 0);
+      }
+      saveState();
+      closeModal();
+      showTopRightToast('Оплата зачислена!', 'Средства поступили на баланс ONEX');
+    } else {
+      showTopRightToast('Ожидание оплаты', 'Платёж ещё не подтверждён шлюзом. Подождите немного.', true);
+    }
+  }
+
   async function startPaymentGeneration() {
     if (depState.submittingCactus) return;
     const m = getMethodById(depState.methodId);
@@ -5594,19 +5868,17 @@
     const payAmt = getFinalPayAmount();
     const pid = String(appState.publicId || appState.serverId || '');
     const equivRub = isUsd ? +(payAmt * CRYPTO_RATE_RUB).toFixed(2) : payAmt;
+    const bonusRub = calcDepBonus(equivRub);
+    const bonusId = (depState.bonusToggle && depState.selectedBonusId) ? depState.selectedBonusId : '';
+    const orderId = 'CACTUS-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900);
 
     depState.submittingCactus = true;
-    const btnEl = document.getElementById('depGoPayBtn');
-    if (btnEl) {
-      btnEl.disabled = true;
-      btnEl.textContent = 'Переход в CactusPay...';
-    }
+    const titleEl = document.getElementById('modalTitle');
+    const bodyEl = document.getElementById('modalBody');
+    if (titleEl) titleEl.textContent = 'Подбор реквизитов';
+    if (bodyEl) bodyEl.innerHTML = renderDepositWaitHTML({ payAmt, orderId, searching: true });
 
     try {
-      const bonusRub = calcDepBonus(equivRub);
-      const bonusId = (depState.bonusToggle && depState.selectedBonusId) ? depState.selectedBonusId : '';
-      const orderId = 'CACTUS-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900);
-
       const headers = { 'Content-Type': 'application/json' };
       if (appState.sessionToken) headers['x-session-token'] = appState.sessionToken;
 
@@ -5631,13 +5903,11 @@
       const payUrl = (payload && (payload.payUrl || (payload.data && payload.data.url) || (payload.response && payload.response.url))) || '';
 
       depState.submittingCactus = false;
-      if (btnEl) {
-        btnEl.disabled = false;
-        btnEl.textContent = 'Перейти к оплате ' + payAmt + ' ' + m.unit;
-      }
 
       if (!resp.ok || !payUrl) {
-        const errMsg = (payload && (payload.message || payload.error)) || 'Не удалось создать счёт на оплату';
+        const errMsg = (payload && (payload.message || payload.error)) || 'Не удалось подобрать реквизиты';
+        if (titleEl) titleEl.textContent = 'Ошибка оплаты';
+        if (bodyEl) bodyEl.innerHTML = renderDepositWaitHTML({ payAmt, orderId: payload && payload.orderId ? payload.orderId : orderId, errMsg });
         showTopRightToast('Ошибка оплаты', errMsg, true);
         return;
       }
@@ -5646,9 +5916,10 @@
         appState.usedBonuses.push(depState.selectedBonusId);
       }
 
+      const finalOrderId = payload.orderId || orderId;
       appState.payments = appState.payments || [];
       appState.payments.unshift({
-        id: payload.orderId || orderId,
+        id: finalOrderId,
         methodId: m.name,
         amount: payAmt,
         date: getDateNowStr(),
@@ -5657,8 +5928,9 @@
       });
       saveState();
 
-      closeModal();
-      showTopRightToast('Счёт создан', `Открываем оплату ${payAmt} ${m.unit} (${m.name})...`);
+      if (titleEl) titleEl.textContent = 'Ожидание перевода';
+      if (bodyEl) bodyEl.innerHTML = renderDepositWaitHTML({ payAmt, orderId: finalOrderId, payUrl, searching: false });
+
       const opened = window.open(payUrl, '_blank', 'noopener,noreferrer');
       if (!opened) {
         window.location.href = payUrl;
@@ -5668,10 +5940,8 @@
       }
     } catch (e) {
       depState.submittingCactus = false;
-      if (btnEl) {
-        btnEl.disabled = false;
-        btnEl.textContent = 'Перейти к оплате ' + payAmt + ' ' + m.unit;
-      }
+      if (titleEl) titleEl.textContent = 'Ошибка сети';
+      if (bodyEl) bodyEl.innerHTML = renderDepositWaitHTML({ payAmt, orderId, errMsg: 'Нет связи с сервером оплаты' });
       showTopRightToast('Ошибка сети', 'Не удалось связаться с сервером оплаты', true);
     }
   }
@@ -5767,7 +6037,7 @@
 
         ${!isUsd ? `
           <div style="font-size:11px;color:#cbd5e1;margin-bottom:8px;">
-            Минимальный депозит для <b>${m.name}</b> — <b>${m.min} ₽</b>. ${depState.useUniqueOffset ? `Система добавила <b>+${depState.uniqueOffset} ₽</b> для точного зачисления платежа.` : 'Выбрана точная сумма без добавки.'}
+            Минимальный депозит для <b>${m.name}</b> — <b>${m.min} ₽</b>. ${depState.useUniqueOffset ? `Система добавила <b>+${depState.uniqueOffset} ₽</b> — при оплате мы компенсируем их на ваш баланс.` : 'Выбрана точная сумма без добавки.'}
           </div>
         ` : `
           <div style="font-size:11px;color:#cbd5e1;margin-bottom:8px;">
@@ -6679,6 +6949,23 @@
       `;
     }
     document.getElementById('modalBackdrop').classList.add('open');
+  }
+
+  function openLogoutConfirmModal() {
+    const titleEl = document.getElementById('modalTitle');
+    const bodyEl = document.getElementById('modalBody');
+    if (titleEl) titleEl.textContent = 'Выход из аккаунта';
+    if (bodyEl) {
+      bodyEl.innerHTML = `
+        <p style="margin-bottom:16px;color:#e6dff5;font-size:14px;text-align:center;">Вы серьёзно хотите выйти :(</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <button type="button" class="btn-cancel-bonus" style="padding:11px;font-size:13px;" onclick="closeModal(); logoutUser();">Выйти</button>
+          <button type="button" class="hero-btn gold-btn" style="padding:11px;font-size:13px;" onclick="closeModal()">Вернуться</button>
+        </div>
+      `;
+    }
+    const bd = document.getElementById('modalBackdrop');
+    if (bd) bd.classList.add('open');
   }
 
   function logoutUser() {
