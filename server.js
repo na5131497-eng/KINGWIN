@@ -276,9 +276,12 @@ async function notifyAdminTg(text) {
 function normalizeBankName(method, bankName) {
   const raw = String(bankName || method || 'ВТБ').trim();
   const low = raw.toLowerCase();
-  if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт')) return 'Крипта BSC USDT';
+  if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт') || low.includes('crypto') || low.includes('trx')) return 'Крипта USDT';
   if (low.includes('т-банк') || low.includes('tbank') || low.includes('t-bank') || low.includes('тиньк')) return 'Т-Банк';
   if (low.includes('ozon') || low.includes('озон')) return 'OZON Банк';
+  if (low.includes('альф') || low.includes('alfa')) return 'Альфа-Банк';
+  if (low.includes('псб') || low.includes('psb')) return 'ПСБ';
+  if (low.includes('юмо') || low.includes('юмани') || low.includes('yoomoney') || low.includes('ym')) return 'ЮMoney';
   if (low.includes('сбп') || low.includes('sbp')) return 'СБП';
   if (low.includes('втб') || low.includes('vtb')) return 'ВТБ';
   return raw || 'ВТБ';
@@ -2165,23 +2168,36 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
     let feeRate = 0.20;
     let walletFormatted = cleanWallet;
 
+    const chosenBank = normalizeBankName(mStr, bankName);
+    const isYoo = chosenBank === 'ЮMoney';
+
     if (isCrypto) {
-      if (!/^0x[a-fA-F0-9]{40}$/.test(cleanWallet)) {
-        return res.status(400).json({ ok: false, error: 'Некорректный адрес BSC (BEP-20). Адрес должен начинаться с 0x и содержать 42 символа.' });
+      const okBsc = /^0x[a-fA-F0-9]{40}$/.test(cleanWallet);
+      const okTrc = /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(cleanWallet);
+      if (!okBsc && !okTrc) {
+        return res.status(400).json({ ok: false, error: 'Некорректный адрес USDT. Укажите адрес BEP-20 (0x...) или TRC-20 (T...).' });
       }
       const usdVal = Number(usdAmount || +(amt / 74.67).toFixed(2));
-      if (usdVal < 5 || usdVal > 100) {
-        return res.status(400).json({ ok: false, error: 'Вывод на крипту доступен от 5$ до 100$' });
+      if (usdVal < 5 || usdVal > 669 || amt > 50000) {
+        return res.status(400).json({ ok: false, error: 'Вывод на крипту доступен от 5$ до 669$ (50 000 ₽) одним переводом' });
       }
       feeRate = 0.07;
+    } else if (isYoo) {
+      const digitsOnly = cleanWallet.replace(/[\s\-]/g, '');
+      if (!/^\d{11,16}$/.test(digitsOnly)) {
+        return res.status(400).json({ ok: false, error: 'Некорректный номер ЮMoney! Введите от 11 до 16 цифр кошелька или карты.' });
+      }
+      if (amt < 1000 || amt > 50000) {
+        return res.status(400).json({ ok: false, error: 'Вывод доступен от 1 000 ₽ до 50 000 ₽ одним переводом' });
+      }
+      walletFormatted = `ЮMoney • ${digitsOnly}`;
     } else {
-      const chosenBank = normalizeBankName(mStr, bankName);
       const digitsOnly = cleanWallet.replace(/[\s\-]/g, '');
       if (!/^\d{16}$/.test(digitsOnly)) {
         return res.status(400).json({ ok: false, error: 'Некорректный номер карты! Введите ровно 16 цифр карты.' });
       }
-      if (amt < 1000 || amt > 20000) {
-        return res.status(400).json({ ok: false, error: 'Вывод на карту: от 1 000 ₽ до 20 000 ₽' });
+      if (amt < 1000 || amt > 50000) {
+        return res.status(400).json({ ok: false, error: 'Вывод на карту доступен от 1 000 ₽ до 50 000 ₽ одним переводом' });
       }
       walletFormatted = `${chosenBank} • ${digitsOnly.replace(/(\d{4})(?=\d)/g, '$1 ')}`;
     }
@@ -2194,7 +2210,7 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
     const feePctLabel = Math.round(feeRate * 100);
     const detailsWithFee = `${walletFormatted} | Комиссия ${feePctLabel}%: -${fee.toFixed(2)} ₽ | К выплате: ${payoutAmt.toFixed(2)} ₽`;
 
-    const wdBankLabel = isCrypto ? 'Крипта BSC USDT' : normalizeBankName(mStr, bankName);
+    const wdBankLabel = isCrypto ? 'Крипта USDT' : chosenBank;
     const wdRows = await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
       VALUES (${req.user.id}, ${req.user.username}, 'withdraw', ${wdBankLabel}, ${payoutAmt}, 'pending', ${detailsWithFee}, ${nowFormatted()})
@@ -5459,12 +5475,16 @@ async function resolveOptionalUserForPayment(req) {
 function mapCactusMethod(rawMethod, currency) {
   const m = String(rawMethod || '').trim().toLowerCase();
   if (!m || m === 'any') return '';
+  if (m.startsWith('link_')) return m;
+  if (m === 'usdt-trc20' || m === 'trx-trc20') return m;
   if (m === 'sbp' || m === 'сбп') return 'sbp';
-  if (m === 'card' || m === 'cards' || m === 'vtb' || m === 'tbank' || m === 'ozon') return 'card';
-  if (m === 'yoomoney' || m === 'ym') return 'yoomoney';
+  if (m === 'tbank' || m === 'т-банк') return 'link_tbank';
+  if (m === 'vtb' || m === 'втб') return 'link_vtb';
+  if (m === 'card' || m === 'cards' || m === 'ozon' || m === 'озон' || m === 'psb' || m === 'псб' || m === 'alfa' || m === 'альфа') return 'card';
+  if (m === 'yoomoney' || m === 'ym' || m.includes('юмо') || m.includes('юмани')) return 'yoomoney';
   if (m === 'nspk' || m === 'qr') return 'nspk';
   if (m === 'mobile_commerce' || m === 'mc') return 'mobile_commerce';
-  if (m === 'crypto' || m.includes('usdt') || m.includes('trx') || currency === 'USDT') return 'crypto';
+  if (m === 'crypto' || m.includes('usdt') || m.includes('trx') || currency === 'USDT') return 'usdt-trc20';
   return m;
 }
 
@@ -5498,7 +5518,12 @@ async function handleCreateCactusPayment(req, res) {
     const body = req.body || {};
     const currency = String(body.currency || 'RUB').toUpperCase() === 'USDT' ? 'USDT' : 'RUB';
     const amount = Number(body.amount || 0);
-    const minAmt = currency === 'USDT' ? 1 : 100;
+    const bankCheckLow = String(body.bankName || body.method || '').toLowerCase();
+    const isMin200Bank = currency === 'RUB' && (
+      bankCheckLow.includes('альф') || bankCheckLow.includes('alfa') ||
+      bankCheckLow.includes('юмо') || bankCheckLow.includes('юмани') || bankCheckLow.includes('yoomoney')
+    );
+    const minAmt = currency === 'USDT' ? 1 : (isMin200Bank ? 200 : 100);
     if (!Number.isFinite(amount) || amount < minAmt || amount > 150000) {
       const msg = `Сумма должна быть от ${minAmt} ${currency === 'USDT' ? 'USDT' : '₽'}`;
       return res.status(400).json({ ok: false, status: 'error', error: msg, message: msg });
@@ -5518,7 +5543,7 @@ async function handleCreateCactusPayment(req, res) {
     const incomingOrderId = String(body.orderId || body.order_id || '').trim();
     const orderId = incomingOrderId || ('CACTUS-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900));
     const cactusMethod = mapCactusMethod(body.method, currency);
-    const bankLabel = String(body.bankName || (cactusMethod ? `CactusPay (${cactusMethod.toUpperCase()})` : 'CactusPay')).trim();
+    const bankLabel = normalizeBankName(body.method || cactusMethod, body.bankName);
 
     // 4-уровневая защита от спамеров (лимит IP, кулдаун, переиспользование активного счёта, лимит 3 неоплаченных/час)
     const spamCheck = await checkDepositAntiSpam(sql, {
@@ -5553,23 +5578,45 @@ async function handleCreateCactusPayment(req, res) {
       });
     }
 
-    const cactusPayload = {
-      token: CACTUSPAY_TOKEN,
-      order_id: orderId,
-      amount: +amount.toFixed(2),
-      description: `Пополнение ONEX #${orderId}`
-    };
-    if (cactusMethod) cactusPayload.method = cactusMethod;
-    if (clientIp && clientIp !== '::1' && clientIp !== '127.0.0.1') cactusPayload.user_ip = clientIp;
+    const methodsToTry = [];
+    if (cactusMethod) methodsToTry.push(cactusMethod);
+    if (currency === 'USDT') {
+      if (!methodsToTry.includes('crypto')) methodsToTry.push('crypto');
+      methodsToTry.push('');
+    } else {
+      if (cactusMethod && cactusMethod !== 'card') methodsToTry.push('card');
+      if (cactusMethod && cactusMethod !== 'sbp') methodsToTry.push('sbp');
+      methodsToTry.push('');
+    }
 
-    const apiRes = await callCactusPayApi('create', cactusPayload);
-    const data = apiRes.json || {};
-    const payUrl =
-      (data.response && (data.response.url || data.response.pay_url)) ||
-      (data.data && (data.data.url || data.data.pay_url)) ||
-      data.url ||
-      data.pay_url ||
-      '';
+    let apiRes = { status: 0, json: {}, raw: '' };
+    let data = {};
+    let payUrl = '';
+
+    for (const tryMethod of methodsToTry) {
+      const cactusPayload = {
+        token: CACTUSPAY_TOKEN,
+        order_id: orderId,
+        amount: +amount.toFixed(2),
+        description: `Пополнение ONEX (${bankLabel}) #${orderId}`
+      };
+      if (tryMethod) cactusPayload.method = tryMethod;
+      if (clientIp && clientIp !== '::1' && clientIp !== '127.0.0.1') cactusPayload.user_ip = clientIp;
+
+      apiRes = await callCactusPayApi('create', cactusPayload);
+      data = apiRes.json || {};
+      payUrl =
+        (data.response && (data.response.url || data.response.pay_url)) ||
+        (data.data && (data.data.url || data.data.pay_url)) ||
+        data.url ||
+        data.pay_url ||
+        '';
+
+      if (payUrl && !(data.status && String(data.status).toLowerCase() === 'error')) {
+        break;
+      }
+      console.warn(`[CactusPay create] method "${tryMethod || 'default'}" failed:`, apiRes.status, data && (data.message || data.response));
+    }
 
     if (!payUrl || (data.status && String(data.status).toLowerCase() === 'error')) {
       console.error('[CactusPay create] error:', apiRes.status, data || apiRes.raw);
