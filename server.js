@@ -187,7 +187,7 @@ app.use((req, res, next) => {
   }
 });
 
-app.use(express.static(__dirname));
+app.use(express.static(__dirname, { index: false }));
 
 // ===== IN-MEMORY RATE LIMITER (ANTI-SPAM & ANTI-BRUTEFORCE) =====
 const rateBuckets = new Map();
