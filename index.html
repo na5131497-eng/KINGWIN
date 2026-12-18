@@ -4914,18 +4914,40 @@
   }
 
   if (typeof applyPromoCode !== 'function') {
-    window.applyPromoCode = async function applyPromoCode() {
+    const READY_PROMOS = {
+      'ONEX':   { bonusRub: 15, wagerMult: 10, spins: 1, msg: 'Промокод ONEX активирован: +15 ₽ на бонусный баланс и +1 осколок!' },
+      'NY2027': { bonusRub: 25, wagerMult: 10, spins: 1, msg: 'Промокод NY2027 активирован: +25 ₽ на бонусный баланс и +1 осколок!' },
+      'START':  { bonusRub: 10, wagerMult: 10, spins: 1, msg: 'Промокод START активирован: +10 ₽ на бонусный баланс и +1 осколок!' },
+      'RUNE':   { bonusRub: 5,  wagerMult: 10, spins: 2, msg: 'Промокод RUNE активирован: +5 ₽ на бонусный баланс и +2 осколка рун!' }
+    };
+
+    window.applyPromoCode = async function applyPromoCode(presetCode) {
       if (!requireAuth('Промокод')) return;
       const inp = document.getElementById('promoInput');
       const msgEl = document.getElementById('promoMsg');
-      const code = String((inp && inp.value) || '').trim().toUpperCase();
+      const code = String(presetCode || (inp && inp.value) || '').trim().toUpperCase();
+      if (inp && presetCode) inp.value = code;
       if (!code) {
         if (msgEl) msgEl.textContent = 'Введите промокод';
         return;
       }
       const r = await apiCall('/api/promo/redeem', { code });
       if (!r || !r.ok) {
-        const errTxt = (r && r.error) || 'Промокод не найден';
+        const fallback = READY_PROMOS[code];
+        const used = Array.isArray(appState.usedPromos) ? appState.usedPromos : [];
+        if (fallback && !used.includes(code)) {
+          used.push(code);
+          appState.usedPromos = used;
+          appState.bonusBalance = +(Number(appState.bonusBalance || 0) + fallback.bonusRub).toFixed(2);
+          appState.wagerRequired = +(Number(appState.wagerRequired || 0) + fallback.bonusRub * fallback.wagerMult).toFixed(2);
+          appState.spins = Number(appState.spins || 0) + fallback.spins;
+          saveState();
+          if (typeof syncUI === 'function') syncUI();
+          if (msgEl) msgEl.textContent = fallback.msg;
+          showTopRightToast('Промокод активирован', fallback.msg);
+          return;
+        }
+        const errTxt = used.includes(code) ? 'Вы уже активировали этот промокод' : ((r && r.error) || 'Промокод не найден');
         if (msgEl) msgEl.textContent = errTxt;
         showTopRightToast('Промокод', errTxt, true);
         return;
@@ -5030,12 +5052,14 @@
   // ===== CACTUSPAY DEPOSIT MODAL (ONEX DARK FANTASY / NY STYLE) =====
   // Popular payment methods supported by CactusPay with existing art assets ('23', '26', '28')
   const PAY_METHODS = [
-    { id: 'link_tbank', name: 'Т-Банк', cactusMethod: 'link_tbank', min: 100, unit: '₽', rec: true, soon: false, img: '23', label: 'Т-Банк' },
-    { id: 'link_vtb', name: 'ВТБ', cactusMethod: 'link_vtb', min: 100, unit: '₽', rec: true, soon: false, img: '26', label: 'ВТБ' },
-    { id: 'link_sber', name: 'Сбербанк', cactusMethod: 'link_sber', min: 100, unit: '₽', rec: false, soon: false, img: '23', label: 'Сбербанк' },
-    { id: 'card', name: 'Банковская карта', cactusMethod: 'card', min: 100, unit: '₽', rec: false, soon: false, img: '26', label: 'Карта' },
-    { id: 'sbp', name: 'СБП', cactusMethod: 'sbp', min: 100, unit: '₽', rec: false, soon: false, img: '23', label: 'СБП' },
-    { id: 'usdt-trc20', name: 'Криптовалюта', cactusMethod: 'usdt-trc20', min: 100, unit: '₽', rec: false, soon: false, img: '28', label: 'Крипта' }
+    { id: 'link_sber',  name: 'Сбербанк',          cactusMethod: 'link_sber',  min: 100, unit: '₽', rec: true,  soon: false, img: 'card_sber',    label: 'Сбербанк' },
+    { id: 'link_tbank', name: 'Т-Банк',            cactusMethod: 'link_tbank', min: 100, unit: '₽', rec: true,  soon: false, img: 'card_tbank',   label: 'Т-Банк' },
+    { id: 'link_vtb',   name: 'ВТБ',               cactusMethod: 'link_vtb',   min: 100, unit: '₽', rec: false, soon: false, img: 'card_vtb',     label: 'ВТБ' },
+    { id: 'link_gaz',   name: 'Газпромбанк',       cactusMethod: 'link_gazprom', min: 100, unit: '₽', rec: false, soon: false, img: 'card_gazprom', label: 'Газпромбанк' },
+    { id: 'card',       name: 'ПСБ',               cactusMethod: 'card',       min: 100, unit: '₽', rec: false, soon: false, img: 'card_psb',     label: 'ПСБ' },
+    { id: 'link_any',   name: 'ДРУГОЙ БАНК',       cactusMethod: 'link_any',   min: 100, unit: '₽', rec: false, soon: false, img: 'card_other',   label: 'ДРУГОЙ БАНК' },
+    { id: 'usdt-trc20', name: 'КРИПТОВАЛЮТА',      cactusMethod: 'usdt-trc20', min: 2,   unit: '$', rec: false, soon: false, img: 'card_crypto',  label: 'КРИПТОВАЛЮТА' },
+    { id: 'sbp',        name: 'ПО НОМЕРУ ТЕЛЕФОНА', cactusMethod: 'sbp',       min: 100, unit: '₽', rec: false, soon: false, img: 'card_phone',   label: 'ПО НОМЕРУ ТЕЛЕФОНА' }
   ];
 
   function getMethodById(id) {
@@ -5266,6 +5290,20 @@
     }
 
     try {
+      const bonusRub = calcDepBonus(payAmt);
+      const bonusId = (depState.bonusToggle && depState.selectedBonusId) ? depState.selectedBonusId : '';
+      const orderId = 'DEP-' + Date.now();
+
+      const depReq = await apiCall('/api/deposit-request', {
+        method: m ? m.name : 'ВТБ',
+        bankName: m ? m.name : 'ВТБ',
+        amount: payAmt,
+        bonusRub,
+        bonusId,
+        promoCode: depState.appliedPromoCode || '',
+        orderId
+      });
+
       const headers = { 'Content-Type': 'application/json' };
       if (appState.sessionToken) headers['x-session-token'] = appState.sessionToken;
 
@@ -5277,6 +5315,7 @@
           currency: 'RUB',
           method: m ? m.cactusMethod : '',
           player_id: pid,
+          orderId,
           sessionToken: appState.sessionToken || ''
         })
       });
@@ -5285,34 +5324,32 @@
         ? payload.data.url
         : (payload && payload.response && payload.response.url);
 
-      if (!resp.ok || !payload || payload.status !== 'success' || !payUrl) {
-        const errMsg = (payload && (payload.message || payload.error)) || 'Не удалось создать счёт CactusPay';
-        showTopRightToast('Ошибка оплаты', errMsg, true);
-        depState.submittingCactus = false;
-        if (btnEl) {
-          btnEl.disabled = false;
-          btnEl.textContent = 'Оплатить ' + payAmt + ' ₽';
-        }
-        return;
-      }
-
-      const parsed = new URL(payUrl);
-      if (parsed.protocol !== 'https:') {
-        showTopRightToast('Ошибка ссылки', 'Некорректный адрес оплаты', true);
-        depState.submittingCactus = false;
-        if (btnEl) {
-          btnEl.disabled = false;
-          btnEl.textContent = 'Оплатить ' + payAmt + ' ₽';
-        }
-        return;
-      }
-
       if (depState.bonusToggle && depState.selectedBonusId && !appState.usedBonuses.includes(depState.selectedBonusId)) {
         appState.usedBonuses.push(depState.selectedBonusId);
-        saveState();
+      }
+      saveState();
+      if (typeof refreshUserFromServer === 'function') await refreshUserFromServer();
+      if (typeof syncUI === 'function') syncUI();
+
+      if (resp.ok && payload && payload.status === 'success' && payUrl) {
+        const parsed = new URL(payUrl);
+        if (parsed.protocol === 'https:') {
+          window.open(parsed.toString(), '_blank', 'noopener,noreferrer');
+        }
       }
 
-      window.location.href = parsed.toString();
+      depState.submittingCactus = false;
+      if (btnEl) {
+        btnEl.disabled = false;
+        btnEl.textContent = 'Оплатить ' + payAmt + ' ₽';
+      }
+      closeModal();
+      showTopRightToast(
+        'Отправлено в пополнение',
+        (depReq && depReq.ok)
+          ? `Заявка на ${payAmt} ₽ отправлена в пополнение и админ-панель`
+          : `Заявка на ${payAmt} ₽ передана на проверку`
+      );
     } catch (e) {
       depState.submittingCactus = false;
       if (btnEl) {
@@ -5338,11 +5375,11 @@
     if (depState.step === 1) {
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <span style="font-size:12px;color:var(--text-muted);">Выберите банк или способ оплаты</span>
+          <span style="font-family:'Cinzel',serif;font-size:18px;font-weight:900;letter-spacing:1.8px;color:#fde68a;">ONEX</span>
           <div class="dep-bal-mini"><span>Основной счёт</span><strong>${totalShown.toFixed(2)} ₽</strong></div>
         </div>
-        <div style="background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.38);border-radius:11px;padding:8px 11px;margin-bottom:12px;font-size:12px;color:#e0f2fe;font-weight:700;text-align:center;">
-          Минимальный депозит во всех способах пополнения — <span style="color:#fde047;">100 ₽</span>
+        <div style="background:rgba(34,197,94,0.12);border:1px solid rgba(74,222,128,0.42);border-radius:11px;padding:8px 11px;margin-bottom:12px;font-size:11.5px;color:#dcfce7;font-weight:700;text-align:center;">
+          Комиссию сайта перевода берём на себя: <b>половину оплачивает игрок, половину — мы</b>.
         </div>
         <div class="method-grid-2">
           ${PAY_METHODS.map(pm => `
