@@ -4788,7 +4788,7 @@
 
   if (typeof switchTab !== 'function') {
     window.switchTab = function switchTab(tabName) {
-      if (tabName === 'profile' && !requireAuth('Профиль')) {
+      if ((tabName === 'profile' || tabName === 'tournaments' || tabName === 'bonuses') && !requireAuth(tabName === 'profile' ? 'Профиль' : (tabName === 'tournaments' ? 'Турниры' : 'Бонусы'))) {
         return;
       }
       const views = ['home', 'bonuses', 'tournaments', 'profile'];
@@ -7499,6 +7499,7 @@ async function confirmCancelWithdraw() {
   }
 
   window.openWinterChestModal = function openWinterChestModal() {
+    if (typeof requireAuth === 'function' && !requireAuth('Зимний сундук ONEX')) return;
     const titleEl = document.getElementById('modalTitle');
     const bodyEl = document.getElementById('modalBody');
     const backdrop = document.getElementById('modalBackdrop');
@@ -7643,6 +7644,200 @@ async function confirmCancelWithdraw() {
   }
 
 
+
+  // ===== TOURNAMENTS ENGINE (HOME + TAB + LIVE TIMER) =====
+  const LOCAL_TOURNS_STORAGE_KEY = 'onex_local_tournaments_v1';
+  const TOURNAMENTS_DATA = [
+    {
+      id: 'local_daily_40',
+      status: 'active',
+      title: 'Ежедневный турнир: Бездна (40 ₽)',
+      game: 'Бездна (Краш)',
+      rule: 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!',
+      prize: '40 ₽',
+      players: 0,
+      places: 3,
+      img: '3',
+      endsAtMs: Date.now() + 24 * 3600 * 1000,
+      leaders: [{ name: 'Пока нет участников', score: '0.0 ₽' }]
+    },
+    {
+      id: 'local_3d_100',
+      status: 'active',
+      title: 'Турнир 3 дня: Гримуар (100 ₽)',
+      game: 'Гримуар',
+      rule: 'Турнир на 3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!',
+      prize: '100 ₽',
+      players: 0,
+      places: 3,
+      img: '5',
+      endsAtMs: Date.now() + 72 * 3600 * 1000,
+      leaders: [{ name: 'Пока нет участников', score: '0.0 ₽' }]
+    }
+  ];
+
+  function persistLocalTournaments() {
+    try {
+      const loc = TOURNAMENTS_DATA.filter(t => String(t.id).startsWith('local_'));
+      localStorage.setItem(LOCAL_TOURNS_STORAGE_KEY, JSON.stringify(loc));
+    } catch (_) {}
+  }
+
+  function getInitialTournamentsList() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(LOCAL_TOURNS_STORAGE_KEY) || 'null');
+      if (Array.isArray(raw) && raw.length) return raw;
+    } catch (_) {}
+    return TOURNAMENTS_DATA.slice();
+  }
+
+  function ensureActiveTournamentsExist() {
+    const hasActive = TOURNAMENTS_DATA.some(t => t.status === 'active' && Number(t.endsAtMs || 0) > Date.now());
+    if (!hasActive) {
+      TOURNAMENTS_DATA.unshift({
+        id: 'local_daily_' + Date.now(),
+        status: 'active',
+        title: 'Ежедневный турнир: Бездна (40 ₽)',
+        game: 'Бездна (Краш)',
+        rule: 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места!',
+        prize: '40 ₽',
+        players: 0,
+        places: 3,
+        img: '3',
+        endsAtMs: Date.now() + 24 * 3600 * 1000,
+        leaders: [{ name: 'Пока нет участников', score: '0.0 ₽' }]
+      });
+    }
+  }
+
+  let currentTournFilter = 'active';
+  window.setTournFilter = function setTournFilter(mode) {
+    currentTournFilter = (mode === 'done') ? 'done' : 'active';
+    ['active', 'done'].forEach(k => {
+      const b = document.getElementById('tSeg-' + k);
+      if (b) b.classList.toggle('active', k === currentTournFilter);
+    });
+    renderTournamentsTab();
+  };
+
+  function formatCountdownParts(endsAtMs) {
+    const diff = Math.max(0, Number(endsAtMs || 0) - Date.now());
+    const d = Math.floor(diff / 86400000);
+    const h = Math.floor((diff % 86400000) / 3600000);
+    const m = Math.floor((diff % 3600000) / 60000);
+    const s = Math.floor((diff % 60000) / 1000);
+    const p = n => String(n).padStart(2, '0');
+    return { d: p(d), h: p(h), m: p(m), s: p(s), text: `${d}д ${p(h)}:${p(m)}:${p(s)}` };
+  }
+
+  function renderHomeTournaments() {
+    const track = document.getElementById('homeTournTrack');
+    if (!track) return;
+    const list = TOURNAMENTS_DATA.filter(t => t.status === 'active').slice(0, 6);
+    if (!list.length) {
+      track.innerHTML = `<div class="tourn-card"><div class="tourn-body"><p style="color:var(--text-muted);text-align:center;">Активных турниров пока нет</p></div></div>`;
+      return;
+    }
+    track.innerHTML = list.map(t => {
+      const joined = Array.isArray(appState.joinedTournaments) && appState.joinedTournaments.includes(t.id);
+      const cd = formatCountdownParts(t.endsAtMs);
+      return `
+        <div class="tourn-card">
+          <div class="tourn-art">
+            <img src="${t.img || '7'}.jpg" data-base="${t.img || '7'}" onerror="tryNextExt(this)" alt="${t.title}">
+            <span class="ribbon-active">LIVE</span>
+          </div>
+          <div class="tourn-body">
+            <div class="tourn-head">
+              <h4>${t.title}</h4>
+              <span class="excl-badge">${t.game}</span>
+            </div>
+            <div class="tourn-stats">
+              <div class="stat-box"><span>Фонд</span><strong>${t.prize}</strong></div>
+              <div class="stat-box"><span>Участников</span><strong>${t.players || 0}</strong></div>
+            </div>
+            <div class="tourn-timer" data-tourn-timer="${t.id}">До конца: ${cd.text}</div>
+            <button type="button" class="tourn-btn" onclick="joinTournament('${t.id}', '${String(t.title).replace(/'/g, '')}')">
+              ${joined ? 'Вы участвуете ✓' : 'Участвовать'}
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderTournamentsTab() {
+    const box = document.getElementById('tournamentsListContainer');
+    if (!box) return;
+    const list = TOURNAMENTS_DATA.filter(t => t.status === currentTournFilter);
+    if (!list.length) {
+      box.innerHTML = `<div class="tourn-full-card"><div class="tourn-full-body"><p style="color:var(--text-muted);text-align:center;">В этом разделе турниров пока нет.</p></div></div>`;
+      return;
+    }
+    box.innerHTML = list.map(t => {
+      const joined = Array.isArray(appState.joinedTournaments) && appState.joinedTournaments.includes(t.id);
+      const cd = formatCountdownParts(t.endsAtMs);
+      const leadersHtml = (t.leaders || []).slice(0, 3).map((l, idx) => `
+        <div class="tourn-lb-row p${idx + 1}">
+          <div class="lb-left"><span class="lb-rank">${idx + 1}</span><span class="lb-name">${l.name}</span></div>
+          <span class="lb-score">${l.score}</span>
+        </div>
+      `).join('');
+      return `
+        <div class="tourn-full-card">
+          <div class="tourn-full-top">
+            <div class="tourn-prize-pill">🏆 ${t.prize}</div>
+            <div class="tourn-countdown-grid" data-tourn-cd="${t.id}">
+              <div class="cd-unit"><strong>${cd.d}</strong><span>д</span></div><span class="cd-sep">:</span>
+              <div class="cd-unit"><strong>${cd.h}</strong><span>ч</span></div><span class="cd-sep">:</span>
+              <div class="cd-unit"><strong>${cd.m}</strong><span>м</span></div><span class="cd-sep">:</span>
+              <div class="cd-unit"><strong>${cd.s}</strong><span>с</span></div>
+            </div>
+          </div>
+          <div class="tourn-hero-banner">
+            <img src="${t.img || '7'}.jpg" data-base="${t.img || '7'}" onerror="tryNextExt(this)" alt="${t.title}">
+            <div class="tourn-hero-text">
+              <span class="tourn-game-tag">${t.game}</span>
+              <h3>${t.title}</h3>
+              <p>${t.rule}</p>
+            </div>
+          </div>
+          <div class="tourn-full-body">
+            <div class="tourn-meta-2">
+              <div class="tourn-meta-box"><strong>${t.players || 0}</strong><span>Участников</span></div>
+              <div class="tourn-meta-box"><strong>${t.places || 3}</strong><span>Призовых мест</span></div>
+            </div>
+            <div class="tourn-lb-list">${leadersHtml}</div>
+            ${t.status === 'active'
+              ? `<button type="button" class="hero-btn ${joined ? 'green-btn' : 'gold-btn'}" onclick="joinTournament('${t.id}', '${String(t.title).replace(/'/g, '')}')">${joined ? 'Вы участвуете ✓' : 'Участвовать в турнире'}</button>`
+              : `<button type="button" class="hero-btn disabled-btn" disabled>Турнир завершён</button>`}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  setInterval(() => {
+    document.querySelectorAll('[data-tourn-timer]').forEach(el => {
+      const id = el.getAttribute('data-tourn-timer');
+      const t = TOURNAMENTS_DATA.find(x => String(x.id) === String(id));
+      if (t) el.textContent = 'До конца: ' + formatCountdownParts(t.endsAtMs).text;
+    });
+    document.querySelectorAll('[data-tourn-cd]').forEach(el => {
+      const id = el.getAttribute('data-tourn-cd');
+      const t = TOURNAMENTS_DATA.find(x => String(x.id) === String(id));
+      if (!t) return;
+      const cd = formatCountdownParts(t.endsAtMs);
+      const units = el.querySelectorAll('.cd-unit strong');
+      if (units.length === 4) {
+        units[0].textContent = cd.d;
+        units[1].textContent = cd.h;
+        units[2].textContent = cd.m;
+        units[3].textContent = cd.s;
+      }
+    });
+  }, 1000);
+  
   </script>
 </body>
 </html>
