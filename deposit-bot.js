@@ -1,10 +1,11 @@
-const crypto = require('crypto');
-
 const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const TG_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || '').trim();
 const TG_ADMIN_IDS_RAW = String(process.env.TELEGRAM_ADMIN_IDS || process.env.TELEGRAM_CHAT_ID || '').trim();
 const SERVER_BASE_URL = String(process.env.SERVER_BASE_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/+$/, '');
 const ADMIN_SECRET = process.env.ADMIN_SECRET || '56upahos_';
+
+// true = бот пишет по депозитам ТОЛЬКО после реальной оплаты (защита от спама пустыми заявками)
+const NOTIFY_ONLY_PAID_DEPOSITS = String(process.env.NOTIFY_ONLY_PAID_DEPOSITS || 'true').toLowerCase() !== 'false';
 
 const ALLOWED_ADMIN_IDS = new Set(
   TG_ADMIN_IDS_RAW
@@ -16,7 +17,6 @@ if (TG_CHAT_ID) {
   ALLOWED_ADMIN_IDS.add(TG_CHAT_ID);
 }
 
-// Состояние поиска игрока в разделе Поддержка: adminUserId -> { mode: 'support_search' }
 const adminStates = new Map();
 
 function getNotifyRecipients() {
@@ -64,7 +64,6 @@ function buildSupportChatUrl(userId) {
   return `${SERVER_BASE_URL}/support-chat?userId=${encodeURIComponent(userId)}&token=${encodeURIComponent(ADMIN_SECRET)}`;
 }
 
-// ТОЛЬКО 3 РАЗДЕЛА: Пополнения, Выводы, Поддержка
 function getAdminReplyKeyboard() {
   return {
     keyboard: [
@@ -91,13 +90,14 @@ function parseDepositDetails(detailsStr) {
 }
 
 function formatBankBadge(method, bankName) {
-  const raw = String(bankName || method || 'ВТБ').trim();
+  const raw = String(bankName || method || 'СБП').trim();
   const low = raw.toLowerCase();
   if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт')) return '🪙 Крипта BSC USDT';
   if (low.includes('т-банк') || low.includes('tbank') || low.includes('t-bank') || low.includes('тиньк')) return '🟡 Т-Банк';
   if (low.includes('ozon') || low.includes('озон')) return '🔵 OZON Банк';
-  if (low.includes('сбп') || low.includes('sbp')) return '⚡ СБП';
+  if (low.includes('сбп') || low.includes('sbp')) return '⚡ СБП (Cactus Pay)';
   if (low.includes('втб') || low.includes('vtb')) return '🔷 ВТБ';
+  if (low.includes('card') || low.includes('карт')) return '💳 Банковская карта';
   return `🏦 ${raw}`;
 }
 
@@ -113,12 +113,12 @@ function formatTxCardText(tx, user) {
   const wdDet = isWithdraw ? parseWithdrawDetails(tx.details) : null;
   const statusMap = {
     pending: '⏳ Ожидает проверки',
-    approved: isWithdraw ? '✅ Выплачено' : '✅ Зачислено',
+    approved: isWithdraw ? '✅ Выплачено' : '✅ Зачислено (Cactus Pay)',
     rejected: '❌ Отклонено',
     cancelled: '⚪ Отменено'
   };
   const stLabel = statusMap[tx.status] || tx.status;
-  const methodStr = String(tx.method || 'ВТБ');
+  const methodStr = String(tx.method || 'СБП');
   const bankBadge = formatBankBadge(methodStr, det && det.bankName);
   const isCrypto = methodStr.toLowerCase().includes('usdt') || methodStr.toLowerCase().includes('крипт') || methodStr.toLowerCase().includes('bsc');
   const currSym = isCrypto ? '$' : '₽';
@@ -145,7 +145,7 @@ function formatTxCardText(tx, user) {
     `📌 Статус: <b>${escHtml(stLabel)}</b>`,
     `━━━━━━━━━━━━━━━━━━━━`,
     `👤 <b>Игрок:</b> ${escHtml(tx.username || 'Игрок')} (ID: <code>${escHtml(tx.user_id || '—')}</code>)`,
-    `🏦 <b>Банк:</b> ${escHtml(bankBadge)}`,
+    `🏦 <b>Способ:</b> ${escHtml(bankBadge)}`,
     `💰 <b>Сумма:</b> <code>${Number(tx.amount || 0).toFixed(2)} ${currSym}</code>`,
     det && det.orderId ? `🧾 <b>№ заявки:</b> <code>${escHtml(det.orderId)}</code>` : null,
     det && det.bonusRub > 0 ? `🎁 <b>Бонус:</b> +${Number(det.bonusRub).toFixed(2)} ₽` : null,
@@ -169,9 +169,20 @@ function buildTxKeyboard(txId, status, txType) {
   };
 }
 
-async function sendTxAlertToBot(sql, tx) {
+async function sendTxAlertToBot(sql, tx, options = {}) {
   const recipients = getNotifyRecipients();
   if (!TG_BOT_TOKEN || recipients.length === 0 || !tx) return;
+
+  // Не отправляем неоплаченные пополнения, чтобы спамеры не флудили в бота
+  if (
+    tx.type === 'deposit' &&
+    tx.status === 'pending' &&
+    NOTIFY_ONLY_PAID_DEPOSITS &&
+    !options.forcePending
+  ) {
+    return;
+  }
+
   let user = null;
   if (sql && tx.user_id) {
     const uRows = await sql`SELECT id, username, real_balance, bonus_balance FROM users WHERE id = ${Number(tx.user_id)} LIMIT 1`;
@@ -193,7 +204,6 @@ async function sendDepositAlertToBot(sql, tx) {
   return sendTxAlertToBot(sql, tx);
 }
 
-// Уведомление о новом сообщении в поддержку — сразу с прямой ссылкой в чат на сайте
 async function sendSupportAlertToBot(sql, entry) {
   const recipients = getNotifyRecipients();
   if (!TG_BOT_TOKEN || recipients.length === 0 || !entry) return;
@@ -230,12 +240,22 @@ async function applyTxDecisionViaServer(txId, action) {
   return res.json();
 }
 
-async function listPendingByType(sql, txType) {
+async function listTransactionsByType(sql, txType) {
   if (!sql) return [];
-  return sql`SELECT * FROM transactions_log WHERE type = ${txType} AND status = 'pending' ORDER BY id DESC LIMIT 15`;
+  if (txType === 'deposit') {
+    return sql`
+      SELECT * FROM transactions_log
+      WHERE type = 'deposit' AND status = 'approved'
+      ORDER BY id DESC LIMIT 10
+    `;
+  }
+  return sql`
+    SELECT * FROM transactions_log
+    WHERE type = ${txType} AND status = 'pending'
+    ORDER BY id DESC LIMIT 15
+  `;
 }
 
-// Список игроков для раздела Поддержка + кнопка поиска
 async function sendSupportPlayersList(sql, chatId) {
   let rows = [];
   if (sql) {
@@ -311,7 +331,7 @@ async function handleBotCommand(sql, msg) {
   if (text === '/start' || text === '/help') {
     await tgApi('sendMessage', {
       chat_id: chatId,
-      text: '🛡 <b>Панель управления ONEX</b>\n\nДоступные разделы:\n• <b>📥 Пополнения</b>\n• <b>📤 Выводы</b>\n• <b>💬 Поддержка</b>',
+      text: '🛡 <b>Панель управления ONEX</b>\n\nДоступные разделы:\n• <b>📥 Пополнения</b> (последние зачисления)\n• <b>📤 Выводы</b> (ожидающие выплаты)\n• <b>💬 Поддержка</b>',
       parse_mode: 'HTML',
       reply_markup: getAdminReplyKeyboard()
     });
@@ -319,17 +339,17 @@ async function handleBotCommand(sql, msg) {
   }
 
   if (text === '📥 Пополнения' || text === '/deposits') {
-    const pending = await listPendingByType(sql, 'deposit');
-    if (!pending.length) {
-      await tgApi('sendMessage', { chat_id: chatId, text: '✅ Ожидающих пополнений сейчас нет.', reply_markup: getAdminReplyKeyboard() });
+    const approved = await listTransactionsByType(sql, 'deposit');
+    if (!approved.length) {
+      await tgApi('sendMessage', { chat_id: chatId, text: '📭 Зачисленных пополнений пока нет.', reply_markup: getAdminReplyKeyboard() });
       return;
     }
-    for (const tx of pending) await sendTxAlertToBot(sql, tx);
+    for (const tx of approved) await sendTxAlertToBot(sql, tx);
     return;
   }
 
   if (text === '📤 Выводы' || text === '/withdraws') {
-    const pending = await listPendingByType(sql, 'withdraw');
+    const pending = await listTransactionsByType(sql, 'withdraw');
     if (!pending.length) {
       await tgApi('sendMessage', { chat_id: chatId, text: '✅ Ожидающих выводов сейчас нет.', reply_markup: getAdminReplyKeyboard() });
       return;
