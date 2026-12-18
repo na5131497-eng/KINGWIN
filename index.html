@@ -4788,7 +4788,7 @@
 
   if (typeof switchTab !== 'function') {
     window.switchTab = function switchTab(tabName) {
-      if ((tabName === 'profile' || tabName === 'tournaments') && !requireAuth(tabName === 'profile' ? 'Профиль' : 'Турниры')) {
+      if (tabName === 'profile' && !requireAuth('Профиль')) {
         return;
       }
       const views = ['home', 'bonuses', 'tournaments', 'profile'];
@@ -5139,18 +5139,18 @@
 
   function openDepositModal(preselectBonusId) {
     if (!requireAuth('Пополнение')) return;
+    depState.methodId = 'card';
     depState.uniqueOffset = rollPayOffset();
     depState.useUniqueOffset = true;
+    depState.step = 2;
+    depState.amount = 500;
     const avail = getAllSelectableBonuses();
     if (preselectBonusId && avail.some(b => b.id === preselectBonusId)) {
       depState.selectedBonusId = preselectBonusId;
       depState.bonusToggle = true;
-      depState.step = 2;
       const bObj = avail.find(b => b.id === preselectBonusId);
       depState.amount = Math.max(100, Number(bObj.minDep || 100));
     } else {
-      depState.step = 1;
-      depState.amount = 500;
       depState.selectedBonusId = avail.length ? avail[0].id : null;
     }
     depState.promoOpen = false;
@@ -7218,14 +7218,14 @@ async function confirmCancelWithdraw() {
   const ONEX_TG_URL = 'https://t.me/onex_casino001';
   window.openTelegramChannel = function openTelegramChannel(ev) {
     if (ev && ev.preventDefault) ev.preventDefault();
-    try {
-      const opened = window.open(ONEX_TG_URL, '_blank', 'noopener,noreferrer');
-      if (!opened || opened.closed) {
-        window.location.assign(ONEX_TG_URL);
-      }
-    } catch (_) {
-      window.location.href = ONEX_TG_URL;
-    }
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    const a = document.createElement('a');
+    a.href = ONEX_TG_URL;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
   };
 
   // ===== GAME CATEGORY FILTERS =====
@@ -7499,7 +7499,6 @@ async function confirmCancelWithdraw() {
   }
 
   window.openWinterChestModal = function openWinterChestModal() {
-    if (typeof requireAuth === 'function' && !requireAuth('Зимний сундук ONEX')) return;
     const titleEl = document.getElementById('modalTitle');
     const bodyEl = document.getElementById('modalBody');
     const backdrop = document.getElementById('modalBackdrop');
