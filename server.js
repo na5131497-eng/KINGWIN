@@ -785,7 +785,7 @@ function setSessionCookie(res, token, req) {
   const isHttps = Boolean(
     (req && (req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https'))) ||
     process.env.NODE_ENV === 'production' ||
-    process.env.RENDER_EXTERNAL_URL
+    process.env.SERVER_BASE_URL
   );
   const secure = isHttps ? '; Secure' : '';
   res.setHeader('Set-Cookie', `onex_session=${encodeURIComponent(token)}; Path=/; Max-Age=2592000; SameSite=Lax${secure}`);
