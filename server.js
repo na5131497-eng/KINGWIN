@@ -913,7 +913,7 @@ async function spendUserBalance(userId, amount) {
     RETURNING *
   `;
   if (!updatedRows || updatedRows.length === 0) {
-    return { ok: false, error: 'Недостаточно средств или аккаунт недоступен' };
+    return { ok: false, error: 'Недостаточно средств' };
   }
   const wRes = await addWagerProgress(userId, amt);
   return { ok: true, user: (wRes && wRes.user) ? wRes.user : updatedRows[0] };
@@ -1089,7 +1089,7 @@ function calcTowerMult(trapsCount, step1Based) {
     const n = TOWER_ROW_COLS[i];
     prob *= (n - trapsCount) / n;
   }
-  return Math.max(1.0, +(0.95 / prob).toFixed(2));
+  return Math.max(1.0, +(0.93 / prob).toFixed(2));
 }
 
 // ===== GMAIL REGISTRATION OTP & AUTH =====
@@ -3940,7 +3940,7 @@ async function restoreGlobalCrashFromDb() {
   } catch (e) {}
 }
 
-const CRASH_RTP = 0.82; // Расчётный долгосрочный RTP 82% (~18% стабильный плюс кассе)
+const CRASH_RTP = 0.93; // Расчётный долгосрочный RTP 82% (~18% стабильный плюс кассе)
 const CRASH_MAX_SOFT_MULT = 12.00; // Мягкий потолок обычных вылетов
 const CRASH_MAX_WIN_RUB = 5000; // Максимальная выплата за ставку в Краше — 5000 ₽
 let recentLowStreak = 0;
@@ -3960,7 +3960,7 @@ function computeFairCrashPoint(seed = GLOBAL_CRASH.serverSeed, salt = GLOBAL_CRA
   const u = randInt / 0x100000000; // [0, 1)
 
   // Только ~8% мгновенных сливов (0.00x) вместо 25%, и никогда если уже было 2 низких подряд
-  const instantCrashProb = recentLowStreak >= 2 ? 0.0 : 0.08;
+  const instantCrashProb = recentLowStreak >= 2 ? 0.0 : 0.04;
   if (u < instantCrashProb) {
     return 0.00;
   }
@@ -4552,7 +4552,7 @@ app.post('/api/keno/play', requireUser, async (req, res) => {
       drawn: [...drawn].sort((a, b) => a - b)
     };
 
-    let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
+    let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult * (93 / 95)).toFixed(2));
     if (!userAlwaysWinKeno && winAmt > maxPayable) winAmt = 0;
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'keno');
 
@@ -4669,7 +4669,7 @@ app.post('/api/coin/flip', requireUser, async (req, res) => {
     const nextMult = +(rd.mult * 1.92).toFixed(2);
     const cashbox = await getCashboxBalance();
     const canWin = userAlwaysWinCoin || ((cashbox - Math.min(MINI_MAX_WIN_RUB, rd.bet * nextMult)) >= CASHBOX_MIN_LIMIT);
-    const won = userAlwaysWinCoin ? true : (canWin && (Math.random() < 0.485));
+    const won = userAlwaysWinCoin ? true : (canWin && (Math.random() < 0.4896));
     const result = won ? side : (side === 'sun' ? 'moon' : 'sun');
 
     const seed = crypto.randomBytes(16).toString('hex');
@@ -5042,7 +5042,7 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
       mult
     };
 
-    let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult).toFixed(2));
+    let winAmt = Math.min(MINI_MAX_WIN_RUB, +(amt * mult * (93 / 95)).toFixed(2));
     if (!userAlwaysWinPlinko && winAmt > maxPayable) winAmt = 0;
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'plinko');
 
@@ -5234,12 +5234,12 @@ app.post('/api/auth/logout', async (req, res) => {
 // ===== WINTER CHEST (ЗИМНИЙ СУНДУК ONEX) =====
 const WINTER_CHEST_PRICE = 39.99;
 const WINTER_CHEST_ITEMS = [
-  { id: 'rub_5',   type: 'rub',  amount: 5,   label: '5 ₽',         img: 'ny_coins',       tier: 'common', weight: 34.0 },
+  { id: 'rub_5',   type: 'rub',  amount: 5,   label: '5 ₽',         img: 'ny_coins',       tier: 'common', weight: 38.0 },
   { id: 'rub_10',  type: 'rub',  amount: 10,  label: '10 ₽',        img: 'ny_coins',       tier: 'common', weight: 26.0 },
   { id: 'rub_15',  type: 'rub',  amount: 15,  label: '15 ₽',        img: 'ny_coins',       tier: 'common', weight: 15.0 },
   { id: 'rub_25',  type: 'rub',  amount: 25,  label: '25 ₽',        img: 'ny_coins',       tier: 'good',   weight: 10.0 },
   { id: 'rub_50',  type: 'rub',  amount: 50,  label: '50 ₽',        img: 'ny_coins',       tier: 'good',   weight: 4.0  },
-  { id: 'w_rune',  type: 'rune', amount: 1,   label: 'Зимняя руна', img: 'ny_rune_winter', tier: 'rune',   weight: 8.5  },
+  { id: 'w_rune',  type: 'rune', amount: 1,   label: 'Зимняя руна', img: 'ny_rune_winter', tier: 'rune',   weight: 4.5  },
   { id: 'rub_100', type: 'rub',  amount: 100, label: '100 ₽',       img: 'ny_coins',       tier: 'epic',   weight: 1.5  },
   { id: 'rub_250', type: 'rub',  amount: 250, label: '250 ₽',       img: 'ny_coins',       tier: 'epic',   weight: 0.7  },
   { id: 'rub_500', type: 'rub',  amount: 500, label: '500 ₽',       img: 'ny_coins',       tier: 'legend', weight: 0.3  }
