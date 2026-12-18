@@ -1,11 +1,145 @@
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { neon } = require('@neondatabase/serverless');
-const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, startDepositBotPolling } = require('./deposit-bot');
+const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, sendAdminHtmlAlert, startDepositBotPolling } = require('./deposit-bot');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+// ===== UNIFIED SESSION & BALANCE BRIDGE FOR ALL MINI-GAMES =====
+// Автоматически связывает ВСЕ мини-игры (crash, miner, tower, keno, coinflip, dice, plinko, grimoire, onextime и др.)
+// единым серверным балансом и общей сессией даже без правки отдельных HTML-файлов игр.
+const UNIFIED_GAME_BRIDGE_SCRIPT = `<script>
+(function() {
+  function readUnifiedToken() {
+    try {
+      var st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      var tok = localStorage.getItem('onex_session_token') || (st && st.sessionToken) || localStorage.getItem('sessionToken') || localStorage.getItem('onex_token') || '';
+      if (tok && tok !== 'null' && tok !== 'undefined') return String(tok).trim();
+    } catch (_) {}
+    return '';
+  }
+  function syncTokenAndUser(user) {
+    try {
+      var st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      if (user && typeof user === 'object') {
+        if (user.realBalance !== undefined) st.realBalance = Number(user.realBalance || 0);
+        if (user.bonusBalance !== undefined) st.bonusBalance = Number(user.bonusBalance || 0);
+        if (user.id !== undefined) st.serverId = user.id;
+        if (user.publicId !== undefined) st.publicId = user.publicId;
+        if (user.nickname) st.nickname = user.nickname;
+        if (user.sessionToken) {
+          st.sessionToken = user.sessionToken;
+          localStorage.setItem('onex_session_token', user.sessionToken);
+          localStorage.setItem('sessionToken', user.sessionToken);
+        }
+        st.loggedIn = true;
+        localStorage.setItem('onex_state_v3', JSON.stringify(st));
+        localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Number(st.realBalance || 0) + Number(st.bonusBalance || 0))));
+      } else {
+        var tok = readUnifiedToken();
+        if (tok) {
+          localStorage.setItem('onex_session_token', tok);
+          localStorage.setItem('sessionToken', tok);
+          if (!st.sessionToken) {
+            st.sessionToken = tok;
+            st.loggedIn = true;
+            localStorage.setItem('onex_state_v3', JSON.stringify(st));
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  syncTokenAndUser(null);
+
+  var origFetch = window.fetch.bind(window);
+  window.fetch = function(input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+    var isApi = url.indexOf('/api/') === 0 || (url.indexOf(window.location.origin + '/api/') === 0);
+    if (!isApi) return origFetch(input, init);
+    var opts = Object.assign({}, init || {});
+    if (!opts.credentials) opts.credentials = 'same-origin';
+    var headers = new Headers(opts.headers || {});
+    var tok = readUnifiedToken();
+    if (tok && !headers.has('x-session-token')) headers.set('x-session-token', tok);
+    opts.headers = headers;
+    return origFetch(input, opts).then(function(res) {
+      try {
+        res.clone().json().then(function(d) {
+          if (d && d.ok && d.user) syncTokenAndUser(d.user);
+        }).catch(function() {});
+      } catch (_) {}
+      return res;
+    });
+  };
+})();
+</script>`;
+
+const GAME_HTML_FILES = new Set([
+  'crash.html', 'miner.html', 'tower.html', 'keno.html', 'coinflip.html',
+  'dice.html', 'plinko.html', 'grimoire-eclipse (4).html', 'onextime.html',
+  'pay.html', 'cases.html', 'wheel.html', 'roulette.html', 'jackpot.html', 'ether_forge.html'
+]);
+
+app.use((req, res, next) => {
+  if (req.method !== 'GET') return next();
+  let reqPath = '';
+  try { reqPath = decodeURIComponent(req.path || ''); } catch (_) { return next(); }
+  const baseName = path.basename(reqPath);
+  if (!GAME_HTML_FILES.has(baseName)) return next();
+  const fullPath = path.join(__dirname, baseName);
+  if (!fs.existsSync(fullPath)) return next();
+  try {
+    let html = fs.readFileSync(fullPath, 'utf8');
+    if (!html.includes('function readUnifiedToken()')) {
+      if (html.includes('<head>')) html = html.replace('<head>', '<head>\n' + UNIFIED_GAME_BRIDGE_SCRIPT);
+      else if (/<head[^>]*>/.test(html)) html = html.replace(/<head[^>]*>/, m => m + '\n' + UNIFIED_GAME_BRIDGE_SCRIPT);
+      else html = UNIFIED_GAME_BRIDGE_SCRIPT + '\n' + html;
+    }
+    // Авто-восстановление сессии по cookie onex_session для всех игр (убирает повторный запрос входа)
+    html = html.replace(
+      /async function loadMe\(\)\s*\{\s*const tok = getSessionToken\(\);\s*if \(!tok\) return;/g,
+      'async function loadMe() { const tok = getSessionToken();'
+    );
+    html = html.replace(
+      /if \(!tok\) \{\s*showToast\('Сначала войдите в аккаунт на главной странице', 'err'\);\s*return( null)?;\s*\}/g,
+      '/* session checked via cookie */'
+    );
+    if (baseName === 'grimoire-eclipse (4).html') {
+      html = html.replace(
+        'p6=[`onex_user`,`onex_auth`,`onex_session`,`onex_state`,`currentUser`,`user`,`auth`]',
+        'p6=[`onex_state_v3`,`onex_user`,`onex_auth`,`onex_session`,`onex_state`,`currentUser`,`user`,`auth`]'
+      );
+      html = html.replace(
+        'async function nb(){let e=w6();if(!e)return{ok:!1,status:401,error:`Требуется авторизация на сервере`,balance:0};try{let t=await fetch(E6(`/api/me`),{method:`GET`,cache:`no-store`,headers:{"x-session-token":e}})',
+        'async function nb(){let e=w6();try{let t=await fetch(E6(`/api/me`),{method:`GET`,cache:`no-store`,credentials:`same-origin`,headers:e?{"x-session-token":e}:{}})'
+      );
+      html = html.replace(
+        'async function ib(e){let t=w6();if(!t)return{ok:!1,status:401,error:`Войдите в аккаунт ONEX, чтобы делать ставки`};',
+        'async function ib(e){let t=w6();'
+      );
+      html = html.replace(
+        'async function ab(e,t,n){let r=w6();if(!r)return{ok:!1,status:401,error:`Сессия не найдена`};',
+        'async function ab(e,t,n){let r=w6();'
+      );
+    }
+    if (baseName === 'plinko.html') {
+      html = html.replace(
+        /if \(!state\.serverToken\) \{\s*state\.serverUser = null;[\s\S]*?return false;\s*\}/,
+        '/* allow cookie-based /api/me session restore */'
+      );
+    }
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    return res.send(html);
+  } catch (err) {
+    return next();
+  }
+});
+
 app.use(express.static(__dirname));
 
 // ===== IN-MEMORY RATE LIMITER (ANTI-SPAM & ANTI-BRUTEFORCE) =====
@@ -51,8 +185,10 @@ app.use('/api/admin', adminLimiter);
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const ADMIN_SECRET = process.env.ADMIN_SECRET || '56upahos_';
-const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
-const TG_CHAT_ID = process.env.TELEGRAM_CHAT_ID || '';
+const TG_BOT_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.TG_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
+const TG_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || process.env.TG_CHAT_ID || process.env.ADMIN_CHAT_ID || '').trim();
+const CACTUSPAY_TOKEN = String(process.env.CACTUSPAY_TOKEN || process.env.KAKTUSPAY_TOKEN || process.env.CACTUS_TOKEN || '').trim();
+const CACTUSPAY_API_URL = 'https://lk.cactuspay.pro/api/';
 
 if (!DATABASE_URL) {
   console.warn('WARNING: DATABASE_URL is not set. Add DATABASE_URL in Render Environment Variables.');
@@ -62,14 +198,27 @@ const sql = DATABASE_URL ? neon(DATABASE_URL) : null;
 
 // ===== TELEGRAM ADMIN NOTIFICATIONS =====
 async function notifyAdminTg(text) {
-  if (!TG_BOT_TOKEN || !TG_CHAT_ID) return;
   try {
-    await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
+    const okViaBot = await sendAdminHtmlAlert(text);
+    if (okViaBot) return true;
+  } catch (_) {}
+  if (!TG_BOT_TOKEN || !TG_CHAT_ID) return false;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: TG_CHAT_ID, text, parse_mode: 'HTML' })
     });
-  } catch (e) {}
+    const data = await res.json().catch(() => null);
+    if (!res.ok || (data && data.ok === false)) {
+      console.error('[TG notifyAdminTg] failed:', data);
+      return false;
+    }
+    return true;
+  } catch (e) {
+    console.error('[TG notifyAdminTg] network error:', e && e.message);
+    return false;
+  }
 }
 
 function normalizeBankName(method, bankName) {
@@ -267,7 +416,7 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_chest_open_date TEXT NOT NULL DEFAULT ''`;
 
   await sql`
-    CREATE TABLE IF NOT EXISTS sessions (
+    CREATE TABLE IF NOT EXISTS user_sessions (
       token TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL,
       created_at TEXT NOT NULL
@@ -516,6 +665,7 @@ function formatUserPayload(u, includeToken = true) {
     nickname: u.username,
     realBalance: Number(u.real_balance || 0),
     bonusBalance: Number(u.bonus_balance || 0),
+    balance: +(Number(u.real_balance || 0) + Number(u.bonus_balance || 0)).toFixed(2),
     xp: Number(u.xp || 0),
     spins: Number(u.spins || 0),
     runeCounts: {
@@ -562,19 +712,55 @@ function parseCookies(req) {
   return out;
 }
 
-function setSessionCookie(res, token) {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+function setSessionCookie(res, token, req) {
+  const isHttps = Boolean(
+    (req && (req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https'))) ||
+    process.env.NODE_ENV === 'production' ||
+    process.env.RENDER_EXTERNAL_URL
+  );
+  const secure = isHttps ? '; Secure' : '';
   res.setHeader('Set-Cookie', `onex_session=${encodeURIComponent(token)}; Path=/; Max-Age=2592000; SameSite=Lax${secure}`);
 }
 
-async function persistSession(userId, token, res) {
+async function persistSession(userId, token, res, req) {
   await sql`UPDATE users SET session_token = ${token} WHERE id = ${Number(userId)}`;
-  await sql`
-    INSERT INTO sessions (token, user_id, created_at)
-    VALUES (${token}, ${Number(userId)}, ${nowFormatted()})
-    ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id
-  `;
-  if (res) setSessionCookie(res, token);
+  try {
+    await sql`
+      INSERT INTO user_sessions (token, user_id, created_at)
+      VALUES (${token}, ${Number(userId)}, ${nowFormatted()})
+      ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id
+    `;
+  } catch (e) {
+    console.warn('persistSession user_sessions warn:', e && e.message);
+  }
+  if (res) setSessionCookie(res, token, req);
+}
+
+async function findUserBySessionToken(token) {
+  if (!sql || !token) return null;
+  let rows = [];
+  try {
+    rows = await sql`
+      SELECT u.* FROM user_sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.token = ${token} LIMIT 1
+    `;
+  } catch (_) {
+    rows = [];
+  }
+  if (!rows[0]) {
+    rows = await sql`SELECT * FROM users WHERE session_token = ${token} LIMIT 1`;
+  }
+  if (!rows[0]) {
+    try {
+      rows = await sql`
+        SELECT u.* FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.token = ${token} LIMIT 1
+      `;
+    } catch (_) {}
+  }
+  return rows[0] || null;
 }
 
 async function requireUser(req, res, next) {
@@ -596,15 +782,7 @@ async function requireUser(req, res, next) {
       return res.status(401).json({ ok: false, error: 'Требуется авторизация (войдите заново)' });
     }
 
-    let rows = await sql`
-      SELECT u.* FROM sessions s
-      JOIN users u ON u.id = s.user_id
-      WHERE s.token = ${token} LIMIT 1
-    `;
-    if (!rows[0]) {
-      rows = await sql`SELECT * FROM users WHERE session_token = ${token} LIMIT 1`;
-    }
-    const u = rows[0];
+    const u = await findUserBySessionToken(token);
     if (!u) return res.status(401).json({ ok: false, error: 'Сессия устарела — войдите заново' });
     if (Number(u.is_banned || 0) === 1) return res.status(403).json({ ok: false, error: 'Аккаунт заблокирован' });
 
@@ -612,8 +790,8 @@ async function requireUser(req, res, next) {
     req.user = u;
     next();
   } catch (err) {
-    console.error('requireUser error:', err);
-    res.status(500).json({ ok: false, error: 'Временная ошибка сервера, повторите запрос' });
+    console.error('requireUser error:', err && err.message ? err.message : err);
+    res.status(500).json({ ok: false, error: 'Ошибка проверки сессии, повторите запрос' });
   }
 }
 
@@ -1003,8 +1181,7 @@ app.post('/api/auth/verify-register', async (req, res) => {
     if (cleanRef && cleanRef !== user.id) {
       await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +10 ₽ бонус (x15) и +1 осколок руны.');
     }
-    await persistSession(user.id, token, res);
-    await persistSession(user.id, token, res);
+    await persistSession(user.id, token, res, req);
     await pushUserNotification(user.id, 'Добро пожаловать в ONEX', 'Аккаунт создан! Заберите подарок дня в 7-дневном Адвенте.');
     res.json({ ok: true, user: formatUserPayload(user, true) });
   } catch (err) {
@@ -1061,6 +1238,7 @@ app.post('/api/auth/register-direct', async (req, res) => {
       RETURNING *
     `;
     const user = created[0];
+    await persistSession(user.id, token, res, req);
     if (cleanRef && cleanRef !== user.id) {
       await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +10 ₽ бонус (x15) и +1 осколок руны.');
     }
@@ -1096,7 +1274,7 @@ app.post('/api/auth', async (req, res) => {
       } else if (!verifyPassword(cleanPass, user.password_hash)) {
         return res.status(401).json({ ok: false, error: 'Неверный пароль' });
       } else {
-        await persistSession(user.id, token, res);
+        await persistSession(user.id, token, res, req);
         user.session_token = token;
       }
     }
@@ -1166,6 +1344,20 @@ app.get('/api/referrals/info', requireUser, async (req, res) => {
   }
 });
 
+// Единый эндпоинт баланса для любых мини-игр
+app.get('/api/balance', requireUser, (req, res) => {
+  const u = req.user;
+  const realBalance = Number(u.real_balance || 0);
+  const bonusBalance = Number(u.bonus_balance || 0);
+  res.json({
+    ok: true,
+    realBalance,
+    bonusBalance,
+    balance: +(realBalance + bonusBalance).toFixed(2),
+    user: formatUserPayload(u)
+  });
+});
+
 app.get('/api/me', requireUser, async (req, res) => {
   try {
     const u = req.user;
@@ -1189,6 +1381,15 @@ app.get('/api/me', requireUser, async (req, res) => {
       FROM user_notifications WHERE user_id = ${u.id}
       ORDER BY id DESC LIMIT 25
     `;
+    let supportLastAdminMsgId = 0;
+    try {
+      const supAdminRows = await sql`
+        SELECT COALESCE(MAX(id), 0)::int AS max_id
+        FROM support_messages
+        WHERE user_id = ${u.id} AND sender = 'admin'
+      `;
+      supportLastAdminMsgId = supAdminRows[0] ? Number(supAdminRows[0].max_id || 0) : 0;
+    } catch (_) {}
     res.json({
       ok: true,
       user: formatUserPayload(u),
@@ -1202,6 +1403,7 @@ app.get('/api/me', requireUser, async (req, res) => {
         read: Number(n.is_read || 0) === 1,
         time: n.created_at
       })),
+      supportLastAdminMsgId,
       dailyBuff: getDailyBuff(),
       serverMsk: { isMonday: isMondayMsk(), dateKey: getMskDateKey() }
     });
@@ -1297,49 +1499,53 @@ function rollPrize150to300() {
   return (150 + Math.floor(Math.random() * 151)) + ' ₽';
 }
 
-async function rotateExpiredTournaments() {
+async function ensureOnly40And100Tournaments() {
   if (!sql) return;
   const nowMs = Date.now();
-  const activeRows = await sql`SELECT * FROM tournaments WHERE status = 'active' ORDER BY id ASC`;
+  const activeRows = await sql`SELECT * FROM tournaments WHERE status = 'active' ORDER BY id DESC`;
+  let kept40 = false;
+  let kept100 = false;
   for (const t of activeRows) {
-    if (Number(t.ends_at || 0) <= nowMs) {
-      const isDaily = String(t.title || '').toLowerCase().includes('ежеднев') || String(t.rule || '').includes('24 ч');
-      const durMs = (isDaily ? 1 : 3) * 86400000;
-      const nextPrize = isDaily ? '40 ₽' : '100 ₽';
+    const p = String(t.prize || '').trim();
+    const expired = Number(t.ends_at || 0) <= nowMs;
+    if (p === '40 ₽' && !expired && !kept40) {
+      kept40 = true;
+    } else if (p === '100 ₽' && !expired && !kept100) {
+      kept100 = true;
+    } else {
       await sql`UPDATE tournaments SET status = 'done' WHERE id = ${t.id}`;
-      await sql`
-        INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
-        VALUES (
-          ${t.title},
-          ${t.game_name},
-          ${nextPrize},
-          3,
-          ${t.rule},
-          ${t.img_base || (isDaily ? '3' : '5')},
-          ${nowMs + durMs},
-          'active',
-          ${nowFormatted()}
-        )
-      `;
     }
   }
+  if (!kept40) {
+    await sql`
+      INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
+      VALUES ('Ежедневный турнир: Бездна (40 ₽)', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()})
+    `;
+  }
+  if (!kept100) {
+    await sql`
+      INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
+      VALUES ('Турнир 3 дня: Гримуар (100 ₽)', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
+    `;
+  }
+}
+
+async function rotateExpiredTournaments() {
+  await ensureOnly40And100Tournaments();
 }
 
 app.get('/api/tournaments', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, tournaments: [] });
-    await rotateExpiredTournaments();
-    const activeCheck = await sql`SELECT COUNT(*)::int AS cnt FROM tournaments WHERE status = 'active'`;
-    if (!activeCheck[0] || activeCheck[0].cnt === 0) {
-      const nowMs = Date.now();
-      await sql`
-        INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
-        VALUES
-          ('Ежедневный турнир: Бездна (40 ₽)', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
-          ('Турнир 3 дня: Гримуар (100 ₽)', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
-      `;
-    }
-    const rows = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
+    await ensureOnly40And100Tournaments();
+    const rows = await sql`
+      SELECT * FROM tournaments
+      WHERE prize IN ('40 ₽', '100 ₽')
+      ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END,
+               CASE WHEN prize = '40 ₽' THEN 0 ELSE 1 END,
+               id DESC
+      LIMIT 12
+    `;
     const allUsers = await sql`SELECT id, username, joined_tournaments FROM users LIMIT 500`;
     const enriched = [];
     for (const t of rows) {
@@ -1543,11 +1749,15 @@ app.get('/api/support/messages', requireUser, async (req, res) => {
   try {
     const rows = await sql`
       SELECT id, user_id, username, sender, topic, message, created_at
-      FROM support_messages WHERE user_id = ${req.user.id} ORDER BY id ASC LIMIT 80
+      FROM support_messages WHERE user_id = ${req.user.id} ORDER BY id ASC LIMIT 200
     `;
-    res.json({ ok: true, messages: rows });
+    let lastAdminMsgId = 0;
+    for (const r of rows) {
+      if (r.sender === 'admin' && Number(r.id) > lastAdminMsgId) lastAdminMsgId = Number(r.id);
+    }
+    res.json({ ok: true, messages: rows, lastAdminMsgId });
   } catch (err) {
-    res.json({ ok: true, messages: [] });
+    res.json({ ok: true, messages: [], lastAdminMsgId: 0 });
   }
 });
 
@@ -1562,16 +1772,21 @@ app.post('/api/support/message', requireUser, async (req, res) => {
       VALUES (${req.user.id}, ${req.user.username}, 'user', ${detectedTopic}, ${cleanMsg}, ${nowFormatted()})
       RETURNING *
     `;
-    await sendSupportAlertToBot(sql, supRows[0] || {
+    const entry = supRows[0] || {
       user_id: req.user.id,
       username: req.user.username,
       topic: detectedTopic,
       message: cleanMsg,
       created_at: nowFormatted()
-    });
-    res.json({ ok: true });
+    };
+    const sent = await sendSupportAlertToBot(sql, entry);
+    if (!sent) {
+      await notifyAdminTg(`💬 <b>НОВОЕ СООБЩЕНИЕ В ПОДДЕРЖКУ</b>\n👤 ${req.user.username} (ID: ${req.user.id})\n✉️ ${cleanMsg}`);
+    }
+    res.json({ ok: true, message: entry });
   } catch (err) {
-    res.json({ ok: true });
+    console.error('support message error:', err && err.message);
+    res.status(500).json({ ok: false, error: 'Не удалось отправить сообщение' });
   }
 });
 
@@ -1693,12 +1908,11 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
       VALUES (${u.id}, ${u.username}, 'deposit', ${mStr}, ${amt}, 'pending', ${JSON.stringify({ orderId: oid, bankName: mStr, bonusRub: finalBonusRub, bonusId: bonusId || '', promo: promoNote })}, ${nowFormatted()})
       RETURNING *
     `;
-    if (insertedTxRows[0]) {
-      await sendDepositAlertToBot(sql, insertedTxRows[0]);
-    } else {
-      notifyAdminTg(formatDepositTgHtml(u, { id: oid, method: mStr, amount: amt, created_at: nowFormatted() }, { isCrypto, bankLabel: mStr, bonusRub: finalBonusRub, orderId: oid }));
+    const sentBot = insertedTxRows[0] ? await sendDepositAlertToBot(sql, insertedTxRows[0]) : false;
+    if (!sentBot) {
+      await notifyAdminTg(formatDepositTgHtml(u, { id: oid, method: mStr, amount: amt, created_at: nowFormatted() }, { isCrypto, bankLabel: mStr, bonusRub: finalBonusRub, orderId: oid }));
     }
-    res.json({ ok: true, message: 'Заявка на пополнение отправлена на проверку' });
+    res.json({ ok: true, txId: insertedTxRows[0] ? insertedTxRows[0].id : null, orderId: oid, message: 'Заявка на пополнение отправлена на проверку' });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка создания заявки' });
   }
@@ -1751,10 +1965,9 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
       VALUES (${req.user.id}, ${req.user.username}, 'withdraw', ${wdBankLabel}, ${payoutAmt}, 'pending', ${detailsWithFee}, ${nowFormatted()})
       RETURNING *
     `;
-    if (wdRows[0]) {
-      await sendTxAlertToBot(sql, wdRows[0]);
-    } else {
-      notifyAdminTg(formatWithdrawTgHtml(req.user, { method: wdBankLabel, amount: payoutAmt, created_at: nowFormatted() }, { bankLabel: wdBankLabel, requestedAmt: amt, fee, feePct: feePctLabel, wallet: walletFormatted }));
+    const sentWdBot = wdRows[0] ? await sendTxAlertToBot(sql, wdRows[0]) : false;
+    if (!sentWdBot) {
+      await notifyAdminTg(formatWithdrawTgHtml(req.user, { method: wdBankLabel, amount: payoutAmt, created_at: nowFormatted() }, { bankLabel: wdBankLabel, requestedAmt: amt, fee, feePct: feePctLabel, wallet: walletFormatted }));
     }
     res.json({ ok: true, fee, feePct: feePctLabel, payoutAmount: payoutAmt, user: formatUserPayload(spent.user) });
   } catch (err) {
@@ -4862,6 +5075,321 @@ app.post('/api/chest/open', requireUser, async (req, res) => {
     res.json({ ok: true, item, baitItem, baitSide, user: formatUserPayload(upd[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка открытия Зимнего сундука' });
+  }
+});
+
+
+// ===== CACTUSPAY (KAKTUSPAY) PAYMENT INTEGRATION =====
+async function approveDepositByIdAtomic(txId, sourceLabel) {
+  if (!sql || !txId) return { ok: false, error: 'Заявка не найдена' };
+  const locked = await sql`
+    UPDATE transactions_log
+    SET status = 'approved'
+    WHERE id = ${Number(txId)} AND type = 'deposit' AND status = 'pending'
+    RETURNING *
+  `;
+  const tx = locked[0];
+  if (!tx) return { ok: false, alreadyProcessed: true };
+
+  let bonusRub = 0, offerSpins = 0, bonusIdFromDet = '';
+  try {
+    const detObj = JSON.parse(tx.details || '{}');
+    bonusRub = Number(detObj.bonusRub || 0);
+    bonusIdFromDet = String(detObj.bonusId || '');
+    if (Number(detObj.bonusRunes || 0) > 0) offerSpins += Number(detObj.bonusRunes || 0);
+    const offers = getDailyDepositOffers();
+    const matched = offers.find(o => o.id === bonusIdFromDet);
+    if (matched && Number(tx.amount) >= Number(matched.minDep || 0)) {
+      offerSpins += Number(matched.bonusSpins || 0);
+    }
+    if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 100) {
+      offerSpins += 1;
+    }
+  } catch (_) {}
+
+  const isUsdTx = String(tx.method || '').toLowerCase().includes('usdt') || String(tx.method || '').toLowerCase().includes('крипт');
+  const creditRub = isUsdTx ? +(Number(tx.amount) * 74.67).toFixed(2) : Number(tx.amount);
+  const autoNinePctBonus = +(creditRub * 0.09).toFixed(2);
+  const totalBonusRub = +(bonusRub + autoNinePctBonus).toFixed(2);
+  const addSpins = (creditRub >= 100 ? 1 : 0) + offerSpins;
+
+  const uUpd = await sql`
+    UPDATE users
+    SET real_balance = real_balance + ${creditRub},
+        bonus_balance = bonus_balance + ${totalBonusRub},
+        wager_required = wager_required + ${+(totalBonusRub * 2).toFixed(2)},
+        spins = spins + ${addSpins}
+    WHERE id = ${Number(tx.user_id)}
+    RETURNING *
+  `;
+  if (Number(tx.amount) >= 100) await updateMissionProgress(Number(tx.user_id), 'deposit');
+  await pushUserNotification(
+    Number(tx.user_id),
+    'Депозит зачислен',
+    `Пополнение на ${Number(tx.amount).toFixed(2)} ${isUsdTx ? 'USDT' : '₽'} (${sourceLabel || tx.method}) успешно зачислено! Начислено +${autoNinePctBonus.toFixed(2)} ₽ (9% бонус)${addSpins > 0 ? ` и +${addSpins} осколков рун` : ''}.`
+  );
+
+  const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 50);
+  if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef && Number(uUpd[0].referred_by) !== Number(tx.user_id)) {
+    const refRows = await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
+    if (refRows[0]) {
+      const refUserId = Number(refRows[0].id);
+      const firstRefDep = Number(uUpd[0].ref_qualified || 0) === 0;
+      if (firstRefDep) {
+        await sql`
+          UPDATE users
+          SET ref_qualified = 1,
+              bonus_balance = bonus_balance + 15,
+              wager_required = wager_required + 150,
+              spins = spins + 1
+          WHERE id = ${Number(tx.user_id)}
+        `;
+        const updatedRef = await sql`
+          UPDATE users
+          SET referrals_count = referrals_count + 1,
+              spins = spins + 1
+          WHERE id = ${refUserId}
+          RETURNING referrals_count
+        `;
+        const newRefCnt = updatedRef[0] ? Number(updatedRef[0].referrals_count || 0) : 1;
+        let milestoneTxt = '';
+        if (newRefCnt > 0 && newRefCnt % 10 === 0) {
+          await sql`UPDATE users SET real_balance = real_balance + 75, spins = spins + 5 WHERE id = ${refUserId}`;
+          milestoneTxt = ' Достигнут большой рубеж (10 рефералов) — начислено +75 ₽ на реал и +5 осколков рун!';
+        } else if (newRefCnt > 0 && newRefCnt % 3 === 0) {
+          await sql`UPDATE users SET real_balance = real_balance + 25, spins = spins + 2 WHERE id = ${refUserId}`;
+          milestoneTxt = ' Достигнут рубеж рефералов — дополнительно начислено +25 ₽ на реал и +2 осколка рун!';
+        }
+        await pushUserNotification(Number(tx.user_id), 'Подарок по реф-ссылке!', 'За первый депозит по приглашению начислено +15 ₽ на бонусный счёт (вейджер x10) и +1 осколок руны.');
+        await pushUserNotification(refUserId, 'Реферал засчитан!', `Приглашённый игрок пополнил баланс — начислен +1 осколок руны и % с депозита.${milestoneTxt}`);
+      }
+      const pPct = Number(refRows[0].partner_pct || 0);
+      const effectivePct = pPct > 0 ? pPct : 10;
+      const refRewardRub = +(creditRub * (effectivePct / 100)).toFixed(2);
+      if (refRewardRub > 0) {
+        await sql`UPDATE users SET real_balance = real_balance + ${refRewardRub}, ref_earned = ref_earned + ${refRewardRub} WHERE id = ${refUserId}`;
+      }
+    }
+  }
+
+  return { ok: true, tx, user: uUpd[0] || null, creditRub };
+}
+
+async function resolveOptionalUserForPayment(req) {
+  if (!sql) return null;
+  const cookies = parseCookies(req);
+  const authHdr = String(req.headers.authorization || '').trim();
+  const bearer = authHdr.toLowerCase().startsWith('bearer ') ? authHdr.slice(7).trim() : '';
+  const token = String(
+    req.headers['x-session-token'] ||
+    bearer ||
+    (req.body && req.body.sessionToken) ||
+    cookies.onex_session ||
+    ''
+  ).trim();
+  if (token && token !== 'undefined' && token !== 'null') {
+    const u = await findUserBySessionToken(token);
+    if (u) return u;
+  }
+  const rawPid = String((req.body && (req.body.player_id || req.body.playerId)) || '').replace(/\D/g, '');
+  if (rawPid) {
+    const n = parseInt(rawPid, 10);
+    if (n > 0) {
+      const dbId = n >= 100000 ? n - 100000 : n;
+      const rows = await sql`SELECT * FROM users WHERE id = ${dbId} OR id = ${n} LIMIT 1`;
+      if (rows[0]) return rows[0];
+    }
+  }
+  return null;
+}
+
+function mapCactusMethod(rawMethod, currency) {
+  const m = String(rawMethod || '').trim().toLowerCase();
+  if (!m || m === 'any') return '';
+  if (m === 'sbp' || m === 'сбп') return 'sbp';
+  if (m === 'card' || m === 'cards' || m === 'vtb' || m === 'tbank' || m === 'ozon') return 'card';
+  if (m === 'yoomoney' || m === 'ym') return 'yoomoney';
+  if (m === 'nspk' || m === 'qr') return 'nspk';
+  if (m === 'mobile_commerce' || m === 'mc') return 'mobile_commerce';
+  if (m === 'crypto' || m.includes('usdt') || m.includes('trx') || currency === 'USDT') return 'crypto';
+  return m;
+}
+
+async function callCactusPayApi(methodName, bodyObj) {
+  const res = await fetch(`${CACTUSPAY_API_URL}?method=${encodeURIComponent(methodName)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify(bodyObj)
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch (_) {}
+  return { httpOk: res.ok, status: res.status, json, raw: text };
+}
+
+app.post('/api/payments/create', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, status: 'error', message: 'База данных Neon не настроена' });
+    const body = req.body || {};
+    const currency = String(body.currency || 'RUB').toUpperCase() === 'USDT' ? 'USDT' : 'RUB';
+    const amount = Number(body.amount || 0);
+    const minAmt = currency === 'USDT' ? 1 : 100;
+    if (!Number.isFinite(amount) || amount < minAmt || amount > 150000) {
+      return res.status(400).json({ ok: false, status: 'error', message: `Сумма должна быть от ${minAmt} ${currency === 'USDT' ? 'USDT' : '₽'}` });
+    }
+
+    const user = await resolveOptionalUserForPayment(req);
+    const orderId = String(body.orderId || body.order_id || ('CACTUS-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900))).trim();
+    const cactusMethod = mapCactusMethod(body.method, currency);
+    const bankLabel = String(body.bankName || (cactusMethod ? `CactusPay (${cactusMethod.toUpperCase()})` : 'CactusPay')).trim();
+
+    // Находим существующую pending заявку по orderId или создаём новую (без дублей)
+    let txRow = null;
+    if (user) {
+      const existingRows = await sql`
+        SELECT * FROM transactions_log
+        WHERE user_id = ${user.id} AND type = 'deposit' AND status = 'pending' AND details LIKE ${'%' + orderId + '%'}
+        ORDER BY id DESC LIMIT 1
+      `;
+      if (existingRows[0]) {
+        txRow = existingRows[0];
+      } else {
+        const bonusRub = Math.max(0, Number(body.bonusRub || 0));
+        const bonusId = String(body.bonusId || '').trim();
+        const promoCode = String(body.promoCode || '').trim().toUpperCase();
+        const inserted = await sql`
+          INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
+          VALUES (
+            ${user.id},
+            ${user.username},
+            'deposit',
+            ${bankLabel},
+            ${amount},
+            'pending',
+            ${JSON.stringify({ orderId, bankName: bankLabel, bonusRub, bonusId, promo: promoCode, gateway: 'CactusPay' })},
+            ${nowFormatted()}
+          )
+          RETURNING *
+        `;
+        txRow = inserted[0] || null;
+        if (txRow) {
+          const sent = await sendDepositAlertToBot(sql, txRow);
+          if (!sent) {
+            await notifyAdminTg(formatDepositTgHtml(user, txRow, { isCrypto: currency === 'USDT', bankLabel, bonusRub, orderId }));
+          }
+        }
+      }
+    }
+
+    if (!CACTUSPAY_TOKEN) {
+      return res.status(503).json({
+        ok: false,
+        status: 'error',
+        orderId,
+        message: 'Не настроен CACTUSPAY_TOKEN в переменных окружения сервера (Render → Environment Variables)'
+      });
+    }
+
+    const cactusPayload = {
+      token: CACTUSPAY_TOKEN,
+      order_id: orderId,
+      amount: +amount.toFixed(2),
+      description: `Пополнение ONEX #${orderId}`
+    };
+    if (cactusMethod) cactusPayload.method = cactusMethod;
+    const clientIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+    if (clientIp && clientIp !== '::1' && clientIp !== '127.0.0.1') cactusPayload.user_ip = clientIp;
+
+    const apiRes = await callCactusPayApi('create', cactusPayload);
+    const data = apiRes.json || {};
+    const payUrl =
+      (data.response && data.response.url) ||
+      (data.data && data.data.url) ||
+      data.url ||
+      '';
+
+    if (!payUrl || (data.status && String(data.status).toLowerCase() === 'error')) {
+      console.error('[CactusPay create] error:', apiRes.status, data || apiRes.raw);
+      return res.status(502).json({
+        ok: false,
+        status: 'error',
+        orderId,
+        message: (typeof data.response === 'string' && data.response) || data.message || 'CactusPay временно отклонил создание счёта. Попробуйте другой метод или сумму.'
+      });
+    }
+
+    res.json({
+      ok: true,
+      status: 'success',
+      orderId,
+      txId: txRow ? txRow.id : null,
+      data: { url: payUrl, order_id: orderId },
+      response: { url: payUrl, order_id: orderId }
+    });
+  } catch (err) {
+    console.error('[CactusPay create] exception:', err && err.message ? err.message : err);
+    res.status(500).json({ ok: false, status: 'error', message: 'Ошибка соединения с платёжным шлюзом CactusPay' });
+  }
+});
+
+async function verifyAndCreditCactusOrder(orderId) {
+  if (!sql || !CACTUSPAY_TOKEN || !orderId) return { ok: false, status: 'SKIP' };
+  const check = await callCactusPayApi('get', { token: CACTUSPAY_TOKEN, order_id: String(orderId) });
+  const j = check.json || {};
+  const payStatus = String((j.response && j.response.status) || j.status_pay || j.status || '').toUpperCase();
+  if (payStatus !== 'ACCEPT' && payStatus !== 'PAID' && payStatus !== 'SUCCESS') {
+    return { ok: false, status: payStatus || 'WAIT' };
+  }
+  const rows = await sql`
+    SELECT * FROM transactions_log
+    WHERE type = 'deposit' AND details LIKE ${'%' + String(orderId) + '%'}
+    ORDER BY id DESC LIMIT 1
+  `;
+  const tx = rows[0];
+  if (!tx) return { ok: false, status: 'TX_NOT_FOUND' };
+  if (tx.status === 'approved') return { ok: true, alreadyProcessed: true, tx };
+
+  const credited = await approveDepositByIdAtomic(tx.id, 'CactusPay');
+  if (credited.ok && credited.tx) {
+    await notifyAdminTg(
+      `✅ <b>ОПЛАЧЕНО ЧЕРЕЗ CACTUSPAY</b>\n━━━━━━━━━━━━━━━━━━━━\n👤 <b>Игрок:</b> ${credited.tx.username} (ID: <code>${credited.tx.user_id}</code>)\n💰 <b>Сумма:</b> <code>${Number(credited.tx.amount || 0).toFixed(2)} ₽</code>\n🧾 <b>Заказ:</b> <code>${orderId}</code>\n💼 <b>Баланс игрока:</b> ${credited.user ? Number(credited.user.real_balance || 0).toFixed(2) : '—'} ₽`
+    );
+  }
+  return credited;
+}
+
+async function handleCactusWebhook(req, res) {
+  try {
+    const src = Object.assign({}, req.query || {}, req.body || {});
+    const orderId = String(src.order_id || src.orderId || '').trim();
+    if (!orderId) return res.status(400).send('MISSING_ORDER_ID');
+    await verifyAndCreditCactusOrder(orderId);
+    res.status(200).send('OK');
+  } catch (err) {
+    console.error('[CactusPay webhook] error:', err && err.message);
+    res.status(500).send('ERROR');
+  }
+}
+
+app.post('/api/cactuspay/webhook', handleCactusWebhook);
+app.get('/api/cactuspay/webhook', handleCactusWebhook);
+app.post('/api/payments/webhook', handleCactusWebhook);
+app.get('/api/payments/webhook', handleCactusWebhook);
+
+app.post('/api/payments/check', requireUser, async (req, res) => {
+  try {
+    const orderId = String((req.body && (req.body.orderId || req.body.order_id)) || '').trim();
+    if (!orderId) return res.status(400).json({ ok: false, error: 'Не указан orderId' });
+    const result = await verifyAndCreditCactusOrder(orderId);
+    const uRows = await sql`SELECT * FROM users WHERE id = ${req.user.id} LIMIT 1`;
+    res.json({
+      ok: true,
+      paid: Boolean(result && result.ok),
+      status: result && result.status ? result.status : (result && result.ok ? 'ACCEPT' : 'WAIT'),
+      user: uRows[0] ? formatUserPayload(uRows[0]) : formatUserPayload(req.user)
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка проверки статуса платежа' });
   }
 });
 
