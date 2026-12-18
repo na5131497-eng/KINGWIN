@@ -6630,7 +6630,13 @@ async function confirmCancelWithdraw() {
   }
 
   async function refreshUserFromServer() {
-    if (!appState.loggedIn || !appState.sessionToken) return;
+    if (!appState.sessionToken) {
+      try {
+        const lsTok = localStorage.getItem('onex_session_token') || '';
+        if (lsTok) appState.sessionToken = lsTok;
+      } catch (_) {}
+    }
+    if (!appState.sessionToken) return;
     const d = await apiCall('/api/me');
     if (d && d.ok && d.user) {
       appState.serverId = d.user.id;
