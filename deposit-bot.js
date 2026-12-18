@@ -120,9 +120,12 @@ function parseDepositDetails(detailsStr) {
 function formatBankBadge(method, bankName) {
   const raw = String(bankName || method || 'СБП').trim();
   const low = raw.toLowerCase();
-  if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт')) return '🪙 Крипта BSC USDT';
+  if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт') || low.includes('crypto')) return '🪙 Крипта USDT';
   if (low.includes('т-банк') || low.includes('tbank') || low.includes('t-bank') || low.includes('тиньк')) return '🟡 Т-Банк';
   if (low.includes('ozon') || low.includes('озон')) return '🔵 OZON Банк';
+  if (low.includes('альф') || low.includes('alfa')) return '🔴 Альфа-Банк';
+  if (low.includes('псб') || low.includes('psb')) return '🟠 ПСБ';
+  if (low.includes('юмо') || low.includes('юмани') || low.includes('yoomoney')) return '🟣 ЮMoney';
   if (low.includes('сбп') || low.includes('sbp')) return '⚡ СБП (Cactus Pay)';
   if (low.includes('втб') || low.includes('vtb')) return '🔷 ВТБ';
   if (low.includes('card') || low.includes('карт')) return '💳 Карта';
