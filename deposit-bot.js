@@ -1,10 +1,36 @@
-const TG_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
-const TG_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || '').trim();
-const TG_ADMIN_IDS_RAW = String(process.env.TELEGRAM_ADMIN_IDS || process.env.TELEGRAM_CHAT_ID || '').trim();
-const SERVER_BASE_URL = String(process.env.SERVER_BASE_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:3000').replace(/\/+$/, '');
+const fs = require('fs');
+const path = require('path');
+
+(function loadEnvFile() {
+  try {
+    const envPath = path.join(__dirname, '.env');
+    if (!fs.existsSync(envPath)) return;
+    const raw = fs.readFileSync(envPath, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx <= 0) continue;
+      const key = trimmed.slice(0, eqIdx).trim();
+      let val = trimmed.slice(eqIdx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (key && (process.env[key] === undefined || process.env[key] === '')) {
+        process.env[key] = val;
+      }
+    }
+  } catch (_) {}
+})();
+
+const TG_BOT_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.TG_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
+const TG_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || process.env.TG_CHAT_ID || process.env.ADMIN_CHAT_ID || '').trim();
+const TG_ADMIN_IDS_RAW = String(process.env.TELEGRAM_ADMIN_IDS || TG_CHAT_ID || '').trim();
+const SERVER_BASE_URL = String(process.env.SERVER_BASE_URL || 'https://onexplay.site').replace(/\/+$/, '');
+const INTERNAL_SERVER_URL = String(process.env.INTERNAL_SERVER_URL || `http://127.0.0.1:${process.env.PORT || 3000}`).replace(/\/+$/, '');
 const ADMIN_SECRET = process.env.ADMIN_SECRET || '56upahos_';
 
-// true = бот пишет по депозитам ТОЛЬКО после реальной оплаты (защита от спама пустыми заявками)
+// true = бот присылает уведомления о пополнениях ТОЛЬКО после реального зачисления (защита от спама пустыми заявками)
 const NOTIFY_ONLY_PAID_DEPOSITS = String(process.env.NOTIFY_ONLY_PAID_DEPOSITS || 'true').toLowerCase() !== 'false';
 
 const ALLOWED_ADMIN_IDS = new Set(
@@ -17,6 +43,7 @@ if (TG_CHAT_ID) {
   ALLOWED_ADMIN_IDS.add(TG_CHAT_ID);
 }
 
+// Состояние поиска игрока в разделе Поддержка: adminUserId -> { mode: 'support_search' }
 const adminStates = new Map();
 
 function getNotifyRecipients() {
@@ -64,6 +91,7 @@ function buildSupportChatUrl(userId) {
   return `${SERVER_BASE_URL}/support-chat?userId=${encodeURIComponent(userId)}&token=${encodeURIComponent(ADMIN_SECRET)}`;
 }
 
+// ТОЛЬКО 3 РАЗДЕЛА: Пополнения, Выводы, Поддержка
 function getAdminReplyKeyboard() {
   return {
     keyboard: [
@@ -97,7 +125,7 @@ function formatBankBadge(method, bankName) {
   if (low.includes('ozon') || low.includes('озон')) return '🔵 OZON Банк';
   if (low.includes('сбп') || low.includes('sbp')) return '⚡ СБП (Cactus Pay)';
   if (low.includes('втб') || low.includes('vtb')) return '🔷 ВТБ';
-  if (low.includes('card') || low.includes('карт')) return '💳 Банковская карта';
+  if (low.includes('card') || low.includes('карт')) return '💳 Карта';
   return `🏦 ${raw}`;
 }
 
@@ -113,7 +141,7 @@ function formatTxCardText(tx, user) {
   const wdDet = isWithdraw ? parseWithdrawDetails(tx.details) : null;
   const statusMap = {
     pending: '⏳ Ожидает проверки',
-    approved: isWithdraw ? '✅ Выплачено' : '✅ Зачислено (Cactus Pay)',
+    approved: isWithdraw ? '✅ Выплачено' : '✅ Зачислено (Авто)',
     rejected: '❌ Отклонено',
     cancelled: '⚪ Отменено'
   };
@@ -169,18 +197,35 @@ function buildTxKeyboard(txId, status, txType) {
   };
 }
 
+async function sendAdminHtmlAlert(htmlText) {
+  const recipients = getNotifyRecipients();
+  if (!TG_BOT_TOKEN || recipients.length === 0 || !htmlText) return false;
+  let sentAny = false;
+  for (const targetChatId of recipients) {
+    try {
+      const r = await tgApi('sendMessage', {
+        chat_id: targetChatId,
+        text: String(htmlText),
+        parse_mode: 'HTML'
+      });
+      if (r && r.ok) sentAny = true;
+    } catch (_) {}
+  }
+  return sentAny;
+}
+
 async function sendTxAlertToBot(sql, tx, options = {}) {
   const recipients = getNotifyRecipients();
-  if (!TG_BOT_TOKEN || recipients.length === 0 || !tx) return;
+  if (!TG_BOT_TOKEN || recipients.length === 0 || !tx) return false;
 
-  // Не отправляем неоплаченные пополнения, чтобы спамеры не флудили в бота
+  // Защита от спама пустыми заявками: неоплаченные депозиты не шлём в бот
   if (
     tx.type === 'deposit' &&
     tx.status === 'pending' &&
     NOTIFY_ONLY_PAID_DEPOSITS &&
     !options.forcePending
   ) {
-    return;
+    return true;
   }
 
   let user = null;
@@ -190,23 +235,29 @@ async function sendTxAlertToBot(sql, tx, options = {}) {
   }
   const cardText = formatTxCardText(tx, user);
   const keyboard = buildTxKeyboard(tx.id, tx.status, tx.type);
+  let sentAny = false;
   for (const targetChatId of recipients) {
-    await tgApi('sendMessage', {
-      chat_id: targetChatId,
-      text: cardText,
-      parse_mode: 'HTML',
-      reply_markup: keyboard
-    }).catch(() => {});
+    try {
+      const r = await tgApi('sendMessage', {
+        chat_id: targetChatId,
+        text: cardText,
+        parse_mode: 'HTML',
+        reply_markup: keyboard
+      });
+      if (r && r.ok) sentAny = true;
+    } catch (_) {}
   }
+  return sentAny;
 }
 
 async function sendDepositAlertToBot(sql, tx) {
   return sendTxAlertToBot(sql, tx);
 }
 
+// Уведомление о новом сообщении в поддержку — сразу с прямой ссылкой в чат на сайте
 async function sendSupportAlertToBot(sql, entry) {
   const recipients = getNotifyRecipients();
-  if (!TG_BOT_TOKEN || recipients.length === 0 || !entry) return;
+  if (!TG_BOT_TOKEN || recipients.length === 0 || !entry) return false;
   const uid = Number(entry.user_id || 0);
   const uname = escHtml(entry.username || 'Игрок');
   const text = [
@@ -221,18 +272,23 @@ async function sendSupportAlertToBot(sql, entry) {
     ? { inline_keyboard: [[{ text: '💬 Открыть чат с игроком', url: buildSupportChatUrl(uid) }]] }
     : { inline_keyboard: [] };
 
+  let sentAny = false;
   for (const targetChatId of recipients) {
-    await tgApi('sendMessage', {
-      chat_id: targetChatId,
-      text,
-      parse_mode: 'HTML',
-      reply_markup: keyboard
-    }).catch(() => {});
+    try {
+      const r = await tgApi('sendMessage', {
+        chat_id: targetChatId,
+        text,
+        parse_mode: 'HTML',
+        reply_markup: keyboard
+      });
+      if (r && r.ok) sentAny = true;
+    } catch (_) {}
   }
+  return sentAny;
 }
 
 async function applyTxDecisionViaServer(txId, action) {
-  const res = await fetch(`${SERVER_BASE_URL}/api/admin/tx-status`, {
+  const res = await fetch(`${INTERNAL_SERVER_URL}/api/admin/tx-status`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-admin-token': ADMIN_SECRET },
     body: JSON.stringify({ txId: Number(txId), action })
@@ -256,6 +312,7 @@ async function listTransactionsByType(sql, txType) {
   `;
 }
 
+// Список игроков для раздела Поддержка + кнопка поиска
 async function sendSupportPlayersList(sql, chatId) {
   let rows = [];
   if (sql) {
@@ -339,12 +396,12 @@ async function handleBotCommand(sql, msg) {
   }
 
   if (text === '📥 Пополнения' || text === '/deposits') {
-    const approved = await listTransactionsByType(sql, 'deposit');
-    if (!approved.length) {
+    const paid = await listTransactionsByType(sql, 'deposit');
+    if (!paid.length) {
       await tgApi('sendMessage', { chat_id: chatId, text: '📭 Зачисленных пополнений пока нет.', reply_markup: getAdminReplyKeyboard() });
       return;
     }
-    for (const tx of approved) await sendTxAlertToBot(sql, tx);
+    for (const tx of paid) await sendTxAlertToBot(sql, tx);
     return;
   }
 
@@ -493,5 +550,6 @@ module.exports = {
   sendDepositAlertToBot,
   sendTxAlertToBot,
   sendSupportAlertToBot,
+  sendAdminHtmlAlert,
   startDepositBotPolling
 };
