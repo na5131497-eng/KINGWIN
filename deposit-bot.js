@@ -5,12 +5,29 @@ const TG_BOT_TOKEN = String(
   ''
 ).trim();
 
-const TG_CHAT_ID = String(
+const TG_CHAT_IDS_RAW = String(
   process.env.TELEGRAM_CHAT_ID ||
   process.env.TG_CHAT_ID ||
   process.env.ADMIN_CHAT_ID ||
-  ''
+  '5237767912,1722941306'
 ).trim();
+
+const ALLOWED_ADMIN_CHAT_IDS = new Set(
+  TG_CHAT_IDS_RAW
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+);
+
+const TG_CHAT_ID = Array.from(ALLOWED_ADMIN_CHAT_IDS)[0] || '';
+
+function isAllowedAdminChat(chatId) {
+  return ALLOWED_ADMIN_CHAT_IDS.has(String(chatId || '').trim());
+}
+
+function getAdminChatIds() {
+  return Array.from(ALLOWED_ADMIN_CHAT_IDS);
+}
 
 const SITE_BASE_URL = String(process.env.SERVER_BASE_URL || 'https://onexplay.site').replace(/\/+$/, '');
 const ADMIN_SECRET = String(process.env.ADMIN_SECRET || '56upahos_').trim();
@@ -80,17 +97,23 @@ function chatControlKeyboard(userId) {
 }
 
 async function sendAdminHtmlAlert(htmlText, replyMarkup, targetChatId) {
-  const chatId = String(targetChatId || TG_CHAT_ID || '').trim();
-  if (!TG_BOT_TOKEN || !chatId) return false;
-  const body = {
-    chat_id: chatId,
-    text: htmlText,
-    parse_mode: 'HTML',
-    disable_web_page_preview: true
-  };
-  if (replyMarkup) body.reply_markup = replyMarkup;
-  const res = await tgApi('sendMessage', body);
-  return Boolean(res && res.ok);
+  if (!TG_BOT_TOKEN) return false;
+  const targets = targetChatId ? [String(targetChatId).trim()] : getAdminChatIds();
+  if (!targets.length) return false;
+  let anyOk = false;
+  for (const chatId of targets) {
+    if (!chatId) continue;
+    const body = {
+      chat_id: chatId,
+      text: htmlText,
+      parse_mode: 'HTML',
+      disable_web_page_preview: true
+    };
+    if (replyMarkup) body.reply_markup = replyMarkup;
+    const res = await tgApi('sendMessage', body);
+    if (res && res.ok) anyOk = true;
+  }
+  return anyOk;
 }
 
 // Отправляет чек в ТГ-бот ТОЛЬКО по подтверждённым депозитам или заявкам на вывод
@@ -277,7 +300,7 @@ function startDepositBotPolling(sql) {
           if (upd.callback_query) {
             const cq = upd.callback_query;
             const fromChatId = String((cq.message && cq.message.chat && cq.message.chat.id) || '');
-            if (fromChatId !== TG_CHAT_ID) {
+            if (!isAllowedAdminChat(fromChatId)) {
               await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: 'Нет доступа', show_alert: true });
               continue;
             }
@@ -299,7 +322,7 @@ function startDepositBotPolling(sql) {
                   VALUES (${Number(tx.user_id)}, 'Вывод выполнен', ${`Выплата ${Number(tx.amount).toFixed(2)} ₽ (${tx.method}) отправлена.`}, 0, ${nowMskStr()})
                 `.catch(() => {});
                 await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: 'Выплачено ✅' });
-                await tgApi('editMessageReplyMarkup', { chat_id: TG_CHAT_ID, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+                await tgApi('editMessageReplyMarkup', { chat_id: fromChatId, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
                 await sendAdminHtmlAlert(`✅ Вывод <b>#${valId}</b> (${Number(tx.amount).toFixed(2)} ₽) подтверждён.`, null, fromChatId);
               } else {
                 await sql`UPDATE transactions_log SET status = 'rejected' WHERE id = ${valId}`;
@@ -309,7 +332,7 @@ function startDepositBotPolling(sql) {
                   VALUES (${Number(tx.user_id)}, 'Вывод отклонён', ${`${Number(tx.amount).toFixed(2)} ₽ возвращены на основной баланс.`}, 0, ${nowMskStr()})
                 `.catch(() => {});
                 await tgApi('answerCallbackQuery', { callback_query_id: cq.id, text: 'Отклонено ❌' });
-                await tgApi('editMessageReplyMarkup', { chat_id: TG_CHAT_ID, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
+                await tgApi('editMessageReplyMarkup', { chat_id: fromChatId, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } });
                 await sendAdminHtmlAlert(`❌ Вывод <b>#${valId}</b> отклонён, средства возвращены игроку.`, null, fromChatId);
               }
             } else if (act === 'sup_open' && valId > 0) {
@@ -326,7 +349,7 @@ function startDepositBotPolling(sql) {
           }
 
           // 2) Сообщения администратора в чате бота
-          if (upd.message && String(upd.message.chat && upd.message.chat.id) === TG_CHAT_ID && typeof upd.message.text === 'string') {
+          if (upd.message && isAllowedAdminChat(upd.message.chat && upd.message.chat.id) && typeof upd.message.text === 'string') {
             const chatId = String(upd.message.chat.id);
             const text = upd.message.text.trim();
             if (!text) continue;
@@ -461,7 +484,7 @@ function startDepositBotPolling(sql) {
   }
 
   pollLoop();
-  console.log('[TG Bot] Polling started for chat:', TG_CHAT_ID);
+  console.log('[TG Bot] Polling started for allowed chats:', getAdminChatIds().join(','));
 }
 
 module.exports = {
