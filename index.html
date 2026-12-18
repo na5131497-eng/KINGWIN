@@ -3769,7 +3769,7 @@
   }
 
 </style>
-</head>
+<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
 <body>
 <div class="ny-snow-layer" id="nySnowLayer"></div>
 
@@ -4710,6 +4710,9 @@
       try { localStorage.setItem('onex_session_token', appState.sessionToken); } catch (e) {}
     }
     window.dispatchEvent(new CustomEvent('onex:balance-sync', { detail: { balance: Number(appState.realBalance || 0) } }));
+    if (typeof syncUI === 'function') syncUI();
+  }
+
   // ===== SAFE FALLBACK HANDLERS FOR ALL UI BUTTONS =====
   if (typeof showTopRightToast !== 'function') {
     window.showTopRightToast = function showTopRightToast(title, msg, isErr) {
@@ -5027,9 +5030,6 @@
     window.createCustomTournament = function createCustomTournament() {
       showTopRightToast('Турниры', 'Управление турнирами доступно через сервер/админку');
     };
-  }
-
-  if (typeof syncUI === 'function') syncUI();
   }
 
   function toggleCurrencyDropdown(ev) {
@@ -6349,6 +6349,11 @@ async function confirmCancelWithdraw() {
       loggedIn: false,
       sessionToken: ''
     });
+    try {
+      localStorage.removeItem('onex_session_token');
+      localStorage.removeItem('sessionToken');
+    } catch (_) {}
+    fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
     saveState();
     updateCashbackUI();
     switchTab('home');
@@ -6523,7 +6528,7 @@ async function confirmCancelWithdraw() {
     try {
       const headers = { 'x-session-token': appState.sessionToken || '' };
       if (payload) headers['Content-Type'] = 'application/json';
-      const opts = payload ? { method: 'POST', headers, body: JSON.stringify(payload) } : { method: 'GET', headers };
+      const opts = payload ? { method: 'POST', headers, body: JSON.stringify(payload), credentials: 'same-origin' } : { method: 'GET', headers, credentials: 'same-origin' };
       const res = await fetch(url, opts);
       return await res.json().catch(() => null);
     } catch (e) { return null; }
@@ -6687,6 +6692,8 @@ async function confirmCancelWithdraw() {
     if (d && d.ok && d.user) {
       appState.serverId = d.user.id;
       appState.publicId = d.user.publicId;
+      if (d.user.sessionToken) appState.sessionToken = d.user.sessionToken;
+      appState.loggedIn = true;
       appState.nickname = d.user.nickname;
       appState.realBalance = d.user.realBalance;
       appState.bonusBalance = d.user.bonusBalance;
@@ -7178,15 +7185,7 @@ async function confirmCancelWithdraw() {
     } catch (e) {}
   })();
 
-  syncUI();
-  renderTournamentsTab();
-  renderHomeTournaments();
-  loadDailyBuff();
-  refreshUserFromServer(); syncPersonalCashback();
-  loadDynamicTournaments();
-  loadLiveBigWins();
-  loadLiveHighWins();
-  setInterval(() => { refreshUserFromServer(); syncPersonalCashback(); loadDynamicTournaments(); loadLiveBigWins(); loadLiveHighWins(); }, 6000);
+
 
   // ===== NEW YEAR SNOWFALL =====
   (function initNySnow() {
@@ -7219,13 +7218,8 @@ async function confirmCancelWithdraw() {
   window.openTelegramChannel = function openTelegramChannel(ev) {
     if (ev && ev.preventDefault) ev.preventDefault();
     if (ev && ev.stopPropagation) ev.stopPropagation();
-    const a = document.createElement('a');
-    a.href = ONEX_TG_URL;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    const win = window.open(ONEX_TG_URL, '_blank', 'noopener,noreferrer');
+    if (!win) window.location.href = ONEX_TG_URL;
   };
 
   // ===== GAME CATEGORY FILTERS =====
@@ -7838,6 +7832,17 @@ async function confirmCancelWithdraw() {
     });
   }, 1000);
   
+
+  // ===== BOOT INITIALIZATION =====
+  syncUI();
+  renderTournamentsTab();
+  renderHomeTournaments();
+  loadDailyBuff();
+  refreshUserFromServer(); syncPersonalCashback();
+  loadDynamicTournaments();
+  loadLiveBigWins();
+  loadLiveHighWins();
+  setInterval(() => { refreshUserFromServer(); syncPersonalCashback(); loadDynamicTournaments(); loadLiveBigWins(); loadLiveHighWins(); }, 6000);
   </script>
 </body>
 </html>

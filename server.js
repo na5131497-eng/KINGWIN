@@ -263,6 +263,16 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS reg_ip TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_qualified INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS rune_winter INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS purchased_chest_keys INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_chest_open_date TEXT NOT NULL DEFAULT ''`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `;
 
   await sql`
     CREATE TABLE IF NOT EXISTS cashback_claimed_weeks (
@@ -498,7 +508,7 @@ function parseMissions(val) {
   };
 }
 
-function formatUserPayload(u, includeToken = false) {
+function formatUserPayload(u, includeToken = true) {
   if (!u) return null;
   const payload = {
     id: u.id,
@@ -529,23 +539,82 @@ function formatUserPayload(u, includeToken = false) {
     adventStreak: Number(u.advent_streak || 0),
     adventLastDate: String(u.advent_last_date || ''),
     missions: parseMissions(u.missions_state),
+    purchasedChestKeys: Number(u.purchased_chest_keys || 0),
+    lastChestOpenDate: String(u.last_chest_open_date || ''),
     isBanned: Number(u.is_banned || 0) === 1
   };
   if (includeToken) payload.sessionToken = u.session_token || '';
   return payload;
 }
 
-// ===== AUTH MIDDLEWARE (SESSION TOKEN) =====
+// ===== AUTH MIDDLEWARE (MULTI-SESSION + COOKIE + SAFE ERROR HANDLING) =====
+function parseCookies(req) {
+  const header = String(req.headers.cookie || '');
+  const out = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      try { out[k] = decodeURIComponent(v); } catch (_) { out[k] = v; }
+    }
+  }
+  return out;
+}
+
+function setSessionCookie(res, token) {
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `onex_session=${encodeURIComponent(token)}; Path=/; Max-Age=2592000; SameSite=Lax${secure}`);
+}
+
+async function persistSession(userId, token, res) {
+  await sql`UPDATE users SET session_token = ${token} WHERE id = ${Number(userId)}`;
+  await sql`
+    INSERT INTO sessions (token, user_id, created_at)
+    VALUES (${token}, ${Number(userId)}, ${nowFormatted()})
+    ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id
+  `;
+  if (res) setSessionCookie(res, token);
+}
+
 async function requireUser(req, res, next) {
-  if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
-  const token = String(req.headers['x-session-token'] || (req.body && req.body.sessionToken) || '').trim();
-  if (!token) return res.status(401).json({ ok: false, error: 'Требуется авторизация (войдите заново)' });
-  const rows = await sql`SELECT * FROM users WHERE session_token = ${token} LIMIT 1`;
-  const u = rows[0];
-  if (!u) return res.status(401).json({ ok: false, error: 'Сессия устарела — войдите заново' });
-  if (Number(u.is_banned || 0) === 1) return res.status(403).json({ ok: false, error: 'Аккаунт заблокирован' });
-  req.user = u;
-  next();
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'База данных Neon не настроена' });
+    const cookies = parseCookies(req);
+    const authHdr = String(req.headers.authorization || '').trim();
+    const bearer = authHdr.toLowerCase().startsWith('bearer ') ? authHdr.slice(7).trim() : '';
+    const token = String(
+      req.headers['x-session-token'] ||
+      bearer ||
+      (req.body && req.body.sessionToken) ||
+      (req.query && req.query.sessionToken) ||
+      cookies.onex_session ||
+      ''
+    ).trim();
+
+    if (!token || token === 'undefined' || token === 'null') {
+      return res.status(401).json({ ok: false, error: 'Требуется авторизация (войдите заново)' });
+    }
+
+    let rows = await sql`
+      SELECT u.* FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.token = ${token} LIMIT 1
+    `;
+    if (!rows[0]) {
+      rows = await sql`SELECT * FROM users WHERE session_token = ${token} LIMIT 1`;
+    }
+    const u = rows[0];
+    if (!u) return res.status(401).json({ ok: false, error: 'Сессия устарела — войдите заново' });
+    if (Number(u.is_banned || 0) === 1) return res.status(403).json({ ok: false, error: 'Аккаунт заблокирован' });
+
+    u.session_token = token;
+    req.user = u;
+    next();
+  } catch (err) {
+    console.error('requireUser error:', err);
+    res.status(500).json({ ok: false, error: 'Временная ошибка сервера, повторите запрос' });
+  }
 }
 
 async function addWagerProgress(userId, betAmt) {
@@ -934,6 +1003,8 @@ app.post('/api/auth/verify-register', async (req, res) => {
     if (cleanRef && cleanRef !== user.id) {
       await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +10 ₽ бонус (x15) и +1 осколок руны.');
     }
+    await persistSession(user.id, token, res);
+    await persistSession(user.id, token, res);
     await pushUserNotification(user.id, 'Добро пожаловать в ONEX', 'Аккаунт создан! Заберите подарок дня в 7-дневном Адвенте.');
     res.json({ ok: true, user: formatUserPayload(user, true) });
   } catch (err) {
@@ -1025,11 +1096,8 @@ app.post('/api/auth', async (req, res) => {
       } else if (!verifyPassword(cleanPass, user.password_hash)) {
         return res.status(401).json({ ok: false, error: 'Неверный пароль' });
       } else {
-        const upd = await sql`UPDATE users SET session_token = ${token} WHERE id = ${user.id} RETURNING *`;
-        user = upd[0];
-        try {
-          await sql`INSERT INTO sessions (token, user_id, created_at) VALUES (${token}, ${user.id}, ${nowFormatted()}) ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id`;
-        } catch (_) {}
+        await persistSession(user.id, token, res);
+        user.session_token = token;
       }
     }
 
@@ -2562,7 +2630,7 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
     const promos = await sql`SELECT * FROM promocodes ORDER BY id DESC LIMIT 50`;
     const tournaments = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
     const cashboxBalance = await getCashboxBalance();
-    res.json({ ok: true, cashboxBalance, onlineCount: pruneOnline(), crashState: { roundId: GLOBAL_CRASH.roundId, phase: GLOBAL_CRASH.phase, mult: GLOBAL_CRASH.mult, crashPoint: GLOBAL_CRASH.crashPoint, forcedCrashTargetMult }, users: uRows.map(u => formatUserPayload(u)), transactions: tx, bets, bigWins, support, promos, tournaments });
+    res.json({ ok: true, cashboxBalance, onlineCount: pruneOnline(), crashState: { roundId: GLOBAL_CRASH.roundId, phase: GLOBAL_CRASH.phase, mult: GLOBAL_CRASH.mult, crashPoint: GLOBAL_CRASH.crashPoint, forcedCrashTargetMult }, users: uRows.map(u => formatUserPayload(u, false)), transactions: tx, bets, bigWins, support, promos, tournaments });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка загрузки админки' });
   }
@@ -4675,6 +4743,127 @@ app.post('/api/rift/bonus-pick', (req, res) => {
 });
 
 // Башня Теней (tower.html) открыта через express.static
+
+
+// ===== LOGOUT =====
+app.post('/api/auth/logout', async (req, res) => {
+  try {
+    const cookies = parseCookies(req);
+    const tok = String(req.headers['x-session-token'] || cookies.onex_session || '').trim();
+    if (tok && sql) await sql`DELETE FROM sessions WHERE token = ${tok}`;
+  } catch (_) {}
+  res.setHeader('Set-Cookie', 'onex_session=; Path=/; Max-Age=0; SameSite=Lax');
+  res.json({ ok: true });
+});
+
+// ===== WINTER CHEST (ЗИМНИЙ СУНДУК ONEX) =====
+const WINTER_CHEST_PRICE = 39.99;
+const WINTER_CHEST_ITEMS = [
+  { id: 'rub_5',   type: 'rub',  amount: 5,   label: '5 ₽',         img: 'ny_coins',       tier: 'common', weight: 34.0 },
+  { id: 'rub_10',  type: 'rub',  amount: 10,  label: '10 ₽',        img: 'ny_coins',       tier: 'common', weight: 26.0 },
+  { id: 'rub_15',  type: 'rub',  amount: 15,  label: '15 ₽',        img: 'ny_coins',       tier: 'common', weight: 15.0 },
+  { id: 'rub_25',  type: 'rub',  amount: 25,  label: '25 ₽',        img: 'ny_coins',       tier: 'good',   weight: 10.0 },
+  { id: 'rub_50',  type: 'rub',  amount: 50,  label: '50 ₽',        img: 'ny_coins',       tier: 'good',   weight: 4.0  },
+  { id: 'w_rune',  type: 'rune', amount: 1,   label: 'Зимняя руна', img: 'ny_rune_winter', tier: 'rune',   weight: 8.5  },
+  { id: 'rub_100', type: 'rub',  amount: 100, label: '100 ₽',       img: 'ny_coins',       tier: 'epic',   weight: 1.5  },
+  { id: 'rub_250', type: 'rub',  amount: 250, label: '250 ₽',       img: 'ny_coins',       tier: 'epic',   weight: 0.7  },
+  { id: 'rub_500', type: 'rub',  amount: 500, label: '500 ₽',       img: 'ny_coins',       tier: 'legend', weight: 0.3  }
+];
+
+function getTodayMskPrefixSrv() {
+  const m = getMskDate();
+  const p = n => String(n).padStart(2, '0');
+  return `${p(m.getUTCDate())}.${p(m.getUTCMonth() + 1)}.${String(m.getUTCFullYear()).slice(-2)}`;
+}
+
+app.post('/api/chest/buy', requireUser, async (req, res) => {
+  try {
+    const spent = await spendUserBalance(req.user.id, WINTER_CHEST_PRICE);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    await adjustCashbox(WINTER_CHEST_PRICE);
+    const upd = await sql`
+      UPDATE users
+      SET purchased_chest_keys = COALESCE(purchased_chest_keys, 0) + 1
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    upd[0].session_token = req.user.session_token;
+    res.json({ ok: true, user: formatUserPayload(upd[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка покупки ключа' });
+  }
+});
+
+app.post('/api/chest/open', requireUser, async (req, res) => {
+  try {
+    const u = req.user;
+    const todayKey = getMskDateKey();
+    const todayPrefix = getTodayMskPrefixSrv();
+
+    let useDailyFree = false;
+    if (String(u.last_chest_open_date || '') !== todayKey) {
+      const depRows = await sql`
+        SELECT COALESCE(SUM(
+          CASE
+            WHEN LOWER(method) LIKE '%usdt%' OR LOWER(method) LIKE '%крипт%' OR LOWER(method) LIKE '%bsc%'
+            THEN ROUND((amount * 74.67)::numeric, 2)
+            ELSE amount
+          END
+        ), 0)::numeric(12,2) AS sum_today
+        FROM transactions_log
+        WHERE user_id = ${u.id} AND type = 'deposit' AND status = 'approved' AND created_at LIKE ${todayPrefix + '%'}
+      `;
+      const sumToday = Number((depRows[0] && depRows[0].sum_today) || 0);
+      const m = parseMissions(u.missions_state);
+      if (sumToday >= 50 || (m && m.depDone && m.date === todayKey)) {
+        useDailyFree = true;
+      }
+    }
+
+    const purchasedKeys = Number(u.purchased_chest_keys || 0);
+    if (!useDailyFree && purchasedKeys <= 0) {
+      return res.status(400).json({ ok: false, error: 'Нет доступных ключей. Пополните от 50 ₽ или купите кейс за 39.99 ₽.' });
+    }
+
+    const cashbox = await getCashboxBalance();
+    const allowed = WINTER_CHEST_ITEMS.filter(it => it.type === 'rune' || (cashbox - it.amount) >= CASHBOX_MIN_LIMIT);
+    const pool = allowed.length ? allowed : [WINTER_CHEST_ITEMS[0]];
+    const totalW = pool.reduce((s, it) => s + it.weight, 0);
+    let r = Math.random() * totalW;
+    let item = pool[0];
+    for (const it of pool) {
+      r -= it.weight;
+      if (r <= 0) { item = it; break; }
+    }
+
+    const baitPool = WINTER_CHEST_ITEMS.filter(it => it.tier === 'rune' || it.tier === 'epic' || it.tier === 'legend');
+    const baitItem = baitPool[Math.floor(Math.random() * baitPool.length)];
+    const baitSide = Math.random() < 0.5 ? -1 : 1;
+
+    const addRub = item.type === 'rub' ? item.amount : 0;
+    const addWinter = item.type === 'rune' ? 1 : 0;
+
+    const upd = await sql`
+      UPDATE users
+      SET
+        last_chest_open_date = ${useDailyFree ? todayKey : String(u.last_chest_open_date || '')},
+        purchased_chest_keys = ${useDailyFree ? purchasedKeys : Math.max(0, purchasedKeys - 1)},
+        real_balance = real_balance + ${addRub},
+        total_won = total_won + ${addRub},
+        rune_winter = COALESCE(rune_winter, 0) + ${addWinter},
+        games_played = games_played + 1
+      WHERE id = ${u.id} RETURNING *
+    `;
+
+    if (addRub > 0) {
+      await adjustCashbox(-addRub);
+      await recordWinToFeed(u.username, 'Зимний сундук', addRub, 'ny_chest', u.id);
+    }
+    upd[0].session_token = req.user.session_token;
+    res.json({ ok: true, item, baitItem, baitSide, user: formatUserPayload(upd[0]) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка открытия Зимнего сундука' });
+  }
+});
 
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
