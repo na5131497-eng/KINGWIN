@@ -4689,7 +4689,16 @@
   let appState = Object.assign({}, DEFAULT_STATE);
   try {
     const saved = JSON.parse(localStorage.getItem('onex_state_v3') || 'null');
-    if (saved) appState = Object.assign({}, DEFAULT_STATE, saved);
+    if (saved && typeof saved === 'object') {
+      appState = Object.assign({}, DEFAULT_STATE, saved);
+    }
+    const savedTok = localStorage.getItem('onex_session_token') || '';
+    if (!appState.sessionToken && savedTok) {
+      appState.sessionToken = savedTok;
+    }
+    if (appState.sessionToken && String(appState.sessionToken).trim().length > 0) {
+      appState.loggedIn = true;
+    }
   } catch (e) {}
 
   function saveState() {
@@ -7067,8 +7076,15 @@ async function confirmCancelWithdraw() {
         if (parsed && typeof parsed === 'object') {
           if (typeof parsed.realBalance === 'number' && Number.isFinite(parsed.realBalance)) {
             appState.realBalance = Math.max(0, Math.round(parsed.realBalance * 100) / 100);
-            syncUI();
           }
+          if (typeof parsed.bonusBalance === 'number' && Number.isFinite(parsed.bonusBalance)) {
+            appState.bonusBalance = Math.max(0, Math.round(parsed.bonusBalance * 100) / 100);
+          }
+          if (parsed.sessionToken) {
+            appState.sessionToken = parsed.sessionToken;
+            appState.loggedIn = true;
+          }
+          syncUI();
         }
       } catch (err) {}
     } else if (e.key === LOCAL_TOURNS_STORAGE_KEY) {
