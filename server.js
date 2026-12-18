@@ -178,6 +178,7 @@ app.use('/api/crash/bet', actionLimiter);
 app.use('/api/crash/global-cashout', actionLimiter);
 app.use('/api/withdraw-request', actionLimiter);
 app.use('/api/deposit-request', actionLimiter);
+app.use('/api/payments/create', actionLimiter);
 app.use('/api/promo/redeem', actionLimiter);
 app.use('/api/missions/claim', actionLimiter);
 app.use('/api/advent/claim', actionLimiter);
@@ -185,10 +186,13 @@ app.use('/api/admin', adminLimiter);
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const ADMIN_SECRET = process.env.ADMIN_SECRET || '56upahos_';
+if (!process.env.ADMIN_SECRET) {
+  console.warn('SECURITY WARNING: ADMIN_SECRET не задан в переменных окружения! Задайте надёжный ADMIN_SECRET на хостинге до запуска реальных игроков.');
+}
 const TG_BOT_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.TG_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
 const TG_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || process.env.TG_CHAT_ID || process.env.ADMIN_CHAT_ID || '').trim();
 const CACTUSPAY_TOKEN = String(process.env.CACTUSPAY_TOKEN || process.env.KAKTUSPAY_TOKEN || process.env.CACTUS_TOKEN || '').trim();
-const CACTUSPAY_API_URL = 'https://lk.cactuspay.pro/api/';
+const CACTUSPAY_API_URL = String(process.env.CACTUSPAY_API_URL || process.env.CACTUS_API_URL || 'https://lk.cactuspay.pro/api/').trim();
 
 if (!DATABASE_URL) {
   console.warn('WARNING: DATABASE_URL is not set. Add DATABASE_URL in Render Environment Variables.');
@@ -551,14 +555,28 @@ async function initDb() {
     return 150 + Math.floor(Math.random() * 151); // 150..300 RUB
   }
 
-  const existingTourns = await sql`SELECT COUNT(*)::int AS cnt FROM tournaments WHERE status = 'active'`;
-  if (!existingTourns[0] || existingTourns[0].cnt === 0) {
+  const seededTournRows = await sql`SELECT value FROM app_settings WHERE key = 'initial_single_100_tournament_v1' LIMIT 1`;
+  if (!seededTournRows[0]) {
     const nowMs = Date.now();
+    // Закрываем старые авто-турниры и оставляем ровно 1 турнир на 100 ₽ на 3 дня
+    await sql`UPDATE tournaments SET status = 'done' WHERE status = 'active'`;
     await sql`
       INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
-      VALUES
-        ('Ежедневный турнир: Бездна (40 ₽)', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()}),
-        ('Турнир 3 дня: Гримуар (100 ₽)', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
+      VALUES (
+        'Турнир 3 дня: Башня Теней (100 ₽)',
+        'Башня Теней',
+        '100 ₽',
+        3,
+        'Турнир на 3 дня (72 ч) в игре «Башня Теней». Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!',
+        '6',
+        ${nowMs + 3 * 86400000},
+        'active',
+        ${nowFormatted()}
+      )
+    `;
+    await sql`
+      INSERT INTO app_settings (key, value) VALUES ('initial_single_100_tournament_v1', '1')
+      ON CONFLICT (key) DO UPDATE SET value = '1'
     `;
   }
 }
@@ -1494,56 +1512,61 @@ app.post('/api/promo/redeem', requireUser, async (req, res) => {
   }
 });
 
-// ===== TOURNAMENTS (AUTO-RENEWING 3-DAY & 7-DAY CYCLES, PRIZE 150-300 RUB) =====
-function rollPrize150to300() {
-  return (150 + Math.floor(Math.random() * 151)) + ' ₽';
-}
-
-async function ensureOnly40And100Tournaments() {
+// ===== TOURNAMENTS (MANUAL LIFECYCLE: EXPIRED TOURNAMENTS PAY OUT & DISAPPEAR) =====
+async function finalizeExpiredTournaments() {
   if (!sql) return;
   const nowMs = Date.now();
-  const activeRows = await sql`SELECT * FROM tournaments WHERE status = 'active' ORDER BY id DESC`;
-  let kept40 = false;
-  let kept100 = false;
-  for (const t of activeRows) {
-    const p = String(t.prize || '').trim();
-    const expired = Number(t.ends_at || 0) <= nowMs;
-    if (p === '40 ₽' && !expired && !kept40) {
-      kept40 = true;
-    } else if (p === '100 ₽' && !expired && !kept100) {
-      kept100 = true;
-    } else {
-      await sql`UPDATE tournaments SET status = 'done' WHERE id = ${t.id}`;
+  const expiredRows = await sql`
+    SELECT * FROM tournaments
+    WHERE status = 'active' AND ends_at <= ${nowMs}
+    ORDER BY id ASC
+  `;
+  for (const t of expiredRows) {
+    const locked = await sql`
+      UPDATE tournaments SET status = 'done'
+      WHERE id = ${t.id} AND status = 'active'
+      RETURNING *
+    `;
+    if (!locked[0]) continue;
+    try {
+      const prizeNum = parseFloat(String(t.prize || '0').replace(/[^\d.]/g, '')) || 0;
+      const leaders = await sql`
+        SELECT user_id, username, SUM(win_amount)::numeric(12,2) AS total_score
+        FROM bets_log
+        WHERE is_win = 1 AND game_name = ${t.game_name} AND user_id IS NOT NULL
+        GROUP BY user_id, username
+        ORDER BY total_score DESC
+        LIMIT 3
+      `;
+      const splits = leaders.length === 1 ? [1.0] : (leaders.length === 2 ? [0.67, 0.33] : [0.6, 0.3, 0.1]);
+      for (let i = 0; i < leaders.length; i++) {
+        const share = +(prizeNum * splits[i]).toFixed(2);
+        if (share > 0) {
+          await sql`
+            UPDATE users
+            SET real_balance = real_balance + ${share}, total_won = total_won + ${share}
+            WHERE id = ${Number(leaders[i].user_id)}
+          `;
+          await recordWinToFeed(leaders[i].username, `Турнир: ${t.title}`, share, t.img_base || '6', Number(leaders[i].user_id));
+          await pushUserNotification(Number(leaders[i].user_id), 'Приз в турнире!', `Вы заняли #${i + 1} в «${t.title}» и получили +${share} ₽!`);
+        }
+      }
+    } catch (e) {
+      console.error('Tournament auto-payout error:', e && e.message);
     }
   }
-  if (!kept40) {
-    await sql`
-      INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
-      VALUES ('Ежедневный турнир: Бездна (40 ₽)', 'Бездна (Краш)', '40 ₽', 3, 'Ежедневный турнир (24 ч). Фонд 40 ₽ на 3 места: 1-е — 24 ₽, 2-е — 12 ₽, 3-е — 4 ₽!', '3', ${nowMs + 86400000}, 'active', ${nowFormatted()})
-    `;
-  }
-  if (!kept100) {
-    await sql`
-      INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
-      VALUES ('Турнир 3 дня: Гримуар (100 ₽)', 'Гримуар', '100 ₽', 3, 'Турнир на 3 дня (72 ч). Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!', '5', ${nowMs + 3 * 86400000}, 'active', ${nowFormatted()})
-    `;
-  }
-}
-
-async function rotateExpiredTournaments() {
-  await ensureOnly40And100Tournaments();
 }
 
 app.get('/api/tournaments', async (req, res) => {
   try {
     if (!sql) return res.json({ ok: true, tournaments: [] });
-    await ensureOnly40And100Tournaments();
+    await finalizeExpiredTournaments();
+    const nowMs = Date.now();
+    // Показываем только активные неистекшие турниры; после завершения турнир пропадает, пока админ не создаст новый
     const rows = await sql`
       SELECT * FROM tournaments
-      WHERE prize IN ('40 ₽', '100 ₽')
-      ORDER BY CASE WHEN status = 'active' THEN 0 ELSE 1 END,
-               CASE WHEN prize = '40 ₽' THEN 0 ELSE 1 END,
-               id DESC
+      WHERE status = 'active' AND ends_at > ${nowMs}
+      ORDER BY id DESC
       LIMIT 12
     `;
     const allUsers = await sql`SELECT id, username, joined_tournaments FROM users LIMIT 500`;
@@ -1860,6 +1883,149 @@ app.get('/api/big-wins', async (req, res) => {
   }
 });
 
+// ===== DEPOSIT ANTI-SPAM PROTECTION =====
+const ipDepositHits = new Map(); // ip -> timestamp ms
+const userDepositHits = new Map(); // userId -> timestamp ms
+
+function parseDetailsObjSafe(detailsStr) {
+  try {
+    const o = JSON.parse(detailsStr || '{}');
+    return (o && typeof o === 'object') ? o : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function parseTxCreatedMs(row) {
+  const det = parseDetailsObjSafe(row && row.details);
+  if (Number(det.createdAtMs || 0) > 0) return Number(det.createdAtMs);
+  const raw = String((row && row.created_at) || '').trim();
+  // Format: "DD.MM.YY | HH:MM" in MSK (UTC+3)
+  const m = raw.match(/^(\d{2})\.(\d{2})\.(\d{2})\s*\|\s*(\d{2}):(\d{2})$/);
+  if (m) {
+    const dd = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10) - 1;
+    const yy = 2000 + parseInt(m[3], 10);
+    const hh = parseInt(m[4], 10);
+    const mi = parseInt(m[5], 10);
+    return Date.UTC(yy, mm, dd, hh - 3, mi);
+  }
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+async function checkDepositAntiSpam(sqlConn, { userId, ip, amount, method, orderId }) {
+  const uid = Number(userId || 0);
+  const numAmount = Number(amount || 0);
+  const cleanOrderId = String(orderId || '').trim();
+  const now = Date.now();
+
+  const thirtyMinAgo = now - 30 * 60 * 1000;
+  const tenMinAgo = now - 10 * 60 * 1000;
+  const oneHourAgo = now - 60 * 60 * 1000;
+
+  const rows = await sqlConn`
+    SELECT id, user_id, amount, method, status, details, created_at
+    FROM transactions_log
+    WHERE type = 'deposit' AND status IN ('pending', 'cancelled')
+    ORDER BY id DESC
+    LIMIT 120
+  `;
+
+  const expiredIds = [];
+  let unpaidLastHour = 0;
+  let lastUserAttemptTs = userDepositHits.get(uid) || 0;
+  let matchingOrderTx = null;
+  let reusableSameTx = null;
+
+  for (const r of rows) {
+    const ts = parseTxCreatedMs(r);
+    const det = parseDetailsObjSafe(r.details);
+
+    // Авто-отмена просроченных неоплаченных заявок старше 30 минут
+    if (r.status === 'pending' && ts > 0 && ts < thirtyMinAgo) {
+      expiredIds.push(r.id);
+      continue;
+    }
+
+    if (Number(r.user_id) !== uid) continue;
+
+    // Если запрос пришёл с тем же orderId (например /deposit-request -> /payments/create)
+    if (cleanOrderId && r.status === 'pending' && det.orderId === cleanOrderId) {
+      matchingOrderTx = { row: r, det };
+    }
+
+    // Если у игрока уже есть активный счёт с ссылкой на ту же сумму и метод (< 10 мин) — переиспользуем его
+    if (
+      !reusableSameTx &&
+      r.status === 'pending' &&
+      ts >= tenMinAgo &&
+      Math.abs(Number(r.amount) - numAmount) < 0.01 &&
+      det.payUrl
+    ) {
+      reusableSameTx = {
+        reuse: true,
+        txId: r.id,
+        payUrl: det.payUrl,
+        orderId: det.orderId || cleanOrderId
+      };
+    }
+
+    if (ts > lastUserAttemptTs) lastUserAttemptTs = ts;
+    if (ts >= oneHourAgo) unpaidLastHour += 1;
+  }
+
+  if (expiredIds.length > 0) {
+    for (const eid of expiredIds) {
+      await sqlConn`UPDATE transactions_log SET status = 'cancelled' WHERE id = ${eid} AND status = 'pending'`.catch(() => {});
+    }
+  }
+
+  // Если счёт по этому orderId уже есть и у него есть payUrl — возвращаем его без дубля
+  if (matchingOrderTx) {
+    if (matchingOrderTx.det.payUrl) {
+      return {
+        reuse: true,
+        txId: matchingOrderTx.row.id,
+        payUrl: matchingOrderTx.det.payUrl,
+        orderId: matchingOrderTx.det.orderId
+      };
+    }
+    return { ok: true, existingTx: matchingOrderTx.row };
+  }
+
+  // Переиспользование свежего неоплаченного счёта на ту же сумму (защита от двойных кликов)
+  if (reusableSameTx) {
+    return reusableSameTx;
+  }
+
+  // 1) Лимит по IP: не чаще 1 новой заявки в 15 секунд
+  if (ip) {
+    const lastIp = ipDepositHits.get(ip) || 0;
+    if (now - lastIp < 15_000) {
+      return { blocked: true, error: 'Слишком частые запросы на пополнение. Подождите 15 секунд.' };
+    }
+  }
+
+  // 2) Кулдаун 45 секунд между новыми счетами с одного аккаунта
+  if (lastUserAttemptTs > 0 && now - lastUserAttemptTs < 45_000) {
+    const waitSec = Math.ceil((45_000 - (now - lastUserAttemptTs)) / 1000);
+    return { blocked: true, error: `Подождите ${waitSec} сек. перед созданием нового счёта.` };
+  }
+
+  // 3) Жёсткий антиспам: не более 3 неоплаченных заявок за последний час
+  if (unpaidLastHour >= 3) {
+    return {
+      blocked: true,
+      error: 'Превышен лимит неоплаченных заявок (3 за час). Оплатите созданный счёт или попробуйте позже.'
+    };
+  }
+
+  if (ip) ipDepositHits.set(ip, now);
+  if (uid > 0) userDepositHits.set(uid, now);
+  return { ok: true };
+}
+
 // ===== DEPOSIT & WITHDRAW =====
 app.post('/api/deposit-request', requireUser, async (req, res) => {
   try {
@@ -1873,6 +2039,30 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
       if (amt < 50) return res.status(400).json({ ok: false, error: 'Минимальное пополнение — 50 ₽' });
     }
     const u = req.user;
+    const clientIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+
+    // Проверка антиспама перед созданием заявки
+    const spamCheck = await checkDepositAntiSpam(sql, {
+      userId: u.id,
+      ip: clientIp,
+      amount: amt,
+      method: mStr,
+      orderId
+    });
+    if (spamCheck.blocked) {
+      return res.status(429).json({ ok: false, error: spamCheck.error });
+    }
+    if (spamCheck.reuse) {
+      return res.json({
+        ok: true,
+        reused: true,
+        txId: spamCheck.txId,
+        orderId: spamCheck.orderId,
+        payUrl: spamCheck.payUrl,
+        message: 'Используется ранее созданный счёт на оплату'
+      });
+    }
+
     const usedBonuses = parseJsonArr(u.used_bonuses);
     let finalBonusRub = Number(bonusRub || 0);
 
@@ -1905,14 +2095,11 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
     const oid = orderId || String(Date.now()).slice(-8);
     const insertedTxRows = await sql`
       INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
-      VALUES (${u.id}, ${u.username}, 'deposit', ${mStr}, ${amt}, 'pending', ${JSON.stringify({ orderId: oid, bankName: mStr, bonusRub: finalBonusRub, bonusId: bonusId || '', promo: promoNote })}, ${nowFormatted()})
+      VALUES (${u.id}, ${u.username}, 'deposit', ${mStr}, ${amt}, 'pending', ${JSON.stringify({ orderId: oid, bankName: mStr, bonusRub: finalBonusRub, bonusId: bonusId || '', promo: promoNote, createdAtMs: Date.now() })}, ${nowFormatted()})
       RETURNING *
     `;
-    const sentBot = insertedTxRows[0] ? await sendDepositAlertToBot(sql, insertedTxRows[0]) : false;
-    if (!sentBot) {
-      await notifyAdminTg(formatDepositTgHtml(u, { id: oid, method: mStr, amount: amt, created_at: nowFormatted() }, { isCrypto, bankLabel: mStr, bonusRub: finalBonusRub, orderId: oid }));
-    }
-    res.json({ ok: true, txId: insertedTxRows[0] ? insertedTxRows[0].id : null, orderId: oid, message: 'Заявка на пополнение отправлена на проверку' });
+    // НЕ отправляем неоплаченную заявку в Telegram-бот, чтобы защититься от спамеров — уведомление уйдёт только после реальной оплаты
+    res.json({ ok: true, txId: insertedTxRows[0] ? insertedTxRows[0].id : null, orderId: oid, message: 'Счёт на пополнение создан' });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка создания заявки' });
   }
@@ -2739,14 +2926,8 @@ app.post('/api/runes/craft', requireUser, async (req, res) => {
 });
 
 app.post('/api/runes/add-winter', requireUser, async (req, res) => {
-  try {
-    const updatedRows = await sql`
-      UPDATE users SET rune_winter = rune_winter + 1 WHERE id = ${req.user.id} RETURNING *
-    `;
-    res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка начисления Зимней руны' });
-  }
+  // Закрыта уязвимость бесплатной накрутки: Зимняя руна выдаётся только внутри /api/chest/open
+  return res.status(403).json({ ok: false, error: 'Зимняя руна выдаётся только при открытии Зимнего сундука' });
 });
 
 app.post('/api/runes/ritual', requireUser, async (req, res) => {
@@ -4120,15 +4301,19 @@ app.post('/api/admin/slot-отдача', requireAdmin, async (req, res) => {
 });
 
 const GRIMOIRE_MAX_WIN_RUB = 5000;
+const GRIMOIRE_MAX_MULT = 100;
+const activeGrimoireSpins = new Map(); // userId -> { betAmount, createdAt }
 
 app.post('/api/grimoire/bet', requireUser, async (req, res) => {
   try {
-    const amt = Number((req.body && req.body.amount) || 0);
-    if (amt < 1 || amt > 100000) {
+    const amt = +Number((req.body && req.body.amount) || 0).toFixed(2);
+    if (!Number.isFinite(amt) || amt < 1 || amt > 100000) {
       return res.status(400).json({ ok: false, error: 'Ставка от 1 ₽ до 100 000 ₽' });
     }
     const spent = await spendUserBalance(req.user.id, amt);
     if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+
+    activeGrimoireSpins.set(req.user.id, { betAmount: amt, createdAt: Date.now() });
 
     await adjustCashbox(amt);
     const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'grimoire');
@@ -4144,9 +4329,19 @@ app.post('/api/grimoire/bet', requireUser, async (req, res) => {
 
 app.post('/api/grimoire/settle', requireUser, async (req, res) => {
   try {
-    const betAmt = Math.max(0, Number((req.body && req.body.betAmount) || 0));
-    let winAmt = Math.max(0, Number((req.body && req.body.winAmount) || 0));
-    winAmt = Math.min(GRIMOIRE_MAX_WIN_RUB, +winAmt.toFixed(2));
+    // Защита от накрутки: зачислить выигрыш можно ТОЛЬКО по реально списанной ставке из /api/grimoire/bet (1 settle = 1 bet)
+    const activeSpin = activeGrimoireSpins.get(req.user.id);
+    if (!activeSpin) {
+      return res.status(400).json({ ok: false, error: 'Нет активной ставки для расчёта выигрыша' });
+    }
+    // Атомарно закрываем ставку до начисления (защита от повторной отправки запроса)
+    activeGrimoireSpins.delete(req.user.id);
+
+    const betAmt = activeSpin.betAmount;
+    const rawWin = Number((req.body && req.body.winAmount) || 0);
+    let winAmt = Number.isFinite(rawWin) && rawWin > 0 ? +rawWin.toFixed(2) : 0;
+    const maxByBet = +(betAmt * GRIMOIRE_MAX_MULT).toFixed(2);
+    winAmt = Math.min(GRIMOIRE_MAX_WIN_RUB, maxByBet, winAmt);
 
     const cashbox = await getCashboxBalance();
     const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
@@ -4963,7 +5158,10 @@ app.post('/api/auth/logout', async (req, res) => {
   try {
     const cookies = parseCookies(req);
     const tok = String(req.headers['x-session-token'] || cookies.onex_session || '').trim();
-    if (tok && sql) await sql`DELETE FROM sessions WHERE token = ${tok}`;
+    if (tok && sql) {
+      await sql`DELETE FROM user_sessions WHERE token = ${tok}`.catch(() => {});
+      await sql`UPDATE users SET session_token = '' WHERE session_token = ${tok}`.catch(() => {});
+    }
   } catch (_) {}
   res.setHeader('Set-Cookie', 'onex_session=; Path=/; Max-Age=0; SameSite=Lax');
   res.json({ ok: true });
@@ -5191,12 +5389,19 @@ async function resolveOptionalUserForPayment(req) {
     const u = await findUserBySessionToken(token);
     if (u) return u;
   }
-  const rawPid = String((req.body && (req.body.player_id || req.body.playerId)) || '').replace(/\D/g, '');
+  const rawPid = String((req.body && (req.body.player_id || req.body.playerId || req.body.userId || req.body.user_id)) || '').replace(/\D/g, '');
   if (rawPid) {
     const n = parseInt(rawPid, 10);
     if (n > 0) {
-      const dbId = n >= 100000 ? n - 100000 : n;
-      const rows = await sql`SELECT * FROM users WHERE id = ${dbId} OR id = ${n} LIMIT 1`;
+      let mappedId = n;
+      if (n >= 100000) {
+        let matched = null;
+        for (let cand = 1; cand <= 5000; cand++) {
+          if (makeDistinctPublicId(cand) === n) { matched = cand; break; }
+        }
+        mappedId = matched || (n - 100000);
+      }
+      const rows = await sql`SELECT * FROM users WHERE id = ${mappedId} OR id = ${n} LIMIT 1`;
       if (rows[0]) return rows[0];
     }
   }
@@ -5216,7 +5421,8 @@ function mapCactusMethod(rawMethod, currency) {
 }
 
 async function callCactusPayApi(methodName, bodyObj) {
-  const res = await fetch(`${CACTUSPAY_API_URL}?method=${encodeURIComponent(methodName)}`, {
+  const base = CACTUSPAY_API_URL.replace(/\/+$/, '');
+  const res = await fetch(`${base}/?method=${encodeURIComponent(methodName)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
     body: JSON.stringify(bodyObj)
@@ -5227,7 +5433,7 @@ async function callCactusPayApi(methodName, bodyObj) {
   return { httpOk: res.ok, status: res.status, json, raw: text };
 }
 
-app.post('/api/payments/create', async (req, res) => {
+async function handleCreateCactusPayment(req, res) {
   try {
     if (!sql) return res.status(503).json({ ok: false, status: 'error', message: 'База данных Neon не настроена' });
     const body = req.body || {};
@@ -5239,46 +5445,41 @@ app.post('/api/payments/create', async (req, res) => {
     }
 
     const user = await resolveOptionalUserForPayment(req);
-    const orderId = String(body.orderId || body.order_id || ('CACTUS-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900))).trim();
+    if (!user) {
+      return res.status(401).json({ ok: false, status: 'error', message: 'Войдите в аккаунт на сайте, чтобы пополнить баланс' });
+    }
+    if (Number(user.is_banned || 0) === 1) {
+      return res.status(403).json({ ok: false, status: 'error', message: 'Аккаунт заблокирован' });
+    }
+
+    const clientIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+    const incomingOrderId = String(body.orderId || body.order_id || '').trim();
+    const orderId = incomingOrderId || ('CACTUS-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900));
     const cactusMethod = mapCactusMethod(body.method, currency);
     const bankLabel = String(body.bankName || (cactusMethod ? `CactusPay (${cactusMethod.toUpperCase()})` : 'CactusPay')).trim();
 
-    // Находим существующую pending заявку по orderId или создаём новую (без дублей)
-    let txRow = null;
-    if (user) {
-      const existingRows = await sql`
-        SELECT * FROM transactions_log
-        WHERE user_id = ${user.id} AND type = 'deposit' AND status = 'pending' AND details LIKE ${'%' + orderId + '%'}
-        ORDER BY id DESC LIMIT 1
-      `;
-      if (existingRows[0]) {
-        txRow = existingRows[0];
-      } else {
-        const bonusRub = Math.max(0, Number(body.bonusRub || 0));
-        const bonusId = String(body.bonusId || '').trim();
-        const promoCode = String(body.promoCode || '').trim().toUpperCase();
-        const inserted = await sql`
-          INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
-          VALUES (
-            ${user.id},
-            ${user.username},
-            'deposit',
-            ${bankLabel},
-            ${amount},
-            'pending',
-            ${JSON.stringify({ orderId, bankName: bankLabel, bonusRub, bonusId, promo: promoCode, gateway: 'CactusPay' })},
-            ${nowFormatted()}
-          )
-          RETURNING *
-        `;
-        txRow = inserted[0] || null;
-        if (txRow) {
-          const sent = await sendDepositAlertToBot(sql, txRow);
-          if (!sent) {
-            await notifyAdminTg(formatDepositTgHtml(user, txRow, { isCrypto: currency === 'USDT', bankLabel, bonusRub, orderId }));
-          }
-        }
-      }
+    // 4-уровневая защита от спамеров (лимит IP, кулдаун, переиспользование активного счёта, лимит 3 неоплаченных/час)
+    const spamCheck = await checkDepositAntiSpam(sql, {
+      userId: user.id,
+      ip: clientIp,
+      amount,
+      method: bankLabel,
+      orderId: incomingOrderId
+    });
+    if (spamCheck.blocked) {
+      return res.status(429).json({ ok: false, status: 'error', message: spamCheck.error, error: spamCheck.error });
+    }
+    if (spamCheck.reuse && spamCheck.payUrl) {
+      return res.json({
+        ok: true,
+        reused: true,
+        status: 'success',
+        orderId: spamCheck.orderId,
+        txId: spamCheck.txId,
+        payUrl: spamCheck.payUrl,
+        data: { url: spamCheck.payUrl, order_id: spamCheck.orderId },
+        response: { url: spamCheck.payUrl, order_id: spamCheck.orderId }
+      });
     }
 
     if (!CACTUSPAY_TOKEN) {
@@ -5286,7 +5487,7 @@ app.post('/api/payments/create', async (req, res) => {
         ok: false,
         status: 'error',
         orderId,
-        message: 'Не настроен CACTUSPAY_TOKEN в переменных окружения сервера (Render → Environment Variables)'
+        message: 'Не настроен CACTUSPAY_TOKEN (или CACTUS_TOKEN) в переменных окружения сервера'
       });
     }
 
@@ -5297,15 +5498,15 @@ app.post('/api/payments/create', async (req, res) => {
       description: `Пополнение ONEX #${orderId}`
     };
     if (cactusMethod) cactusPayload.method = cactusMethod;
-    const clientIp = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
     if (clientIp && clientIp !== '::1' && clientIp !== '127.0.0.1') cactusPayload.user_ip = clientIp;
 
     const apiRes = await callCactusPayApi('create', cactusPayload);
     const data = apiRes.json || {};
     const payUrl =
-      (data.response && data.response.url) ||
-      (data.data && data.data.url) ||
+      (data.response && (data.response.url || data.response.pay_url)) ||
+      (data.data && (data.data.url || data.data.pay_url)) ||
       data.url ||
+      data.pay_url ||
       '';
 
     if (!payUrl || (data.status && String(data.status).toLowerCase() === 'error')) {
@@ -5318,11 +5519,49 @@ app.post('/api/payments/create', async (req, res) => {
       });
     }
 
+    // Сохраняем заявку в БД с payUrl и createdAtMs (БЕЗ спама в Telegram — уведомление придёт только после оплаты)
+    let txRow = spamCheck.existingTx || null;
+    if (txRow) {
+      const prevDet = parseDetailsObjSafe(txRow.details);
+      const mergedDet = Object.assign({}, prevDet, {
+        orderId,
+        bankName: prevDet.bankName || bankLabel,
+        gateway: 'CactusPay',
+        payUrl,
+        createdAtMs: prevDet.createdAtMs || Date.now()
+      });
+      await sql`
+        UPDATE transactions_log
+        SET details = ${JSON.stringify(mergedDet)}
+        WHERE id = ${txRow.id} AND status = 'pending'
+      `.catch(() => {});
+    } else {
+      const bonusRub = Math.max(0, Number(body.bonusRub || 0));
+      const bonusId = String(body.bonusId || '').trim();
+      const promoCode = String(body.promoCode || '').trim().toUpperCase();
+      const inserted = await sql`
+        INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
+        VALUES (
+          ${user.id},
+          ${user.username},
+          'deposit',
+          ${bankLabel},
+          ${amount},
+          'pending',
+          ${JSON.stringify({ orderId, bankName: bankLabel, bonusRub, bonusId, promo: promoCode, gateway: 'CactusPay', payUrl, createdAtMs: Date.now() })},
+          ${nowFormatted()}
+        )
+        RETURNING *
+      `;
+      txRow = inserted[0] || null;
+    }
+
     res.json({
       ok: true,
       status: 'success',
       orderId,
       txId: txRow ? txRow.id : null,
+      payUrl,
       data: { url: payUrl, order_id: orderId },
       response: { url: payUrl, order_id: orderId }
     });
@@ -5330,7 +5569,10 @@ app.post('/api/payments/create', async (req, res) => {
     console.error('[CactusPay create] exception:', err && err.message ? err.message : err);
     res.status(500).json({ ok: false, status: 'error', message: 'Ошибка соединения с платёжным шлюзом CactusPay' });
   }
-});
+}
+
+app.post('/api/payments/create', handleCreateCactusPayment);
+app.post('/api/deposit/create', handleCreateCactusPayment);
 
 async function verifyAndCreditCactusOrder(orderId) {
   if (!sql || !CACTUSPAY_TOKEN || !orderId) return { ok: false, status: 'SKIP' };
@@ -5343,17 +5585,21 @@ async function verifyAndCreditCactusOrder(orderId) {
   const rows = await sql`
     SELECT * FROM transactions_log
     WHERE type = 'deposit' AND details LIKE ${'%' + String(orderId) + '%'}
-    ORDER BY id DESC LIMIT 1
+    ORDER BY id DESC LIMIT 10
   `;
-  const tx = rows[0];
+  const tx = rows.find(r => parseDetailsObjSafe(r.details).orderId === String(orderId)) || rows[0];
   if (!tx) return { ok: false, status: 'TX_NOT_FOUND' };
   if (tx.status === 'approved') return { ok: true, alreadyProcessed: true, tx };
 
   const credited = await approveDepositByIdAtomic(tx.id, 'CactusPay');
   if (credited.ok && credited.tx) {
-    await notifyAdminTg(
-      `✅ <b>ОПЛАЧЕНО ЧЕРЕЗ CACTUSPAY</b>\n━━━━━━━━━━━━━━━━━━━━\n👤 <b>Игрок:</b> ${credited.tx.username} (ID: <code>${credited.tx.user_id}</code>)\n💰 <b>Сумма:</b> <code>${Number(credited.tx.amount || 0).toFixed(2)} ₽</code>\n🧾 <b>Заказ:</b> <code>${orderId}</code>\n💼 <b>Баланс игрока:</b> ${credited.user ? Number(credited.user.real_balance || 0).toFixed(2) : '—'} ₽`
-    );
+    // Отправляем карточку в Telegram-бот ТОЛЬКО после реального зачисления средств
+    const sent = await sendTxAlertToBot(sql, credited.tx).catch(() => false);
+    if (!sent) {
+      await notifyAdminTg(
+        `✅ <b>ОПЛАЧЕНО ЧЕРЕЗ CACTUSPAY</b>\n━━━━━━━━━━━━━━━━━━━━\n👤 <b>Игрок:</b> ${credited.tx.username} (ID: <code>${credited.tx.user_id}</code>)\n💰 <b>Сумма:</b> <code>${Number(credited.tx.amount || 0).toFixed(2)} ₽</code>\n🧾 <b>Заказ:</b> <code>${orderId}</code>\n💼 <b>Баланс игрока:</b> ${credited.user ? Number(credited.user.real_balance || 0).toFixed(2) : '—'} ₽`
+      );
+    }
   }
   return credited;
 }
@@ -5362,7 +5608,9 @@ async function handleCactusWebhook(req, res) {
   try {
     const src = Object.assign({}, req.query || {}, req.body || {});
     const orderId = String(src.order_id || src.orderId || '').trim();
-    if (!orderId) return res.status(400).send('MISSING_ORDER_ID');
+    if (!orderId || !/^[a-zA-Z0-9_-]{4,80}$/.test(orderId)) {
+      return res.status(400).send('MISSING_ORDER_ID');
+    }
     await verifyAndCreditCactusOrder(orderId);
     res.status(200).send('OK');
   } catch (err) {
@@ -5371,6 +5619,8 @@ async function handleCactusWebhook(req, res) {
   }
 }
 
+app.post('/api/webhook/cactus', handleCactusWebhook);
+app.get('/api/webhook/cactus', handleCactusWebhook);
 app.post('/api/cactuspay/webhook', handleCactusWebhook);
 app.get('/api/cactuspay/webhook', handleCactusWebhook);
 app.post('/api/payments/webhook', handleCactusWebhook);
@@ -5402,6 +5652,7 @@ initDb()
   .then(async () => {
     await restoreAlwaysWinUserFromDb();
     await restoreGlobalCrashFromDb();
+    setInterval(() => { finalizeExpiredTournaments().catch(() => {}); }, 60000);
     app.listen(PORT, () => {
       console.log('ONEX Full Server v7 (Neon + Buff + Advent + Notifs + Missions) running on port ' + PORT);
       startDepositBotPolling(sql);
