@@ -4071,12 +4071,12 @@
 
 
           <!-- TELEGRAM-КАНАЛ С РАЗДАЧАМИ -->
-          <section class="ny-tg-card" onclick="openTelegramChannel()">
+          <section class="ny-tg-card" onclick="openTelegramChannel(event)">
             <img src="ny_telegram.jpg" data-base="ny_telegram" onerror="tryNextExt(this)" alt="Telegram ONEX" class="ny-tg-bg">
             <div class="ny-tg-content">
               <h3>Telegram-канал ONEX</h3>
               <p>Ежедневные промокоды, закрытые раздачи и мгновенные новости проекта</p>
-              <button type="button" class="ny-tg-btn">Перейти в Telegram ▸</button>
+              <button type="button" class="ny-tg-btn" onclick="event.stopPropagation(); openTelegramChannel(event);">Перейти в Telegram ▸</button>
             </div>
           </section>
 
@@ -7163,9 +7163,17 @@ async function confirmCancelWithdraw() {
 
   // ===== TELEGRAM CHANNEL LINK (ЗАМЕНИ НА СВОЮ ССЫЛКУ ПРИ НЕОБХОДИМОСТИ) =====
   const ONEX_TG_URL = 'https://t.me/onex_casino001';
-  function openTelegramChannel() {
-    window.open(ONEX_TG_URL, '_blank', 'noopener,noreferrer');
-  }
+  window.openTelegramChannel = function openTelegramChannel(ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    try {
+      const opened = window.open(ONEX_TG_URL, '_blank', 'noopener,noreferrer');
+      if (!opened || opened.closed) {
+        window.location.assign(ONEX_TG_URL);
+      }
+    } catch (_) {
+      window.location.href = ONEX_TG_URL;
+    }
+  };
 
   // ===== GAME CATEGORY FILTERS =====
   function filterHomeGames(cat) {
@@ -7437,12 +7445,21 @@ async function confirmCancelWithdraw() {
     if (overlay) overlay.classList.remove('open');
   }
 
-  function openWinterChestModal() {
-    if (!requireAuth('Зимний сундук ONEX')) return;
-    document.getElementById('modalTitle').textContent = 'Зимний сундук ONEX';
-    document.getElementById('modalBody').innerHTML = renderWinterChestHTML();
-    document.getElementById('modalBackdrop').classList.add('open');
-  }
+  window.openWinterChestModal = function openWinterChestModal() {
+    if (typeof requireAuth === 'function' && !requireAuth('Зимний сундук ONEX')) return;
+    const titleEl = document.getElementById('modalTitle');
+    const bodyEl = document.getElementById('modalBody');
+    const backdrop = document.getElementById('modalBackdrop');
+    if (titleEl) titleEl.textContent = 'Зимний сундук ONEX';
+    if (bodyEl) {
+      if (typeof renderWinterChestHTML === 'function') {
+        bodyEl.innerHTML = renderWinterChestHTML();
+      } else {
+        bodyEl.innerHTML = '<p style="color:#e2e8f0;">Зимний сундук ONEX: открывай кейс и забирай призы.</p>';
+      }
+    }
+    if (backdrop) backdrop.classList.add('open');
+  };
 
   async function spinWinterChest() {
     if (winterChestBusy) return;
