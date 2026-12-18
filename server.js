@@ -4689,3 +4689,8 @@ initDb()
       console.log('ONEX Full Server v7 (Neon + Buff + Advent + Notifs + Missions) running on port ' + PORT);
       startDepositBotPolling(sql);
     });
+  })
+  .catch((err) => {
+    console.error('Failed to initialize server:', err);
+    process.exit(1);
+  });
