@@ -5322,11 +5322,15 @@ function startOnexTimeCycle() {
   }, ONEX_TIME_BET_SEC * 1000);
 }
 
-app.get('/api/onextime/state', requireUser, (req, res) => {
+app.get('/api/onextime/state', requireUser, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const u = req.user;
+  let u = req.user;
+  if (sql) {
+    const fresh = await sql`SELECT * FROM users WHERE id = ${u.id} LIMIT 1`.catch(() => []);
+    if (fresh[0]) { fresh[0].session_token = u.session_token; u = fresh[0]; }
+  }
   const bal = +(Number(u.real_balance || 0) + Number(u.bonus_balance || 0)).toFixed(2);
-  res.json({ ok: true, state: buildOnexTimeState(u.id, bal) });
+  res.json({ ok: true, user: formatUserPayload(u), state: buildOnexTimeState(u.id, bal) });
 });
 
 app.get('/api/onextime/stream', requireUser, (req, res) => {
@@ -5433,7 +5437,9 @@ app.post('/api/onextime/clear', requireUser, async (req, res) => {
         }
       }
     }
-    res.json({ ok: true, bets: onexEmptyBets(), balance: newBal });
+    const freshUser = sql ? (await sql`SELECT * FROM users WHERE id = ${req.user.id} LIMIT 1`.catch(() => []))[0] : null;
+    if (freshUser) freshUser.session_token = req.user.session_token;
+    res.json({ ok: true, bets: onexEmptyBets(), balance: newBal, user: freshUser ? formatUserPayload(freshUser) : undefined });
   });
 });
 
@@ -6085,12 +6091,27 @@ app.post('/api/payments/check', requireUser, async (req, res) => {
   }
 });
 
+function unlockOnexTimeInIndexHtml(html) {
+  let out = String(html || '');
+  // 1. Replace any onclick/href stubs pointing to ONEX TIME with direct launch to onextime.html
+  out = out.replace(/onclick="[^"]*ONEX\s*TIME[^"]*"/gi, `onclick="enterGameGuarded('onextime.html', 'ONEX TIME')"`);
+  out = out.replace(/onclick='[^']*ONEX\s*TIME[^']*'/gi, `onclick="enterGameGuarded('onextime.html', 'ONEX TIME')"`);
+  out = out.replace(/onclick="[^"]*onextime[^"]*"/gi, `onclick="enterGameGuarded('onextime.html', 'ONEX TIME')"`);
+  // 2. Remove "СКОРО" badge inside the ONEXTIME / ONEX TIME game card block
+  out = out.replace(/(ONEX\s*TIME[\s\S]{0,600}?)<[^>]*>\s*СКОРО\s*<\/[^>]+>/gi, '$1');
+  out = out.replace(/<[^>]*>\s*СКОРО\s*<\/[^>]+>([\s\S]{0,600}?ONEX\s*TIME)/gi, '$1');
+  // 3. Ensure a visible LIVE badge if needed and remove disabled/coming-soon classes on that card
+  out = out.replace(/coming-soon(?=[^>]*ONEX\s*TIME)/gi, '');
+  return out;
+}
+
 function sendSafeIndexHtml(req, res) {
   const indexPath = path.join(__dirname, 'index.html');
   try {
     let html = fs.readFileSync(indexPath, 'utf8');
     // Убираем возможные старые ссылки на Render, чтобы сайт всегда общался с onexplay.site
     html = html.replace(/https?:\/\/[a-z0-9-]+\.onrender\.com/gi, SITE_BASE_URL);
+    html = unlockOnexTimeInIndexHtml(html);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     return res.send(html);
