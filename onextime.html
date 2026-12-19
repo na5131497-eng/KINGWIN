@@ -1269,9 +1269,39 @@
     });
   }
 
-  function syncBalance(val) {
+  function getStoredToken() {
+    try {
+      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      const tok = localStorage.getItem('onex_session_token') || (st && st.sessionToken) || localStorage.getItem('sessionToken') || '';
+      return (tok && tok !== 'null' && tok !== 'undefined') ? String(tok).trim() : '';
+    } catch (_) { return ''; }
+  }
+
+  function syncBalance(val, userObj) {
     balance = Math.max(0, Number(val || 0));
     document.getElementById('balVal').textContent = balance.toFixed(2);
+    try {
+      const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
+      if (userObj && typeof userObj === 'object') {
+        if (userObj.realBalance !== undefined) st.realBalance = Number(userObj.realBalance || 0);
+        if (userObj.bonusBalance !== undefined) st.bonusBalance = Number(userObj.bonusBalance || 0);
+      } else {
+        st.realBalance = balance;
+      }
+      st.loggedIn = true;
+      localStorage.setItem('onex_state_v3', JSON.stringify(st));
+    } catch (_) {}
+  }
+
+  async function refreshUnifiedBalance() {
+    try {
+      const r = await fetch('/api/me', { credentials: 'same-origin', cache: 'no-store' });
+      const d = await r.json();
+      if (d && d.ok && d.user) {
+        const total = Number(d.user.realBalance || 0) + Number(d.user.bonusBalance || 0);
+        syncBalance(total, d.user);
+      }
+    } catch (_) {}
   }
 
   async function placeChipOnZone(z) {
@@ -1550,17 +1580,26 @@
       if (winAmt > 0) playWinSound(appliedMult > 1 || landedId === 'eclipse');
       myBets = { x1: 0, x2: 0, x5: 0, x10: 0, altar: 0, grimoire: 0, eclipse: 0 };
       renderChipStacks();
+      refreshUnifiedBalance();
     }
   }
 
   function connectLiveStream() {
-    fetch('/api/onextime/state', { credentials: 'same-origin' })
+    refreshUnifiedBalance();
+    fetch('/api/onextime/state', { credentials: 'same-origin', cache: 'no-store' })
       .then(r => r.json())
-      .then(d => { if (d && d.ok) applyLiveState(d.state); })
+      .then(d => {
+        if (d && d.ok) {
+          if (d.user) syncBalance(Number(d.user.realBalance || 0) + Number(d.user.bonusBalance || 0), d.user);
+          applyLiveState(d.state);
+        }
+      })
       .catch(() => {});
 
     if (window.EventSource) {
-      const es = new EventSource('/api/onextime/stream');
+      const tok = getStoredToken();
+      const streamUrl = tok ? ('/api/onextime/stream?sessionToken=' + encodeURIComponent(tok)) : '/api/onextime/stream';
+      const es = new EventSource(streamUrl);
       es.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data);
