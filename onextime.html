@@ -11,8 +11,7 @@
   :root {
     --gold: #e5b85c;
     --gold-bright: #ffe699;
-    --gold-deep: #8a5713;
-    --border-gold: rgba(229, 184, 92, 0.52);
+    --border-gold: rgba(229, 184, 92, 0.56);
     --text-main: #f7f2ff;
     --text-muted: #a99bc9;
   }
@@ -35,7 +34,7 @@
   }
 
   .app-wrap {
-    max-width: 1180px;
+    max-width: 1200px;
     margin: 0 auto;
     padding: 8px 10px 28px;
     display: flex;
@@ -139,36 +138,33 @@
   }
   .hist-card {
     flex: 0 0 auto;
-    min-width: 48px;
-    height: 32px;
-    padding: 0 8px;
-    border-radius: 9px;
+    min-width: 54px;
+    height: 34px;
+    padding: 0 9px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     font-family: 'Cinzel', serif;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 900;
     color: #fff;
-    border: 1.5px solid rgba(255, 230, 153, 0.55);
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.25);
-    background-size: cover;
-    background-position: center;
+    border: 1.5px solid rgba(255, 230, 153, 0.65);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.28);
     position: relative;
     overflow: hidden;
   }
-  .hist-card::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.52));
-    pointer-events: none;
+  .hist-card img {
+    width: 18px;
+    height: 18px;
+    object-fit: cover;
+    border-radius: 4px;
+    border: 1px solid rgba(255,230,153,0.45);
   }
-  .hist-card > span { position: relative; z-index: 2; text-shadow: 0 1px 4px #000; }
   .hist-card.boosted {
     border-color: #fde047;
-    box-shadow: 0 0 12px rgba(250, 204, 21, 0.75);
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.85);
   }
   .hc-x1 { background: linear-gradient(135deg, #7c3aed, #3b0764); }
   .hc-x2 { background: linear-gradient(135deg, #2563eb, #172554); }
@@ -178,48 +174,74 @@
   .hc-grimoire { background: linear-gradient(135deg, #4f46e5, #1e1b4b); color: #e0e7ff; }
   .hc-eclipse { background: linear-gradient(135deg, #181028, #b45309); color: #fde047; border-color: #fde047; }
 
-  /* ===== ZOOMED LIVE STUDIO STAGE ===== */
+  /* ===== STUDIO VIEWPORT (SUPPORTS FULLSCREEN) ===== */
   .studio-viewport {
     position: relative;
     width: 100%;
-    height: clamp(390px, 60vh, 560px);
+    height: clamp(460px, 68vh, 670px);
     border-radius: 22px;
     overflow: hidden;
     border: 2px solid var(--border-gold);
     background: #0a0616;
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.88), 0 0 28px rgba(139, 92, 246, 0.25);
   }
+  .studio-viewport:fullscreen,
+  .studio-viewport.pseudo-fullscreen {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    border: none;
+    z-index: 500;
+  }
 
-  /* Camera rig for smooth zoom to Top Slot at round start */
+  .fullscreen-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 20;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1.5px solid rgba(255, 230, 153, 0.65);
+    background: rgba(14, 9, 28, 0.86);
+    color: var(--gold-bright);
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+
+  /* Camera rig: smoothly pans/zooms to Top Slot WHILE wheel is spinning, then returns */
   .camera-rig {
     position: relative;
     width: 100%;
     height: 100%;
-    transform-origin: 50% 24%;
-    transition: transform 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+    transform-origin: 50% 42%;
+    transition: transform 1.25s cubic-bezier(0.22, 1, 0.36, 1);
     will-change: transform;
   }
-  .camera-rig.zoom-topslot {
-    transform: scale(1.52) translateY(10%);
+  .camera-rig.focus-topslot {
+    transform: scale(1.38) translateY(14%);
   }
 
   /* Living background image + animated light beams + gears */
   .studio-bg-img {
     position: absolute;
-    inset: -6%;
-    width: 112%;
-    height: 112%;
+    inset: -8%;
+    width: 116%;
+    height: 116%;
     object-fit: cover;
     object-position: center 48%;
-    transform: scale(1.16);
-    filter: brightness(0.95) contrast(1.06);
-    animation: bgBreath 7s ease-in-out infinite alternate;
+    filter: brightness(0.92) contrast(1.08);
+    animation: bgBreath 7.5s ease-in-out infinite alternate;
     z-index: 0;
   }
   @keyframes bgBreath {
-    0% { filter: brightness(0.9) contrast(1.04) hue-rotate(0deg); }
-    50% { filter: brightness(1.05) contrast(1.1) hue-rotate(6deg); }
-    100% { filter: brightness(0.96) contrast(1.06) hue-rotate(-5deg); }
+    0% { filter: brightness(0.86) contrast(1.05) hue-rotate(0deg); }
+    50% { filter: brightness(1.08) contrast(1.12) hue-rotate(8deg); }
+    100% { filter: brightness(0.94) contrast(1.06) hue-rotate(-6deg); }
   }
 
   .studio-spotlights {
@@ -228,28 +250,27 @@
     z-index: 1;
     pointer-events: none;
     background:
-      radial-gradient(circle at 22% 28%, rgba(168, 85, 247, 0.24), transparent 36%),
-      radial-gradient(circle at 78% 28%, rgba(250, 204, 21, 0.18), transparent 38%),
-      radial-gradient(circle at 50% 58%, rgba(229, 184, 92, 0.14), transparent 55%);
-    animation: spotSweep 5s ease-in-out infinite alternate;
+      radial-gradient(circle at 20% 25%, rgba(168, 85, 247, 0.28), transparent 38%),
+      radial-gradient(circle at 80% 25%, rgba(250, 204, 21, 0.22), transparent 40%),
+      radial-gradient(circle at 50% 62%, rgba(229, 184, 92, 0.16), transparent 58%);
+    animation: spotSweep 4.8s ease-in-out infinite alternate;
   }
   @keyframes spotSweep {
-    from { opacity: 0.55; transform: scale(0.98); }
-    to { opacity: 1; transform: scale(1.04); }
+    from { opacity: 0.52; transform: scale(0.97); }
+    to { opacity: 1; transform: scale(1.05); }
   }
 
-  /* Ambient spinning golden gear overlay in background corners */
   .bg-gear {
     position: absolute;
     border-radius: 50%;
-    border: 3px dashed rgba(229, 184, 92, 0.22);
-    box-shadow: inset 0 0 24px rgba(168, 85, 247, 0.16);
+    border: 3px dashed rgba(229, 184, 92, 0.24);
+    box-shadow: inset 0 0 28px rgba(168, 85, 247, 0.18);
     pointer-events: none;
     z-index: 1;
-    animation: gearRot 28s linear infinite;
+    animation: gearRot 26s linear infinite;
   }
-  .bg-gear.g-left { width: 170px; height: 170px; left: 4%; top: 36%; }
-  .bg-gear.g-right { width: 190px; height: 190px; right: 4%; top: 32%; animation-direction: reverse; animation-duration: 36s; }
+  .bg-gear.g-left { width: 190px; height: 190px; left: 3%; top: 34%; }
+  .bg-gear.g-right { width: 210px; height: 210px; right: 3%; top: 30%; animation-direction: reverse; animation-duration: 34s; }
   @keyframes gearRot {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
@@ -258,10 +279,10 @@
   /* ===== TOP SLOT FRAME + REALISTIC VERTICAL DRUM ROLLERS ===== */
   .topslot-layer {
     position: absolute;
-    top: 4%;
+    top: 2.5%;
     left: 50%;
     transform: translateX(-50%);
-    width: min(64vw, 310px);
+    width: min(62vw, 290px);
     aspect-ratio: 1.56 / 1;
     z-index: 7;
     filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.92));
@@ -298,7 +319,6 @@
   }
   .drum-window.miss {
     border-color: rgba(148, 163, 184, 0.55);
-    box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.85);
   }
   .drum-window.hit {
     border-color: #fde047;
@@ -327,92 +347,90 @@
     color: #94a3b8;
     font-size: 12px;
     letter-spacing: 2px;
-    opacity: 0.7;
+    opacity: 0.75;
   }
 
-  /* ===== ZOOMED WHEEL + LARGE BOUNCING POINTER + HORIZONTAL CENTER LOGO ===== */
+  /* ===== LARGE ZOOMED WHEEL + ICE-FISHING STYLE BONUS LAYOUT ===== */
   .wheel-layer {
     position: absolute;
     top: 63%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: min(82vw, 390px);
+    width: min(94vw, 480px);
     aspect-ratio: 1 / 1;
     z-index: 4;
     display: flex;
     align-items: center;
     justify-content: center;
   }
-  .wheel-img {
+  .wheel-canvas {
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    display: block;
     border-radius: 50%;
     will-change: transform;
-    filter: drop-shadow(0 14px 36px rgba(0, 0, 0, 0.9));
+    filter: drop-shadow(0 16px 38px rgba(0, 0, 0, 0.92));
   }
 
-  /* Always-horizontal center medallion logo (does NOT rotate with wheel) */
-  .center-logo-badge {
+  /* Always-horizontal center medallion: unique ONEX ECLIPSE */
+  .center-eclipse-badge {
     position: absolute;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
     z-index: 6;
-    width: 32%;
+    width: 34%;
     aspect-ratio: 1 / 1;
     border-radius: 50%;
-    background:
-      radial-gradient(circle at 35% 28%, #fff3c4 0%, #e5b85c 26%, #7d4c10 68%, #261304 100%);
+    background: radial-gradient(circle at 35% 28%, #fff3c4 0%, #e5b85c 28%, #7d4c10 70%, #180c04 100%);
     padding: 6px;
-    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.9), 0 0 22px rgba(229, 184, 92, 0.45);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.95), 0 0 28px rgba(253, 224, 71, 0.55);
     pointer-events: none;
     display: flex;
     align-items: center;
     justify-content: center;
   }
-  .center-logo-inner {
+  .center-eclipse-inner {
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    background: radial-gradient(circle at 50% 42%, #3b1c5e 0%, #170b2b 72%, #0a0514 100%);
-    border: 2px solid #ffe599;
+    background: radial-gradient(circle at 50% 45%, #3b1c5e 0%, #120822 72%, #05020b 100%);
+    border: 2px solid #fde047;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    line-height: 0.96;
+    text-align: center;
+    padding: 4px;
+    line-height: 1.02;
   }
-  .center-logo-inner strong {
+  .center-eclipse-inner strong {
     font-family: 'Cinzel', serif;
-    font-size: clamp(16px, 3.6vw, 25px);
+    font-size: clamp(12px, 2.5vw, 17px);
     font-weight: 900;
-    letter-spacing: 1.5px;
-    background: linear-gradient(180deg, #fff8de 0%, #e5b85c 65%, #b57b22 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    letter-spacing: 1px;
+    color: #fde047;
   }
-  .center-logo-inner span {
-    font-family: 'Cinzel', serif;
-    font-size: clamp(11px, 2.4vw, 16px);
-    font-weight: 900;
-    letter-spacing: 2.5px;
-    color: #fde68a;
+  .center-eclipse-inner span {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+    color: #e9d5ff;
     margin-top: 2px;
   }
 
-  /* Large prominent golden flapper pointer */
+  /* Big prominent golden pointer */
   .pointer-layer {
     position: absolute;
-    top: calc(63% - min(41vw, 195px) - 20px);
+    top: calc(63% - min(47vw, 240px) - 24px);
     left: 50%;
     transform: translateX(-50%);
-    width: clamp(58px, 11vw, 84px);
+    width: clamp(68px, 13vw, 98px);
     aspect-ratio: 1 / 1.35;
     z-index: 9;
     transform-origin: 50% 18%;
     pointer-events: none;
-    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.95)) drop-shadow(0 0 12px rgba(253, 224, 71, 0.45));
+    filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.96)) drop-shadow(0 0 14px rgba(253, 224, 71, 0.65));
   }
   .pointer-layer img {
     width: 100%;
@@ -421,14 +439,14 @@
     display: block;
   }
 
-  /* ===== BETTING HOTBAR BANNER (15s COUNTDOWN -> BETS CLOSED) ===== */
+  /* ===== TOP BETTING HOTBAR BANNER (15s COUNTDOWN -> BETS CLOSED) ===== */
   .bet-hotbar-wrap {
     position: absolute;
     left: 50%;
-    bottom: 12px;
+    top: 12px;
     transform: translateX(-50%);
     width: min(92%, 520px);
-    z-index: 12;
+    z-index: 16;
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.35s ease, transform 0.35s ease;
@@ -439,14 +457,14 @@
   }
   .bet-hotbar-wrap.hide {
     opacity: 0;
-    transform: translateX(-50%) translateY(14px);
+    transform: translateX(-50%) translateY(-14px);
   }
   .bet-hotbar-card {
     border-radius: 14px;
     padding: 9px 14px;
-    background: linear-gradient(90deg, rgba(16, 10, 32, 0.95), rgba(45, 22, 82, 0.95), rgba(16, 10, 32, 0.95));
+    background: linear-gradient(90deg, rgba(16, 10, 32, 0.96), rgba(50, 24, 92, 0.96), rgba(16, 10, 32, 0.96));
     border: 1.5px solid #fde047;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.85), 0 0 22px rgba(250, 204, 21, 0.35);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.88), 0 0 24px rgba(250, 204, 21, 0.38);
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -476,7 +494,7 @@
   }
   .bets-closed-pill {
     display: inline-block;
-    padding: 9px 22px;
+    padding: 9px 24px;
     border-radius: 999px;
     background: linear-gradient(135deg, #991b1b, #450a0a);
     border: 1.5px solid #fca5a5;
@@ -485,7 +503,44 @@
     font-size: 14px;
     font-weight: 900;
     letter-spacing: 1.4px;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.85);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.88);
+  }
+
+  /* ===== INLINE SCREEN RESULT BANNER (NO POPUP MODAL) ===== */
+  .screen-outcome {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%) translateY(20px);
+    z-index: 18;
+    opacity: 0;
+    pointer-events: none;
+    padding: 12px 26px;
+    border-radius: 18px;
+    background: radial-gradient(circle at 50% 20%, rgba(46, 16, 101, 0.96), rgba(10, 6, 20, 0.98));
+    border: 2px solid #fde047;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.92), 0 0 28px rgba(250, 204, 21, 0.45);
+    text-align: center;
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .screen-outcome.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+  .screen-outcome-num {
+    font-family: 'Cinzel', serif;
+    font-size: 38px;
+    font-weight: 900;
+    line-height: 1;
+    color: #fde047;
+    text-shadow: 0 3px 16px rgba(245, 158, 11, 0.75);
+  }
+  .screen-outcome-win {
+    margin-top: 5px;
+    font-size: 14px;
+    font-weight: 900;
+    color: #4ade80;
+    letter-spacing: 0.4px;
   }
 
   /* ===== BETTING BOARD ===== */
@@ -499,7 +554,6 @@
     flex-direction: column;
     gap: 10px;
   }
-
   .zones-numbers {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -514,9 +568,9 @@
   .zone-tile {
     position: relative;
     border-radius: 14px;
-    padding: 10px 6px 9px;
-    min-height: 86px;
-    border: 1.5px solid rgba(229, 184, 92, 0.38);
+    padding: 10px 6px 8px;
+    min-height: 98px;
+    border: 1.5px solid rgba(229, 184, 92, 0.42);
     cursor: pointer;
     overflow: visible;
     display: flex;
@@ -527,18 +581,26 @@
     background-position: center;
     transition: transform 0.14s ease, border-color 0.2s ease, box-shadow 0.2s ease;
   }
+  .zone-tile::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 13px;
+    background: linear-gradient(180deg, rgba(8, 5, 16, 0.08) 38%, rgba(8, 5, 16, 0.86) 100%);
+    pointer-events: none;
+  }
   .zone-tile:active { transform: scale(0.96); }
-  .zone-tile.z-x1 { background: radial-gradient(circle at 50% 30%, #7c3aed, #3b0764); }
-  .zone-tile.z-x2 { background: radial-gradient(circle at 50% 30%, #2563eb, #172554); }
-  .zone-tile.z-x5 { background: radial-gradient(circle at 50% 30%, #d97706, #78350f); }
-  .zone-tile.z-x10 { background: radial-gradient(circle at 50% 30%, #dc2626, #7f1d1d); }
-  .zone-tile.z-altar { background: radial-gradient(circle at 50% 30%, #7e22ce, #2e1065); }
-  .zone-tile.z-grimoire { background: radial-gradient(circle at 50% 30%, #4338ca, #1e1b4b); }
-  .zone-tile.z-eclipse { background: radial-gradient(circle at 50% 30%, #451a03, #090612); }
+  .zone-tile.z-x1 { background-color: #3b0764; }
+  .zone-tile.z-x2 { background-color: #172554; }
+  .zone-tile.z-x5 { background-color: #78350f; }
+  .zone-tile.z-x10 { background-color: #7f1d1d; }
+  .zone-tile.z-altar { background-color: #2e1065; }
+  .zone-tile.z-grimoire { background-color: #1e1b4b; }
+  .zone-tile.z-eclipse { background-color: #090612; }
 
   .zone-tile.boosted-gold {
     border: 2.5px solid #fde047 !important;
-    box-shadow: 0 0 26px rgba(253, 224, 71, 0.85), inset 0 0 18px rgba(253, 224, 71, 0.35) !important;
+    box-shadow: 0 0 26px rgba(253, 224, 71, 0.88), inset 0 0 18px rgba(253, 224, 71, 0.35) !important;
     animation: goldBoostPulse 0.9s ease-in-out infinite alternate;
   }
   @keyframes goldBoostPulse {
@@ -547,11 +609,11 @@
   }
   .zone-mult-tag {
     position: absolute;
-    top: -9px;
+    top: -10px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 6;
-    padding: 2px 9px;
+    z-index: 7;
+    padding: 2px 10px;
     border-radius: 999px;
     background: linear-gradient(135deg, #fde047, #d97706);
     color: #1a0d00;
@@ -565,23 +627,27 @@
   }
   .zone-tile.boosted-gold .zone-mult-tag { display: block; }
 
-  .zone-main {
-    font-family: 'Cinzel', serif;
-    font-size: 21px;
-    font-weight: 900;
-    color: var(--gold-bright);
-    text-shadow: 0 2px 10px #000;
+  .zone-label-pill {
     position: relative;
-    z-index: 2;
+    z-index: 3;
+    padding: 2px 9px;
+    border-radius: 8px;
+    background: rgba(9, 6, 18, 0.85);
+    border: 1px solid rgba(255, 230, 153, 0.65);
+    font-family: 'Cinzel', serif;
+    font-size: 16px;
+    font-weight: 900;
+    color: #fff4c4;
+    text-shadow: 0 2px 6px #000;
+    line-height: 1.15;
   }
-  .zone-tile.is-bonus .zone-main { font-size: 12px; letter-spacing: 0.5px; }
+  .zone-tile.is-bonus .zone-label-pill { font-size: 11.5px; letter-spacing: 0.6px; }
 
-  /* Stacked merged chip on tile */
   .zone-chip-stack {
     position: absolute;
     top: 8px;
     right: 8px;
-    z-index: 5;
+    z-index: 6;
     width: 34px;
     height: 34px;
     border-radius: 50%;
@@ -593,13 +659,11 @@
     color: #120900;
     background: radial-gradient(circle at 30% 30%, #fff6cc, #f59e0b 65%, #92400e 100%);
     border: 2px dashed #fff8dc;
-    box-shadow:
-      0 3px 0 #78350f,
-      0 6px 12px rgba(0, 0, 0, 0.75);
+    box-shadow: 0 3px 0 #78350f, 0 6px 12px rgba(0, 0, 0, 0.75);
   }
   .zone-chip-stack.has-chips { display: flex; }
 
-  /* ===== CHIP RACK (5, 10, 25, 50, 100, 200, 500) ===== */
+  /* Chip rack */
   .chip-rack-row {
     display: flex;
     align-items: center;
@@ -610,7 +674,6 @@
     padding: 4px 2px;
   }
   .chip-rack-row::-webkit-scrollbar { display: none; }
-
   .casino-chip {
     flex: 0 0 auto;
     width: 48px;
@@ -671,38 +734,11 @@
   }
   .spin-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-  /* Result modal */
-  .result-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(6, 4, 14, 0.8);
-    backdrop-filter: blur(7px);
-    z-index: 100;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 18px;
-  }
-  .result-overlay.open { display: flex; }
-  .result-card {
-    width: 100%;
-    max-width: 340px;
-    border-radius: 22px;
-    padding: 22px 18px;
-    text-align: center;
-    background: radial-gradient(circle at 50% 18%, rgba(139, 92, 246, 0.35), #120c24 68%);
-    border: 2px solid var(--gold);
-    box-shadow: 0 0 46px rgba(229, 184, 92, 0.4);
-  }
-  .res-title { font-family: 'Cinzel', serif; font-size: 23px; font-weight: 900; color: #fff; margin: 6px 0; }
-  .res-amount { font-family: 'Cinzel', serif; font-size: 32px; font-weight: 900; color: #fde047; margin: 6px 0; }
-  .res-sub { font-size: 12.5px; color: #ddd4f5; margin-bottom: 14px; }
-
   .toast {
     position: fixed;
     top: 14px;
     right: 14px;
-    z-index: 200;
+    z-index: 600;
     padding: 10px 14px;
     border-radius: 12px;
     background: rgba(18, 12, 34, 0.96);
@@ -710,6 +746,7 @@
     color: #fff;
     font-size: 12.5px;
     font-weight: 700;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
     transform: translateX(130%);
     transition: transform 0.26s ease;
   }
@@ -734,11 +771,26 @@
     <span class="hist-label">История:</span>
   </div>
 
-  <section class="studio-viewport">
+  <section class="studio-viewport" id="studioViewport">
+    <button type="button" class="fullscreen-btn" id="fsBtn" onclick="toggleFullscreen()">⛶ Весь экран</button>
+
     <img src="ot_bg.jpg" alt="ONEX Studio" class="studio-bg-img">
     <div class="studio-spotlights"></div>
     <div class="bg-gear g-left"></div>
     <div class="bg-gear g-right"></div>
+
+    <!-- TOP BETTING HOTBAR (15s COUNTDOWN -> BETS CLOSED) -->
+    <div class="bet-hotbar-wrap" id="betHotbarWrap">
+      <div class="bet-hotbar-card" id="betHotbarCard">
+        <div class="bet-hotbar-top">
+          <span>Принятие ставок</span>
+          <span id="betCountdownText">15с</span>
+        </div>
+        <div class="bet-hotbar-track">
+          <div class="bet-hotbar-fill" id="betCountdownBar"></div>
+        </div>
+      </div>
+    </div>
 
     <div class="camera-rig" id="cameraRig">
       <!-- TOP SLOT -->
@@ -754,13 +806,13 @@
         </div>
       </div>
 
-      <!-- WHEEL + ALWAYS-HORIZONTAL CENTER LOGO -->
+      <!-- LARGE 48-SECTOR WHEEL: 4 ALTAR (opposite), 2 GRIMOIRE (opposite), CENTER = ECLIPSE -->
       <div class="wheel-layer">
-        <img src="ot_wheel.png" alt="ONEX TIME Wheel" class="wheel-img" id="wheelImg">
-        <div class="center-logo-badge">
-          <div class="center-logo-inner">
-            <strong>ONEX</strong>
-            <span>TIME</span>
+        <canvas class="wheel-canvas" id="wheelCanvas" width="960" height="960"></canvas>
+        <div class="center-eclipse-badge">
+          <div class="center-eclipse-inner">
+            <strong>ONEX ECLIPSE</strong>
+            <span>BONUS</span>
           </div>
         </div>
       </div>
@@ -771,17 +823,10 @@
       </div>
     </div>
 
-    <!-- BETTING HOTBAR (15s COUNTDOWN -> BETS CLOSED) -->
-    <div class="bet-hotbar-wrap" id="betHotbarWrap">
-      <div class="bet-hotbar-card" id="betHotbarCard">
-        <div class="bet-hotbar-top">
-          <span>Принятие ставок</span>
-          <span id="betCountdownText">15с</span>
-        </div>
-        <div class="bet-hotbar-track">
-          <div class="bet-hotbar-fill" id="betCountdownBar"></div>
-        </div>
-      </div>
+    <!-- INLINE SCREEN OUTCOME (NO POPUP WINDOW) -->
+    <div class="screen-outcome" id="screenOutcome">
+      <div class="screen-outcome-num" id="outcomeNum">10</div>
+      <div class="screen-outcome-win" id="outcomeWin" style="display:none;"></div>
     </div>
   </section>
 
@@ -791,22 +836,22 @@
       <div class="zone-tile z-x1" data-zone="x1" data-img="ot_1.jpg" onclick="placeChipOnZone('x1')">
         <span class="zone-mult-tag" id="tag-x1">×1</span>
         <div class="zone-chip-stack" id="chips-x1">0</div>
-        <div class="zone-main">1</div>
+        <div class="zone-label-pill">1</div>
       </div>
       <div class="zone-tile z-x2" data-zone="x2" data-img="ot_2.jpg" onclick="placeChipOnZone('x2')">
         <span class="zone-mult-tag" id="tag-x2">×1</span>
         <div class="zone-chip-stack" id="chips-x2">0</div>
-        <div class="zone-main">2</div>
+        <div class="zone-label-pill">2</div>
       </div>
       <div class="zone-tile z-x5" data-zone="x5" data-img="ot_5.jpg" onclick="placeChipOnZone('x5')">
         <span class="zone-mult-tag" id="tag-x5">×1</span>
         <div class="zone-chip-stack" id="chips-x5">0</div>
-        <div class="zone-main">5</div>
+        <div class="zone-label-pill">5</div>
       </div>
       <div class="zone-tile z-x10" data-zone="x10" data-img="ot_10.jpg" onclick="placeChipOnZone('x10')">
         <span class="zone-mult-tag" id="tag-x10">×1</span>
         <div class="zone-chip-stack" id="chips-x10">0</div>
-        <div class="zone-main">10</div>
+        <div class="zone-label-pill">10</div>
       </div>
     </div>
 
@@ -814,17 +859,17 @@
       <div class="zone-tile z-altar is-bonus" data-zone="altar" data-img="ot_altar.jpg" onclick="placeChipOnZone('altar')">
         <span class="zone-mult-tag" id="tag-altar">×1</span>
         <div class="zone-chip-stack" id="chips-altar">0</div>
-        <div class="zone-main">ALTAR</div>
+        <div class="zone-label-pill">ALTAR</div>
       </div>
       <div class="zone-tile z-grimoire is-bonus" data-zone="grimoire" data-img="ot_grimoire.jpg" onclick="placeChipOnZone('grimoire')">
         <span class="zone-mult-tag" id="tag-grimoire">×1</span>
         <div class="zone-chip-stack" id="chips-grimoire">0</div>
-        <div class="zone-main">GRIMOIRE</div>
+        <div class="zone-label-pill">GRIMOIRE</div>
       </div>
       <div class="zone-tile z-eclipse is-bonus" data-zone="eclipse" data-img="ot_eclipse.jpg" onclick="placeChipOnZone('eclipse')">
         <span class="zone-mult-tag" id="tag-eclipse">×1</span>
         <div class="zone-chip-stack" id="chips-eclipse">0</div>
-        <div class="zone-main">ONEX ECLIPSE</div>
+        <div class="zone-label-pill">ONEX ECLIPSE</div>
       </div>
     </div>
 
@@ -847,35 +892,35 @@
   </section>
 </div>
 
-<div class="result-overlay" id="resultOverlay" onclick="closeResult()">
-  <div class="result-card" onclick="event.stopPropagation()">
-    <div style="font-size:11px;font-weight:900;color:#fde68a;letter-spacing:1px;">ONEX TIME</div>
-    <div class="res-title" id="resTitle">10</div>
-    <div class="res-amount" id="resAmount">+200.00 ₽</div>
-    <div class="res-sub" id="resSub">Множитель ×20</div>
-    <button type="button" class="spin-btn" style="width:100%;" onclick="closeResult()">ПРОДОЛЖИТЬ</button>
-  </div>
-</div>
-
 <div class="toast" id="toast"></div>
 
 <script>
+  // ===== 48-SEGMENT ICE-FISHING STYLE LAYOUT =====
+  // 4 ALTAR opposite each other (0, 12, 24, 36), 2 GRIMOIRE opposite each other (6, 30),
+  // single ONEX ECLIPSE in the center medallion, numbers clearly separated.
   const WHEEL_ORDER = [
-    'eclipse', 'x1', 'x2', 'x1', 'x5', 'x1', 'x2', 'grimoire', 'x1', 'x2', 'x5', 'x1',
-    'altar',   'x2', 'x10', 'x1', 'eclipse', 'x1', 'x2', 'x1', 'x5', 'x10', 'x2', 'x1',
-    'altar',   'x1', 'x2', 'x10', 'x5', 'x1', 'x2', 'x1', 'eclipse', 'x1', 'x5', 'x10',
-    'altar',   'x1', 'x5', 'x2', 'x1', 'grimoire', 'x2', 'x1', 'x5', 'x10', 'x2', 'x1'
+    'altar',    'x1', 'x2', 'x1', 'x5', 'x1',
+    'grimoire', 'x1', 'x2', 'x10','x1', 'x2',
+    'altar',    'x1', 'x5', 'x1', 'x2', 'x1',
+    'x10',      'x1', 'x2', 'x5', 'x1', 'x2',
+    'altar',    'x1', 'x2', 'x1', 'x5', 'x1',
+    'grimoire', 'x1', 'x2', 'x10','x1', 'x2',
+    'altar',    'x1', 'x5', 'x1', 'x2', 'x1',
+    'x10',      'x1', 'x2', 'x5', 'x1', 'x2'
   ];
 
+  const SECTOR_META = {
+    x1:       { label: '1',        short: '1',        c1: '#7c3aed', c2: '#3b0764', text: '#fff4c4', img: 'ot_1.jpg' },
+    x2:       { label: '2',        short: '2',        c1: '#2563eb', c2: '#172554', text: '#e0f2fe', img: 'ot_2.jpg' },
+    x5:       { label: '5',        short: '5',        c1: '#d97706', c2: '#78350f', text: '#fef9c3', img: 'ot_5.jpg' },
+    x10:      { label: '10',       short: '10',       c1: '#dc2626', c2: '#7f1d1d', text: '#ffe299', img: 'ot_10.jpg' },
+    altar:    { label: 'ALTAR',    short: 'ALTAR',    c1: '#9333ea', c2: '#4c1d95', text: '#fde047', img: 'ot_altar.jpg' },
+    grimoire: { label: 'GRIMOIRE', short: 'GRIMOIRE', c1: '#4338ca', c2: '#1e1b4b', text: '#93c5fd', img: 'ot_grimoire.jpg' },
+    eclipse:  { label: 'ECLIPSE',  short: 'ECLIPSE',  c1: '#b45309', c2: '#181028', text: '#fde047', img: 'ot_eclipse.jpg' }
+  };
+
   const ZONES = ['x1', 'x2', 'x5', 'x10', 'altar', 'grimoire', 'eclipse'];
-  const ZONE_LABELS = {
-    x1: '1', x2: '2', x5: '5', x10: '10',
-    altar: 'ALTAR', grimoire: 'GRIMOIRE', eclipse: 'ECLIPSE'
-  };
-  const BASE_PAYOUTS = {
-    x1: 2, x2: 3, x5: 6, x10: 11,
-    altar: 10, grimoire: 16, eclipse: 25
-  };
+  const BASE_PAYOUTS = { x1: 2, x2: 3, x5: 6, x10: 11, altar: 10, grimoire: 16, eclipse: 25 };
   const TOP_MULTS = [2, 3, 5, 7, 10, 15, 20, 25, 50];
   const SLICE_DEG = 360 / WHEEL_ORDER.length;
 
@@ -885,7 +930,7 @@
   let zoneBoosts = { x1: 1, x2: 1, x5: 1, x10: 1, altar: 1, grimoire: 1, eclipse: 1 };
 
   let currentDeg = 0;
-  let phase = 'idle'; // 'betting' | 'topslot' | 'spinning'
+  let phase = 'idle';
   let betsOpen = false;
   let autoRounds = true;
   let soundOn = localStorage.getItem('onex_sound_enabled') !== '0';
@@ -893,9 +938,12 @@
   let audioCtx = null;
   let roundTimer = null;
   let countdownInterval = null;
+  let outcomeHideTimer = null;
 
+  const studioViewport = document.getElementById('studioViewport');
   const cameraRig = document.getElementById('cameraRig');
-  const wheelImg = document.getElementById('wheelImg');
+  const wheelCanvas = document.getElementById('wheelCanvas');
+  const wctx = wheelCanvas.getContext('2d');
   const pointerEl = document.getElementById('wheelPointer');
   const drumSecStrip = document.getElementById('drumSectorStrip');
   const drumMultStrip = document.getElementById('drumMultStrip');
@@ -903,16 +951,124 @@
   const drumMultWin = document.getElementById('drumMultWin');
   const betHotbarWrap = document.getElementById('betHotbarWrap');
   const betHotbarCard = document.getElementById('betHotbarCard');
-  const betCountdownText = document.getElementById('betCountdownText');
-  const betCountdownBar = document.getElementById('betCountdownBar');
+  const screenOutcome = document.getElementById('screenOutcome');
+  const outcomeNum = document.getElementById('outcomeNum');
+  const outcomeWin = document.getElementById('outcomeWin');
 
-  // Attach tile photos if available
+  // Restore photos on betting tiles
   document.querySelectorAll('.zone-tile[data-img]').forEach(tile => {
     const src = tile.getAttribute('data-img');
     const im = new Image();
     im.onload = () => { tile.style.backgroundImage = `url('${src}')`; };
     im.src = src;
   });
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (studioViewport.requestFullscreen) {
+      studioViewport.requestFullscreen().catch(() => {
+        studioViewport.classList.toggle('pseudo-fullscreen');
+      });
+    } else {
+      studioViewport.classList.toggle('pseudo-fullscreen');
+    }
+  }
+  document.addEventListener('fullscreenchange', () => {
+    const btn = document.getElementById('fsBtn');
+    if (btn) btn.textContent = document.fullscreenElement ? '✕ Выйти' : '⛶ Весь экран';
+  });
+
+  function drawWheelCanvas(deg) {
+    const W = wheelCanvas.width;
+    const H = wheelCanvas.height;
+    const cx = W / 2;
+    const cy = H / 2;
+    const outerR = W * 0.485;
+    const wheelR = W * 0.445;
+    const innerR = W * 0.175;
+    const N = WHEEL_ORDER.length;
+    const slice = (Math.PI * 2) / N;
+
+    wctx.clearRect(0, 0, W, H);
+
+    // Metallic gold outer rim
+    const rimGrad = wctx.createRadialGradient(cx, cy, wheelR, cx, cy, outerR);
+    rimGrad.addColorStop(0, '#7c4d12');
+    rimGrad.addColorStop(0.45, '#ffe699');
+    rimGrad.addColorStop(0.85, '#b67d22');
+    rimGrad.addColorStop(1, '#3b2005');
+    wctx.beginPath();
+    wctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    wctx.fillStyle = rimGrad;
+    wctx.fill();
+
+    wctx.save();
+    wctx.translate(cx, cy);
+    wctx.rotate((deg * Math.PI) / 180 - Math.PI / 2 - slice / 2);
+
+    for (let i = 0; i < N; i++) {
+      const id = WHEEL_ORDER[i];
+      const m = SECTOR_META[id];
+      const a0 = i * slice;
+      const a1 = a0 + slice;
+      const mid = a0 + slice / 2;
+
+      const grad = wctx.createRadialGradient(0, 0, innerR, 0, 0, wheelR);
+      grad.addColorStop(0, m.c2);
+      grad.addColorStop(0.76, m.c1);
+      grad.addColorStop(1, m.c2);
+
+      wctx.beginPath();
+      wctx.moveTo(0, 0);
+      wctx.arc(0, 0, wheelR, a0, a1);
+      wctx.closePath();
+      wctx.fillStyle = grad;
+      wctx.fill();
+
+      // Clear gold dividers
+      wctx.strokeStyle = 'rgba(255, 232, 168, 0.78)';
+      wctx.lineWidth = 2.6;
+      wctx.stroke();
+
+      // Boost highlight on wedge
+      const boost = Number(zoneBoosts[id] || 1);
+      if (boost > 1) {
+        wctx.save();
+        wctx.fillStyle = 'rgba(253, 224, 71, 0.26)';
+        wctx.fill();
+        wctx.restore();
+      }
+
+      // Label along wedge
+      wctx.save();
+      wctx.rotate(mid);
+      wctx.fillStyle = m.text;
+      wctx.font = id === 'altar' || id === 'grimoire' ? '900 18px Cinzel, serif' : '900 28px Cinzel, serif';
+      wctx.textAlign = 'center';
+      wctx.textBaseline = 'middle';
+      wctx.shadowColor = 'rgba(0,0,0,0.95)';
+      wctx.shadowBlur = 6;
+      const txt = boost > 1 ? `${m.short} ×${boost}` : m.short;
+      wctx.fillText(txt, wheelR * 0.73, 0);
+      wctx.restore();
+
+      // Brass peg on rim
+      const px = Math.cos(a0) * (wheelR + 12);
+      const py = Math.sin(a0) * (wheelR + 12);
+      wctx.beginPath();
+      wctx.arc(px, py, 5.2, 0, Math.PI * 2);
+      wctx.fillStyle = '#fff5d1';
+      wctx.fill();
+      wctx.lineWidth = 1.6;
+      wctx.strokeStyle = '#5c3607';
+      wctx.stroke();
+    }
+
+    wctx.restore();
+  }
 
   function showToast(msg, isErr) {
     const t = document.getElementById('toast');
@@ -941,14 +1097,14 @@
       const osc = ac.createOscillator();
       const gain = ac.createGain();
       osc.type = 'square';
-      osc.frequency.setValueAtTime(240 + intensity * 190, now);
-      osc.frequency.exponentialRampToValueAtTime(75, now + 0.032);
-      gain.gain.setValueAtTime(0.055, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.038);
+      osc.frequency.setValueAtTime(280 + intensity * 210, now);
+      osc.frequency.exponentialRampToValueAtTime(85, now + 0.036);
+      gain.gain.setValueAtTime(0.075, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.042);
       osc.connect(gain);
       gain.connect(ac.destination);
       osc.start(now);
-      osc.stop(now + 0.042);
+      osc.stop(now + 0.045);
     } catch (_) {}
   }
 
@@ -962,7 +1118,7 @@
         const osc = ac.createOscillator();
         const gain = ac.createGain();
         osc.type = 'triangle';
-        const t = now + i * 0.07;
+        const t = now + i * 0.075;
         osc.frequency.setValueAtTime(f, t);
         gain.gain.setValueAtTime(0.001, t);
         gain.gain.linearRampToValueAtTime(0.12, t + 0.02);
@@ -984,8 +1140,7 @@
 
   function toggleAutoRound() {
     autoRounds = !autoRounds;
-    const btn = document.getElementById('autoBtn');
-    btn.classList.toggle('active-mode', autoRounds);
+    document.getElementById('autoBtn').classList.toggle('active-mode', autoRounds);
     showToast(autoRounds ? 'Автораунды включены' : 'Автораунды выключены');
     if (autoRounds && phase === 'idle') beginBettingPhase();
   }
@@ -1019,7 +1174,7 @@
     }
     betsByZone[z] = Number(betsByZone[z] || 0) + selectedChip;
     renderChipStacks();
-    playPegKnock(0.5);
+    playPegKnock(0.45);
   }
 
   function clearBets() {
@@ -1043,14 +1198,15 @@
       if (tile) tile.classList.toggle('boosted-gold', m > 1);
       if (tag) tag.textContent = `×${m}`;
     });
+    drawWheelCanvas(currentDeg);
   }
 
   function pushHistoryCard(segId, mult) {
     const bar = document.getElementById('historyBar');
+    const m = SECTOR_META[segId] || SECTOR_META.x1;
     const div = document.createElement('div');
     div.className = `hist-card hc-${segId}` + (mult > 1 ? ' boosted' : '');
-    const baseTxt = ZONE_LABELS[segId] || segId;
-    div.innerHTML = `<span>${baseTxt}${mult > 1 ? `×${mult}` : ''}</span>`;
+    div.innerHTML = `<img src="${m.img}" alt="${m.short}" onerror="this.style.display='none'"><span>${m.short}${mult > 1 ? `×${mult}` : ''}</span>`;
     bar.insertBefore(div, bar.children[1] || null);
     while (bar.children.length > 18) bar.removeChild(bar.lastChild);
   }
@@ -1090,18 +1246,12 @@
       : TOP_MULTS.map(x => `×${x}`);
 
     const cells = [];
-    for (let i = 0; i < 24; i++) {
-      const v = items[i % items.length];
-      cells.push(`<div class="drum-cell">${v}</div>`);
+    for (let i = 0; i < 26; i++) {
+      cells.push(`<div class="drum-cell">${items[i % items.length]}</div>`);
     }
-    if (isMissDivider) {
-      cells.push(`<div class="drum-cell divider-cell">• • •</div>`);
-    } else {
-      cells.push(`<div class="drum-cell">${finalText}</div>`);
-    }
+    cells.push(`<div class="drum-cell ${isMissDivider ? 'divider-cell' : ''}">${isMissDivider ? '• • •' : finalText}</div>`);
     stripEl.innerHTML = cells.join('');
-    const cellH = 54;
-    const targetY = -((cells.length - 1) * cellH);
+    const targetY = -((cells.length - 1) * 54);
 
     stripEl.style.transition = 'none';
     stripEl.style.transform = 'translateY(0px)';
@@ -1132,11 +1282,27 @@
     }, 1300);
   }
 
+  function showInlineOutcome(label, winAmount) {
+    clearTimeout(outcomeHideTimer);
+    outcomeNum.textContent = label;
+    if (winAmount > 0) {
+      outcomeWin.style.display = 'block';
+      outcomeWin.textContent = `Выигрыш +${winAmount.toFixed(2)} ₽`;
+    } else {
+      outcomeWin.style.display = 'none';
+      outcomeWin.textContent = '';
+    }
+    screenOutcome.classList.add('show');
+    outcomeHideTimer = setTimeout(() => {
+      screenOutcome.classList.remove('show');
+    }, 3400);
+  }
+
   function beginBettingPhase() {
     if (phase !== 'idle') return;
     phase = 'betting';
     betsOpen = true;
-    cameraRig.classList.remove('zoom-topslot');
+    cameraRig.classList.remove('focus-topslot');
     setBoostTags({});
     drumSecWin.classList.remove('hit', 'miss');
     drumMultWin.classList.remove('hit', 'miss');
@@ -1156,7 +1322,7 @@
         clearInterval(countdownInterval);
         betsOpen = false;
         showBetsClosedAndFade();
-        roundTimer = setTimeout(() => runTopSlotAndSpin(), 1500);
+        roundTimer = setTimeout(() => runSimultaneousSpinAndTopSlot(), 1400);
       }
     }, 1000);
   }
@@ -1166,35 +1332,21 @@
       clearInterval(countdownInterval);
       betsOpen = false;
       showBetsClosedAndFade();
-      roundTimer = setTimeout(() => runTopSlotAndSpin(), 900);
+      roundTimer = setTimeout(() => runSimultaneousSpinAndTopSlot(), 850);
     } else if (phase === 'idle') {
       beginBettingPhase();
     }
   }
 
-  async function runTopSlotAndSpin() {
-    phase = 'topslot';
+  async function runSimultaneousSpinAndTopSlot() {
+    phase = 'spinning';
     document.getElementById('spinBtn').disabled = true;
+    screenOutcome.classList.remove('show');
 
-    // Save last bets & compute total stake
     const totalStake = ZONES.reduce((s, z) => s + Number(betsByZone[z] || 0), 0);
-    if (totalStake > 0) lastBetsByZone = Object.assign({}, betsByZone);
+    const snapshotBets = Object.assign({}, betsByZone);
+    if (totalStake > 0) lastBetsByZone = snapshotBets;
 
-    // 1) Zoom camera into Top Slot for ~5 seconds
-    cameraRig.classList.add('zoom-topslot');
-    drumSecWin.classList.remove('hit', 'miss');
-    drumMultWin.classList.remove('hit', 'miss');
-
-    const pickedZone = ZONES[Math.floor(Math.random() * ZONES.length)];
-    const hitMultRoll = Math.random() < 0.62; // ~38% chance second drum lands on divider (no boost)
-    const multVal = hitMultRoll ? TOP_MULTS[Math.floor(Math.random() * TOP_MULTS.length)] : 1;
-
-    animateDrumTo(drumSecStrip, ZONE_LABELS[pickedZone], 3200, false);
-    setTimeout(() => {
-      animateDrumTo(drumMultStrip, `×${multVal}`, 2400, !hitMultRoll);
-    }, 950);
-
-    // Try server settlement if user placed bets
     let serverData = null;
     if (totalStake > 0) {
       try {
@@ -1208,34 +1360,25 @@
       } catch (_) {}
     }
 
-    // After 5s zoom: reveal Top Slot result & highlight boosted card
+    // Pick Top Slot target & multiplier
+    const pickedZone = ZONES[Math.floor(Math.random() * ZONES.length)];
+    const hitMultRoll = Math.random() < 0.62;
+    const multVal = hitMultRoll ? TOP_MULTS[Math.floor(Math.random() * TOP_MULTS.length)] : 1;
+
+    // 1) Camera smoothly zooms into Top Slot WHILE the wheel is already spinning
+    cameraRig.classList.add('focus-topslot');
+    drumSecWin.classList.remove('hit', 'miss');
+    drumMultWin.classList.remove('hit', 'miss');
+    animateDrumTo(drumSecStrip, SECTOR_META[pickedZone].short, 3800, false);
     setTimeout(() => {
-      if (hitMultRoll && multVal > 1) {
-        drumSecWin.classList.add('hit');
-        drumMultWin.classList.add('hit');
-        setBoostTags({ [pickedZone]: multVal });
-        showToast(`Top Slot: ${ZONE_LABELS[pickedZone]} ×${multVal}!`);
-      } else {
-        drumSecWin.classList.add('miss');
-        drumMultWin.classList.add('miss');
-        setBoostTags({});
-      }
+      animateDrumTo(drumMultStrip, `×${multVal}`, 3100, !hitMultRoll);
+    }, 900);
 
-      // Zoom out back to full studio wheel and spin
-      setTimeout(() => {
-        cameraRig.classList.remove('zoom-topslot');
-        spinWheelForTime(pickedZone, multVal, totalStake, serverData);
-      }, 950);
-    }, 4200);
-  }
-
-  function spinWheelForTime(boostedZone, boostMult, totalStake, serverData) {
-    phase = 'spinning';
+    // 2) Pick landing segment on the 48-sector wheel
     let landedId = WHEEL_ORDER[Math.floor(Math.random() * WHEEL_ORDER.length)];
-    if (serverData && serverData.ok && serverData.segment && ZONES.includes(serverData.segment.id)) {
+    if (serverData && serverData.ok && serverData.segment && SECTOR_META[serverData.segment.id]) {
       landedId = serverData.segment.id;
     }
-
     const indices = [];
     for (let i = 0; i < WHEEL_ORDER.length; i++) {
       if (WHEEL_ORDER[i] === landedId) indices.push(i);
@@ -1246,63 +1389,76 @@
     const desiredMod = (360 - (targetIdx * SLICE_DEG)) % 360;
     let delta = desiredMod - curMod;
     if (delta < 0) delta += 360;
-    const extraSpins = (6 + Math.floor(Math.random() * 2)) * 360;
-    const jitter = (Math.random() - 0.5) * SLICE_DEG * 0.45;
+    const extraSpins = (7 + Math.floor(Math.random() * 2)) * 360;
+    const jitter = (Math.random() - 0.5) * SLICE_DEG * 0.4;
     const startDeg = currentDeg;
     const finalDeg = startDeg + extraSpins + delta + jitter;
 
-    const DURATION = 8500; // Crazy Time style suspenseful spin
+    const SPIN_MS = 10500;
     const t0 = performance.now();
     let lastPeg = Math.floor(startDeg / SLICE_DEG);
+    let boostApplied = false;
 
     function frame(now) {
-      const p = Math.min(1, (now - t0) / DURATION);
-      const ease = 1 - Math.pow(1 - p, 3.6);
+      const elapsed = now - t0;
+      const p = Math.min(1, elapsed / SPIN_MS);
+      const ease = 1 - Math.pow(1 - p, 3.4);
       currentDeg = startDeg + (finalDeg - startDeg) * ease;
-      wheelImg.style.transform = `rotate(${currentDeg.toFixed(2)}deg)`;
+      wheelCanvas.style.transform = `rotate(${currentDeg.toFixed(2)}deg)`;
+
+      // Reveal Top Slot boost mid-spin, then zoom camera back to full wheel
+      if (!boostApplied && elapsed >= 4300) {
+        boostApplied = true;
+        if (hitMultRoll && multVal > 1) {
+          drumSecWin.classList.add('hit');
+          drumMultWin.classList.add('hit');
+          setBoostTags({ [pickedZone]: multVal });
+          showToast(`Top Slot: ${SECTOR_META[pickedZone].short} ×${multVal}!`);
+        } else {
+          drumSecWin.classList.add('miss');
+          drumMultWin.classList.add('miss');
+          setBoostTags({});
+        }
+        setTimeout(() => cameraRig.classList.remove('focus-topslot'), 650);
+      }
 
       const curPeg = Math.floor(currentDeg / SLICE_DEG);
       if (curPeg !== lastPeg) {
         lastPeg = curPeg;
         const speed = 1 - p;
         playPegKnock(speed);
-        const kick = Math.min(24, 8 + speed * 18);
+        const kick = Math.min(28, 10 + speed * 20);
         pointerEl.style.transform = `translateX(-50%) rotate(${-kick}deg)`;
         clearTimeout(window._ptrT);
         window._ptrT = setTimeout(() => {
           pointerEl.style.transform = 'translateX(-50%) rotate(0deg)';
-        }, 68);
+        }, 72);
       }
 
       if (p < 1) {
         requestAnimationFrame(frame);
       } else {
-        const appliedMult = (landedId === boostedZone && boostMult > 1) ? boostMult : 1;
+        const appliedMult = (landedId === pickedZone && multVal > 1) ? multVal : 1;
         pushHistoryCard(landedId, appliedMult);
 
-        const stakeOnWinner = Number(betsByZone[landedId] || 0);
-        if (stakeOnWinner > 0) {
-          const payout = stakeOnWinner * BASE_PAYOUTS[landedId] * appliedMult;
-          playWinSound(appliedMult > 1 || landedId === 'eclipse');
-          document.getElementById('resTitle').textContent = ZONE_LABELS[landedId];
-          document.getElementById('resAmount').textContent = `+${payout.toFixed(2)} ₽`;
-          document.getElementById('resSub').textContent =
-            `Ставка ${stakeOnWinner} ₽ × ${BASE_PAYOUTS[landedId]}` + (appliedMult > 1 ? ` × Top Slot ${appliedMult}` : '');
-          document.getElementById('resultOverlay').classList.add('open');
-        }
+        const stakeOnWinner = Number(snapshotBets[landedId] || 0);
+        const payout = stakeOnWinner > 0 ? stakeOnWinner * BASE_PAYOUTS[landedId] * appliedMult : 0;
+        const displayLabel = appliedMult > 1 ? `${SECTOR_META[landedId].short} ×${appliedMult}` : SECTOR_META[landedId].short;
+        showInlineOutcome(displayLabel, payout);
+
+        if (payout > 0) playWinSound(appliedMult > 1 || landedId === 'eclipse');
 
         if (serverData && serverData.ok && serverData.user) {
           syncBalance(Number(serverData.user.realBalance || 0) + Number(serverData.user.bonusBalance || 0));
         }
 
-        // Reset bets for next round
         ZONES.forEach(z => { betsByZone[z] = 0; });
         renderChipStacks();
         document.getElementById('spinBtn').disabled = false;
         phase = 'idle';
 
         if (autoRounds) {
-          roundTimer = setTimeout(() => beginBettingPhase(), 2200);
+          roundTimer = setTimeout(() => beginBettingPhase(), 3200);
         }
       }
     }
@@ -1310,14 +1466,11 @@
     requestAnimationFrame(frame);
   }
 
-  function closeResult() {
-    document.getElementById('resultOverlay').classList.remove('open');
-  }
-
   // Init
   buildDrumStrip(drumSecStrip, ['1', '2', '5', '10', 'ALTAR', 'GRIMOIRE', 'ECLIPSE'], 0);
   buildDrumStrip(drumMultStrip, TOP_MULTS.map(x => `×${x}`), 2);
   ['x1', 'x2', 'x5', 'altar', 'x10', 'x1', 'grimoire', 'x2'].forEach(id => pushHistoryCard(id, 1));
+  drawWheelCanvas(0);
   renderChipStacks();
   fetchBalance();
   beginBettingPhase();
