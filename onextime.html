@@ -673,6 +673,94 @@
   @keyframes beamFade { 0% { opacity: 1; } 72% { opacity: 1; } 100% { opacity: 0; } }
   @keyframes impactExpand { 0% { r: 6; opacity: 1; } 100% { r: 54; opacity: 0; } }
 
+
+  /* ===== TABLET & PC RESPONSIVE ADAPTATION (COMPACT BETTING CARDS) ===== */
+  @media (min-width: 768px) {
+    .app-wrap {
+      padding: 12px 18px 24px;
+      gap: 10px;
+    }
+    .game-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(320px, 390px);
+      gap: 14px;
+      align-items: stretch;
+    }
+    .studio-viewport {
+      height: clamp(460px, 68vh, 620px);
+    }
+    .bet-panel {
+      padding: 14px;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .zones-numbers {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .zones-bonuses {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .zone-tile {
+      min-height: 76px;
+      padding: 7px 5px 6px;
+      border-radius: 12px;
+    }
+    .zone-label-pill {
+      font-size: 13.5px;
+      padding: 2px 8px;
+    }
+    .zone-tile.is-bonus .zone-label-pill {
+      font-size: 10px;
+      padding: 2px 6px;
+    }
+    .zone-chip-stack {
+      width: 28px;
+      height: 28px;
+      font-size: 9.5px;
+      top: 6px;
+      right: 6px;
+    }
+    .chip-rack-row {
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding: 4px 0;
+    }
+    .casino-chip {
+      width: 42px;
+      height: 42px;
+      font-size: 11px;
+    }
+    .act-btn {
+      padding: 10px 8px;
+      font-size: 12px;
+    }
+    .game-shell:fullscreen,
+    .game-shell.pseudo-fullscreen {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(330px, 400px);
+      align-items: stretch;
+      padding: 14px 18px;
+      gap: 16px;
+    }
+    .game-shell:fullscreen .studio-viewport,
+    .game-shell.pseudo-fullscreen .studio-viewport {
+      height: 100%;
+    }
+  }
+
+  @media (min-width: 1040px) {
+    .game-shell {
+      grid-template-columns: minmax(0, 1.55fr) 390px;
+      gap: 16px;
+    }
+    .zone-tile {
+      min-height: 82px;
+    }
+  }
+
   /* ===== BETTING BOARD ===== */
   .bet-panel {
     border-radius: 18px;
@@ -1304,50 +1392,66 @@
     } catch (_) {}
   }
 
+  async function postOnexJson(url, payload) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const headers = { 'Content-Type': 'application/json' };
+    const tok = getStoredToken();
+    if (tok) headers['x-session-token'] = tok;
+
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        cache: 'no-store',
+        signal: ctrl.signal,
+        body: JSON.stringify(Object.assign({}, payload || {}, tok ? { sessionToken: tok } : {}))
+      });
+      const text = await resp.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (_) {}
+      if (!resp.ok) {
+        return { ok: false, error: (data && data.error) || `Ошибка сервера (${resp.status})` };
+      }
+      return data || { ok: false, error: 'Пустой ответ сервера' };
+    } catch (err) {
+      const isAbort = err && err.name === 'AbortError';
+      return { ok: false, error: isAbort ? 'Таймаут при ставке (8 сек)' : 'Нет связи с сервером при ставке' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function placeChipOnZone(z) {
     if (currentPhase !== 'betting') {
       showToast('Дождитесь фазы принятия ставок', true);
       return;
     }
     const amt = selectedChip;
-    try {
-      const resp = await fetch('/api/onextime/bet', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({ zone: z, amount: amt })
-      });
-      const data = await resp.json();
-      if (!data || !data.ok) {
-        showToast((data && data.error) || 'Не удалось принять ставку', true);
-        return;
-      }
-      myBets = Object.assign({ x1: 0, x2: 0, x5: 0, x10: 0, altar: 0, grimoire: 0, eclipse: 0 }, data.bets || {});
-      lastChipByZone[z] = amt;
-      lastRoundBets = Object.assign({}, myBets);
-      renderChipStacks();
-      if (typeof data.balance === 'number') syncBalance(data.balance);
-      playPegKnock(0.45);
-    } catch (_) {
-      showToast('Ошибка сети при ставке', true);
+    const data = await postOnexJson('/api/onextime/bet', { zone: z, amount: amt });
+    if (!data || !data.ok) {
+      showToast((data && data.error) || 'Не удалось принять ставку', true);
+      return;
     }
+    myBets = Object.assign({ x1: 0, x2: 0, x5: 0, x10: 0, altar: 0, grimoire: 0, eclipse: 0 }, data.bets || {});
+    lastChipByZone[z] = amt;
+    lastRoundBets = Object.assign({}, myBets);
+    renderChipStacks();
+    if (typeof data.balance === 'number') syncBalance(data.balance, data.user);
+    playPegKnock(0.45);
   }
 
   async function clearBets() {
     if (currentPhase !== 'betting') return;
-    try {
-      const resp = await fetch('/api/onextime/clear', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin'
-      });
-      const data = await resp.json();
-      if (data && data.ok) {
-        myBets = { x1: 0, x2: 0, x5: 0, x10: 0, altar: 0, grimoire: 0, eclipse: 0 };
-        renderChipStacks();
-        if (typeof data.balance === 'number') syncBalance(data.balance);
-      }
-    } catch (_) {}
+    const data = await postOnexJson('/api/onextime/clear', {});
+    if (data && data.ok) {
+      myBets = { x1: 0, x2: 0, x5: 0, x10: 0, altar: 0, grimoire: 0, eclipse: 0 };
+      renderChipStacks();
+      if (typeof data.balance === 'number') syncBalance(data.balance, data.user);
+    } else if (data && data.error) {
+      showToast(data.error, true);
+    }
   }
 
   async function repeatLastBets() {
@@ -1355,18 +1459,15 @@
     for (const z of ZONES) {
       const v = Number(lastRoundBets[z] || 0);
       if (v > 0) {
-        await fetch('/api/onextime/bet', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          body: JSON.stringify({ zone: z, amount: v })
-        }).then(r => r.json()).then(d => {
-          if (d && d.ok) {
-            myBets = Object.assign({ x1: 0, x2: 0, x5: 0, x10: 0, altar: 0, grimoire: 0, eclipse: 0 }, d.bets || {});
-            renderChipStacks();
-            if (typeof d.balance === 'number') syncBalance(d.balance);
-          }
-        }).catch(() => {});
+        const d = await postOnexJson('/api/onextime/bet', { zone: z, amount: v });
+        if (d && d.ok) {
+          myBets = Object.assign({ x1: 0, x2: 0, x5: 0, x10: 0, altar: 0, grimoire: 0, eclipse: 0 }, d.bets || {});
+          renderChipStacks();
+          if (typeof d.balance === 'number') syncBalance(d.balance, d.user);
+        } else if (d && d.error) {
+          showToast(d.error, true);
+          break;
+        }
       }
     }
   }
