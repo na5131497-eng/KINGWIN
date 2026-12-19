@@ -5077,124 +5077,454 @@ app.post('/api/plinko/play', requireUser, async (req, res) => {
 });
 
 
-// ===== ONEX TIME (CRAZY TIME STYLE WHEEL GAME) =====
+// ===== ONEX TIME LIVE ENGINE (SHARED SSE + UNIFIED NEON BALANCE + ADMIN CONTROL + HARDENED) =====
 const ONEX_TIME_MAX_WIN_RUB = 5000;
-const ONEX_TIME_SEGMENTS = [
-  { id: 'x1',      label: '1x',      mult: 1,  weight: 22, isBonus: false, bonusName: '' },
-  { id: 'x2',      label: '2x',      mult: 2,  weight: 14, isBonus: false, bonusName: '' },
-  { id: 'x5',      label: '5x',      mult: 5,  weight: 7,  isBonus: false, bonusName: '' },
-  { id: 'x10',     label: '10x',     mult: 10, weight: 3,  isBonus: false, bonusName: '' },
-  { id: 'grimoire',label: 'ГРИМУАР', mult: 0,  weight: 2,  isBonus: true,  bonusName: 'Тайна Гримуара' },
-  { id: 'eclipse', label: 'ЗАТМЕНИЕ',mult: 0,  weight: 1,  isBonus: true,  bonusName: 'Колесо Затмения' }
+const ONEX_TIME_WHEEL_ORDER = [
+  'eclipse',  'x1', 'x2', 'x1', 'x5', 'x1', 'x2', 'grimoire', 'x1', 'x2', 'x5', 'x1',
+  'altar',    'x2', 'x10','x1', 'eclipse', 'x1', 'x2', 'x1', 'x5', 'x10', 'x2', 'x1',
+  'altar',    'x1', 'x2', 'x10','x5', 'x1', 'x2', 'x1', 'eclipse', 'x1', 'x5', 'x10',
+  'altar',    'x1', 'x5', 'x2', 'x1', 'grimoire', 'x2', 'x1', 'x5', 'x1', 'x10', 'x2', 'x1'
 ];
+const ONEX_TIME_ZONES = ['x1', 'x2', 'x5', 'x10', 'altar', 'grimoire', 'eclipse'];
+const ONEX_TIME_BASE_PAYOUTS = { x1: 2, x2: 3, x5: 6, x10: 11, altar: 10, grimoire: 16, eclipse: 25 };
+const ONEX_TIME_TOP_MULTS = [2, 3, 5, 7, 10, 15, 20, 25, 50];
+const ONEX_TIME_BET_SEC = 15;
+const ONEX_TIME_BET_CUTOFF_MS = 500;
+const ONEX_TIME_SPIN_MS = 9500;
+const ONEX_TIME_RESULT_MS = 4200;
+const ONEX_TIME_MAX_SSE_PER_USER = 3;
 
-function rollOnexTimeSegment() {
-  const total = ONEX_TIME_SEGMENTS.reduce((acc, s) => acc + s.weight, 0);
-  let r = Math.random() * total;
-  for (let i = 0; i < ONEX_TIME_SEGMENTS.length; i++) {
-    r -= ONEX_TIME_SEGMENTS[i].weight;
-    if (r <= 0) return { index: i, seg: ONEX_TIME_SEGMENTS[i] };
+const onexTimeSseClients = new Set();
+const onexTimeUserLocks = new Map();
+const onexTimeRateLimit = new Map();
+
+const onexTimeAdminOverride = {
+  forcedIndex: null,
+  forcedZone: null,
+  forcedTopZone: null,
+  forcedTopMult: null,
+  setBy: null,
+  setAt: null
+};
+
+const ONEX_TIME_LIVE = {
+  roundId: 1,
+  phase: 'betting',
+  betDurationSec: ONEX_TIME_BET_SEC,
+  betEndsAt: Date.now() + ONEX_TIME_BET_SEC * 1000,
+  spinEndsAt: 0,
+  targetIndex: 0,
+  landedZone: 'x1',
+  topSlotZone: 'x1',
+  topSlotMult: 1,
+  betsByUser: new Map(),
+  lastWinsByUser: new Map(),
+  history: [
+    { id: 'x1', mult: 1 }, { id: 'x2', mult: 1 }, { id: 'x5', mult: 1 },
+    { id: 'altar', mult: 1 }, { id: 'x10', mult: 1 }, { id: 'grimoire', mult: 1 },
+    { id: 'eclipse', mult: 1 }
+  ]
+};
+
+function onexEmptyBets() {
+  return { x1: 0, x2: 0, x5: 0, x10: 0, altar: 0, grimoire: 0, eclipse: 0 };
+}
+
+function withOnexUserLock(uid, fn) {
+  const key = String(uid);
+  const prev = onexTimeUserLocks.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  onexTimeUserLocks.set(key, next.finally(() => {
+    if (onexTimeUserLocks.get(key) === next) onexTimeUserLocks.delete(key);
+  }));
+  return next;
+}
+
+function verifyOnexSameOrigin(req) {
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  if (!origin || !host) return true;
+  try { return new URL(origin).host === host; } catch (_) { return false; }
+}
+
+function buildOnexTimeState(userId, balance) {
+  const uid = userId ? String(userId) : '';
+  return {
+    roundId: ONEX_TIME_LIVE.roundId,
+    phase: ONEX_TIME_LIVE.phase,
+    betDurationSec: ONEX_TIME_LIVE.betDurationSec,
+    betEndsAt: ONEX_TIME_LIVE.betEndsAt,
+    spinEndsAt: ONEX_TIME_LIVE.spinEndsAt,
+    targetIndex: ONEX_TIME_LIVE.phase === 'betting' ? 0 : ONEX_TIME_LIVE.targetIndex,
+    landedZone: ONEX_TIME_LIVE.phase === 'betting' ? null : ONEX_TIME_LIVE.landedZone,
+    topSlotZone: ONEX_TIME_LIVE.phase === 'betting' ? null : ONEX_TIME_LIVE.topSlotZone,
+    topSlotMult: ONEX_TIME_LIVE.phase === 'betting' ? 1 : ONEX_TIME_LIVE.topSlotMult,
+    myBets: uid && ONEX_TIME_LIVE.betsByUser.has(uid) ? ONEX_TIME_LIVE.betsByUser.get(uid) : onexEmptyBets(),
+    myWin: uid && ONEX_TIME_LIVE.lastWinsByUser.has(uid) ? ONEX_TIME_LIVE.lastWinsByUser.get(uid) : 0,
+    history: ONEX_TIME_LIVE.history,
+    balance: typeof balance === 'number' ? balance : undefined
+  };
+}
+
+function broadcastOnexTimeState() {
+  for (const client of onexTimeSseClients) {
+    try {
+      const payload = JSON.stringify({ ok: true, state: buildOnexTimeState(client.userId, client.lastBalance) });
+      client.res.write(`data: ${payload}\n\n`);
+    } catch (_) {
+      onexTimeSseClients.delete(client);
+    }
   }
-  return { index: 0, seg: ONEX_TIME_SEGMENTS[0] };
 }
 
-function rollTopSlotBoost() {
-  const pool = [1, 1, 1, 2, 2, 3, 5];
-  return pool[Math.floor(Math.random() * pool.length)];
-}
+async function pickOnexTimeOutcome() {
+  let targetIndex = crypto.randomInt(0, ONEX_TIME_WHEEL_ORDER.length);
+  let topSlotZone = ONEX_TIME_ZONES[crypto.randomInt(0, ONEX_TIME_ZONES.length)];
+  const hitRoll = crypto.randomInt(0, 100) < 58;
+  let topSlotMult = hitRoll ? ONEX_TIME_TOP_MULTS[crypto.randomInt(0, ONEX_TIME_TOP_MULTS.length)] : 1;
 
-app.post('/api/onextime/play', requireUser, async (req, res) => {
-  try {
-    const rawBet = Number((req.body && req.body.amount) || 0);
-    const amt = Math.round(rawBet * 100) / 100;
-    const betZone = String((req.body && req.body.zone) || 'x1').trim();
-    const validZones = ['x1', 'x2', 'x5', 'x10', 'grimoire', 'eclipse', 'all'];
-    if (!Number.isFinite(amt) || amt < 1 || amt > 200) {
-      return res.status(400).json({ ok: false, error: 'Ставка в ONEX TIME от 1 ₽ до 200 ₽' });
-    }
-    if (!validZones.includes(betZone)) {
-      return res.status(400).json({ ok: false, error: 'Выберите сектор для ставки' });
-    }
+  const hasManualOverride =
+    (Number.isInteger(onexTimeAdminOverride.forcedIndex) && onexTimeAdminOverride.forcedIndex >= 0 && onexTimeAdminOverride.forcedIndex < ONEX_TIME_WHEEL_ORDER.length) ||
+    (onexTimeAdminOverride.forcedZone && ONEX_TIME_ZONES.includes(onexTimeAdminOverride.forcedZone)) ||
+    (onexTimeAdminOverride.forcedTopZone && ONEX_TIME_ZONES.includes(onexTimeAdminOverride.forcedTopZone)) ||
+    (Number.isInteger(onexTimeAdminOverride.forcedTopMult) && onexTimeAdminOverride.forcedTopMult >= 1 && onexTimeAdminOverride.forcedTopMult <= 50);
 
-    const spent = await spendUserBalance(req.user.id, amt);
-    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
-    const cashbox = await adjustCashbox(amt);
+  if (Number.isInteger(onexTimeAdminOverride.forcedIndex) && onexTimeAdminOverride.forcedIndex >= 0 && onexTimeAdminOverride.forcedIndex < ONEX_TIME_WHEEL_ORDER.length) {
+    targetIndex = onexTimeAdminOverride.forcedIndex;
+  } else if (onexTimeAdminOverride.forcedZone && ONEX_TIME_ZONES.includes(onexTimeAdminOverride.forcedZone)) {
+    const matches = [];
+    for (let i = 0; i < ONEX_TIME_WHEEL_ORDER.length; i++) {
+      if (ONEX_TIME_WHEEL_ORDER[i] === onexTimeAdminOverride.forcedZone) matches.push(i);
+    }
+    if (matches.length > 0) targetIndex = matches[crypto.randomInt(0, matches.length)];
+  }
+  if (onexTimeAdminOverride.forcedTopZone && ONEX_TIME_ZONES.includes(onexTimeAdminOverride.forcedTopZone)) {
+    topSlotZone = onexTimeAdminOverride.forcedTopZone;
+  }
+  if (Number.isInteger(onexTimeAdminOverride.forcedTopMult) && onexTimeAdminOverride.forcedTopMult >= 1 && onexTimeAdminOverride.forcedTopMult <= 50) {
+    topSlotMult = onexTimeAdminOverride.forcedTopMult;
+  }
+
+  onexTimeAdminOverride.forcedIndex = null;
+  onexTimeAdminOverride.forcedZone = null;
+  onexTimeAdminOverride.forcedTopZone = null;
+  onexTimeAdminOverride.forcedTopMult = null;
+  onexTimeAdminOverride.setBy = null;
+  onexTimeAdminOverride.setAt = null;
+
+  if (!hasManualOverride && sql) {
+    const cashbox = await getCashboxBalance();
     const maxPayable = Math.max(0, +(cashbox - CASHBOX_MIN_LIMIT).toFixed(2));
-
-    let rolled = rollOnexTimeSegment();
-    let topBoost = rollTopSlotBoost();
-    let effectiveCoeff = 0;
-    let rawWin = 0;
-
-    for (let attempt = 0; attempt < 6; attempt++) {
-      rolled = rollOnexTimeSegment();
-      topBoost = rollTopSlotBoost();
-      const seg = rolled.seg;
-      const matchesZone = (betZone === 'all') || (betZone === seg.id);
-
-      if (!matchesZone) {
-        effectiveCoeff = 0;
-        rawWin = 0;
-      } else if (seg.isBonus) {
-        const bonusBaseMult = seg.id === 'eclipse'
-          ? +(6 + Math.random() * 14).toFixed(2)
-          : +(3 + Math.random() * 7).toFixed(2);
-        effectiveCoeff = +(bonusBaseMult * (topBoost > 1 ? topBoost : 1)).toFixed(2);
-        rawWin = +(amt * effectiveCoeff).toFixed(2);
-      } else {
-        effectiveCoeff = +(seg.mult * (topBoost > 1 && seg.mult >= 2 ? topBoost : 1)).toFixed(2);
-        rawWin = +(amt * effectiveCoeff).toFixed(2);
-      }
-
-      const capped = Math.min(ONEX_TIME_MAX_WIN_RUB, rawWin);
-      if (capped <= maxPayable) {
-        rawWin = capped;
-        break;
-      }
-      rawWin = 0;
-      effectiveCoeff = 0;
+    const landedZone = ONEX_TIME_WHEEL_ORDER[targetIndex];
+    const mult = (landedZone === topSlotZone && topSlotMult > 1) ? topSlotMult : 1;
+    let exposure = 0;
+    for (const bets of ONEX_TIME_LIVE.betsByUser.values()) {
+      exposure += Math.min(ONEX_TIME_MAX_WIN_RUB, Number(bets[landedZone] || 0) * ONEX_TIME_BASE_PAYOUTS[landedZone] * mult);
     }
+    if (exposure > maxPayable) {
+      const safeIdxs = [];
+      for (let i = 0; i < ONEX_TIME_WHEEL_ORDER.length; i++) {
+        const z = ONEX_TIME_WHEEL_ORDER[i];
+        let exp = 0;
+        for (const bets of ONEX_TIME_LIVE.betsByUser.values()) {
+          exp += Math.min(ONEX_TIME_MAX_WIN_RUB, Number(bets[z] || 0) * ONEX_TIME_BASE_PAYOUTS[z]);
+        }
+        if (exp <= maxPayable) safeIdxs.push(i);
+      }
+      if (safeIdxs.length > 0) {
+        targetIndex = safeIdxs[crypto.randomInt(0, safeIdxs.length)];
+        topSlotMult = 1;
+      }
+    }
+  }
 
-    const winAmt = Math.min(ONEX_TIME_MAX_WIN_RUB, +(rawWin).toFixed(2));
-    const xpGain = applyDailyBuffXp(Math.max(5, Math.round(amt / 2)), 'grimoire');
+  return { targetIndex, landedZone: ONEX_TIME_WHEEL_ORDER[targetIndex], topSlotZone, topSlotMult };
+}
 
-    let updatedRows;
-    if (winAmt > 0) {
-      await adjustCashbox(-winAmt);
-      updatedRows = await sql`
+async function settleOnexTimeRound() {
+  ONEX_TIME_LIVE.lastWinsByUser.clear();
+  const landed = ONEX_TIME_LIVE.landedZone;
+  const appliedMult = (landed === ONEX_TIME_LIVE.topSlotZone && ONEX_TIME_LIVE.topSlotMult > 1) ? ONEX_TIME_LIVE.topSlotMult : 1;
+  const coeff = ONEX_TIME_BASE_PAYOUTS[landed] * appliedMult;
+
+  ONEX_TIME_LIVE.history.unshift({ id: landed, mult: appliedMult });
+  if (ONEX_TIME_LIVE.history.length > 18) ONEX_TIME_LIVE.history.length = 18;
+
+  for (const [uidStr, bets] of ONEX_TIME_LIVE.betsByUser.entries()) {
+    const uid = Number(uidStr);
+    const stake = Number(bets[landed] || 0);
+    if (stake <= 0) {
+      ONEX_TIME_LIVE.lastWinsByUser.set(uidStr, 0);
+      if (sql) {
+        await sql`
+          INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+          VALUES (${uid}, ${'Player#' + uid}, 'ONEX TIME', ${Object.values(bets).reduce((a, b) => a + Number(b || 0), 0)}, 0, 0, 0, ${JSON.stringify({ segment: landed, topBoost: appliedMult })}, ${nowFormatted()})
+        `.catch(() => {});
+      }
+      continue;
+    }
+    const winAmt = Math.min(ONEX_TIME_MAX_WIN_RUB, +(stake * coeff).toFixed(2));
+    ONEX_TIME_LIVE.lastWinsByUser.set(uidStr, winAmt);
+
+    if (sql) {
+      await adjustCashbox(-winAmt).catch(() => {});
+      const upd = await sql`
         UPDATE users
         SET real_balance = real_balance + ${winAmt},
-            total_won = total_won + ${winAmt},
-            xp = xp + ${xpGain},
-            games_played = games_played + 1
-        WHERE id = ${req.user.id} RETURNING *
-      `;
-      await recordWinToFeed(req.user.username, 'ONEX TIME', winAmt, '12', req.user.id);
-    } else {
-      updatedRows = await sql`
-        UPDATE users SET xp = xp + ${xpGain}, games_played = games_played + 1
-        WHERE id = ${req.user.id} RETURNING *
-      `;
+            total_won = total_won + ${winAmt}
+        WHERE id = ${uid}
+        RETURNING real_balance, bonus_balance, username
+      `.catch(() => []);
+      const uname = (upd[0] && upd[0].username) || ('Player#' + uid);
+      await sql`
+        INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
+        VALUES (${uid}, ${uname}, 'ONEX TIME', ${stake}, ${coeff}, ${winAmt}, 1, ${JSON.stringify({ segment: landed, topBoost: appliedMult })}, ${nowFormatted()})
+      `.catch(() => {});
+      await recordWinToFeed(uname, 'ONEX TIME', winAmt, '12', uid).catch(() => {});
+      if (upd[0]) {
+        const newBal = Number(upd[0].real_balance || 0) + Number(upd[0].bonus_balance || 0);
+        for (const c of onexTimeSseClients) {
+          if (c.userId === uidStr) c.lastBalance = newBal;
+        }
+      }
+    }
+  }
+}
+
+function startOnexTimeCycle() {
+  ONEX_TIME_LIVE.roundId += 1;
+  ONEX_TIME_LIVE.phase = 'betting';
+  ONEX_TIME_LIVE.betEndsAt = Date.now() + ONEX_TIME_BET_SEC * 1000;
+  ONEX_TIME_LIVE.spinEndsAt = 0;
+  ONEX_TIME_LIVE.betsByUser.clear();
+  ONEX_TIME_LIVE.lastWinsByUser.clear();
+  broadcastOnexTimeState();
+
+  setTimeout(() => {
+    (async () => {
+      const outcome = await pickOnexTimeOutcome();
+      ONEX_TIME_LIVE.phase = 'spinning';
+      ONEX_TIME_LIVE.targetIndex = outcome.targetIndex;
+      ONEX_TIME_LIVE.landedZone = outcome.landedZone;
+      ONEX_TIME_LIVE.topSlotZone = outcome.topSlotZone;
+      ONEX_TIME_LIVE.topSlotMult = outcome.topSlotMult;
+      ONEX_TIME_LIVE.spinEndsAt = Date.now() + ONEX_TIME_SPIN_MS;
+      broadcastOnexTimeState();
+
+      setTimeout(async () => {
+        await settleOnexTimeRound();
+        ONEX_TIME_LIVE.phase = 'result';
+        broadcastOnexTimeState();
+
+        setTimeout(() => startOnexTimeCycle(), ONEX_TIME_RESULT_MS);
+      }, ONEX_TIME_SPIN_MS);
+    })();
+  }, ONEX_TIME_BET_SEC * 1000);
+}
+
+app.get('/api/onextime/state', requireUser, (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const u = req.user;
+  const bal = +(Number(u.real_balance || 0) + Number(u.bonus_balance || 0)).toFixed(2);
+  res.json({ ok: true, state: buildOnexTimeState(u.id, bal) });
+});
+
+app.get('/api/onextime/stream', requireUser, (req, res) => {
+  const uid = String(req.user.id);
+  let activeForUser = 0;
+  for (const c of onexTimeSseClients) {
+    if (c.userId === uid) activeForUser += 1;
+  }
+  if (activeForUser >= ONEX_TIME_MAX_SSE_PER_USER) {
+    return res.status(429).json({ ok: false, error: 'Слишком много открытых вкладок трансляции' });
+  }
+
+  const initBal = +(Number(req.user.real_balance || 0) + Number(req.user.bonus_balance || 0)).toFixed(2);
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  const client = { res, userId: uid, lastBalance: initBal };
+  onexTimeSseClients.add(client);
+  res.write(`data: ${JSON.stringify({ ok: true, state: buildOnexTimeState(uid, initBal) })}\n\n`);
+
+  const ping = setInterval(() => {
+    try { res.write(': ping\n\n'); } catch (_) {}
+  }, 15000);
+
+  req.on('close', () => {
+    clearInterval(ping);
+    onexTimeSseClients.delete(client);
+  });
+});
+
+app.post('/api/onextime/bet', requireUser, async (req, res) => {
+  if (!verifyOnexSameOrigin(req)) {
+    return res.status(403).json({ ok: false, error: 'Недопустимый источник запроса' });
+  }
+  const uid = String(req.user.id);
+  return withOnexUserLock(uid, async () => {
+    const now = Date.now();
+    const rl = onexTimeRateLimit.get(uid) || { ts: now, count: 0 };
+    if (now - rl.ts > 2000) { rl.ts = now; rl.count = 0; }
+    rl.count += 1;
+    onexTimeRateLimit.set(uid, rl);
+    if (rl.count > 10) {
+      return res.status(429).json({ ok: false, error: 'Слишком частые ставки' });
+    }
+    if (ONEX_TIME_LIVE.phase !== 'betting' || now >= ONEX_TIME_LIVE.betEndsAt - ONEX_TIME_BET_CUTOFF_MS) {
+      return res.status(400).json({ ok: false, error: 'Принятие ставок закрыто' });
+    }
+    const zone = String((req.body && req.body.zone) || '');
+    const amount = Math.floor(Number((req.body && req.body.amount) || 0));
+    if (!ONEX_TIME_ZONES.includes(zone)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный сектор' });
+    }
+    if (!Number.isFinite(amount) || amount < 5 || amount > 5000) {
+      return res.status(400).json({ ok: false, error: 'Ставка от 5 ₽ до 5 000 ₽' });
     }
 
-    await sql`
-      INSERT INTO bets_log (user_id, username, game_name, bet_amount, coeff, win_amount, is_win, meta, created_at)
-      VALUES (${req.user.id}, ${req.user.username}, 'ONEX TIME', ${amt}, ${effectiveCoeff}, ${winAmt}, ${winAmt > 0 ? 1 : 0}, ${JSON.stringify({ zone: betZone, segment: rolled.seg.label, topBoost })}, ${nowFormatted()})
-    `;
+    const currentBets = Object.assign(onexEmptyBets(), ONEX_TIME_LIVE.betsByUser.get(uid) || {});
+    const totalExisting = ONEX_TIME_ZONES.reduce((s, z) => s + Number(currentBets[z] || 0), 0);
+    if (totalExisting + amount > 15000) {
+      return res.status(400).json({ ok: false, error: 'Лимит ставок на раунд: 15 000 ₽' });
+    }
 
-    res.json({
-      ok: true,
-      segmentIndex: rolled.index,
-      segment: rolled.seg,
-      topBoost,
-      coeff: effectiveCoeff,
-      win: winAmt,
-      user: formatUserPayload(updatedRows[0])
-    });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка вращения колеса ONEX TIME' });
-  }
+    const spent = await spendUserBalance(req.user.id, amount);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    await adjustCashbox(amount).catch(() => {});
+
+    currentBets[zone] = Number(currentBets[zone] || 0) + amount;
+    ONEX_TIME_LIVE.betsByUser.set(uid, currentBets);
+
+    const newBal = +(Number(spent.user.real_balance || 0) + Number(spent.user.bonus_balance || 0)).toFixed(2);
+    for (const c of onexTimeSseClients) {
+      if (c.userId === uid) c.lastBalance = newBal;
+    }
+    res.json({ ok: true, bets: currentBets, balance: newBal, user: formatUserPayload(spent.user) });
+  });
 });
+
+app.post('/api/onextime/clear', requireUser, async (req, res) => {
+  if (!verifyOnexSameOrigin(req)) {
+    return res.status(403).json({ ok: false, error: 'Недопустимый источник запроса' });
+  }
+  const uid = String(req.user.id);
+  return withOnexUserLock(uid, async () => {
+    if (ONEX_TIME_LIVE.phase !== 'betting' || Date.now() >= ONEX_TIME_LIVE.betEndsAt - ONEX_TIME_BET_CUTOFF_MS) {
+      return res.status(400).json({ ok: false, error: 'Нельзя отменить после закрытия ставок' });
+    }
+    const existing = ONEX_TIME_LIVE.betsByUser.get(uid);
+    if (!existing) return res.json({ ok: true, bets: onexEmptyBets() });
+    const refund = ONEX_TIME_ZONES.reduce((s, z) => s + Number(existing[z] || 0), 0);
+    ONEX_TIME_LIVE.betsByUser.delete(uid);
+
+    let newBal = undefined;
+    if (refund > 0 && sql) {
+      const upd = await sql`
+        UPDATE users SET real_balance = COALESCE(real_balance, 0) + ${refund}
+        WHERE id = ${req.user.id} RETURNING *
+      `;
+      if (upd[0]) {
+        newBal = +(Number(upd[0].real_balance || 0) + Number(upd[0].bonus_balance || 0)).toFixed(2);
+        for (const c of onexTimeSseClients) {
+          if (c.userId === uid) c.lastBalance = newBal;
+        }
+      }
+    }
+    res.json({ ok: true, bets: onexEmptyBets(), balance: newBal });
+  });
+});
+
+app.get('/api/admin/onextime/control', requireAdmin, (req, res) => {
+  res.json({
+    ok: true,
+    wheelOrder: ONEX_TIME_WHEEL_ORDER,
+    zones: ONEX_TIME_ZONES,
+    topMults: ONEX_TIME_TOP_MULTS,
+    live: {
+      roundId: ONEX_TIME_LIVE.roundId,
+      phase: ONEX_TIME_LIVE.phase,
+      betEndsAt: ONEX_TIME_LIVE.betEndsAt,
+      targetIndex: ONEX_TIME_LIVE.targetIndex,
+      landedZone: ONEX_TIME_LIVE.landedZone,
+      topSlotZone: ONEX_TIME_LIVE.topSlotZone,
+      topSlotMult: ONEX_TIME_LIVE.topSlotMult
+    },
+    pendingOverride: onexTimeAdminOverride
+  });
+});
+
+app.post('/api/admin/onextime/control', requireAdmin, async (req, res) => {
+  if (!verifyOnexSameOrigin(req)) {
+    return res.status(403).json({ ok: false, error: 'Недопустимый источник запроса' });
+  }
+  const { forcedIndex, forcedZone, forcedTopZone, forcedTopMult, clear } = req.body || {};
+  if (sql) {
+    await sql`
+      CREATE TABLE IF NOT EXISTS onextime_admin_audit (
+        id BIGSERIAL PRIMARY KEY,
+        admin_id TEXT,
+        action TEXT NOT NULL,
+        payload JSONB,
+        ip TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `.catch(() => {});
+  }
+  if (clear) {
+    onexTimeAdminOverride.forcedIndex = null;
+    onexTimeAdminOverride.forcedZone = null;
+    onexTimeAdminOverride.forcedTopZone = null;
+    onexTimeAdminOverride.forcedTopMult = null;
+    onexTimeAdminOverride.setBy = null;
+    onexTimeAdminOverride.setAt = null;
+    if (sql) {
+      await sql`INSERT INTO onextime_admin_audit (admin_id, action, payload, ip) VALUES ('admin', 'clear', ${JSON.stringify({ clear: true })}, ${req.ip || ''})`.catch(() => {});
+    }
+    return res.json({ ok: true, pendingOverride: onexTimeAdminOverride });
+  }
+
+  if (forcedIndex !== undefined && forcedIndex !== null && forcedIndex !== '') {
+    const idx = Number(forcedIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= ONEX_TIME_WHEEL_ORDER.length) {
+      return res.status(400).json({ ok: false, error: 'Индекс сектора от 0 до 48' });
+    }
+    onexTimeAdminOverride.forcedIndex = idx;
+    onexTimeAdminOverride.forcedZone = ONEX_TIME_WHEEL_ORDER[idx];
+  } else if (forcedZone !== undefined && forcedZone !== null && forcedZone !== '') {
+    if (!ONEX_TIME_ZONES.includes(String(forcedZone))) {
+      return res.status(400).json({ ok: false, error: 'Некорректный сектор' });
+    }
+    onexTimeAdminOverride.forcedIndex = null;
+    onexTimeAdminOverride.forcedZone = String(forcedZone);
+  }
+
+  if (forcedTopZone !== undefined && forcedTopZone !== null && forcedTopZone !== '') {
+    if (!ONEX_TIME_ZONES.includes(String(forcedTopZone))) {
+      return res.status(400).json({ ok: false, error: 'Некорректный сектор Top Slot' });
+    }
+    onexTimeAdminOverride.forcedTopZone = String(forcedTopZone);
+  }
+
+  if (forcedTopMult !== undefined && forcedTopMult !== null && forcedTopMult !== '') {
+    const m = Number(forcedTopMult);
+    if (!Number.isInteger(m) || m < 1 || m > 50) {
+      return res.status(400).json({ ok: false, error: 'Множитель Top Slot от 1 до 50' });
+    }
+    onexTimeAdminOverride.forcedTopMult = m;
+  }
+
+  onexTimeAdminOverride.setBy = 'admin';
+  onexTimeAdminOverride.setAt = new Date().toISOString();
+  if (sql) {
+    await sql`INSERT INTO onextime_admin_audit (admin_id, action, payload, ip) VALUES ('admin', 'override', ${JSON.stringify(onexTimeAdminOverride)}, ${req.ip || ''})`.catch(() => {});
+  }
+  return res.json({ ok: true, pendingOverride: onexTimeAdminOverride });
+});
+
+startOnexTimeCycle();
 
 // ===== 6) РАЗЛОМ БЕЗДНЫ — ЗАКРЫТ НА ОБСЛУЖИВАНИЕ =====
 app.get('/api/rift/state', (req, res) => {
