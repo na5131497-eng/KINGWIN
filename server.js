@@ -481,6 +481,8 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS rune_winter INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS purchased_chest_keys INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_chest_open_date TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_code TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_tier TEXT NOT NULL DEFAULT 'Новичок'`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS user_sessions (
@@ -776,6 +778,8 @@ function formatUserPayload(u, includeToken = true) {
     lastCashbackDate: String(u.last_cashback_date || ''),
     referralsCount: Number(u.referrals_count || 0),
     partnerPct: Number(u.partner_pct || 0),
+    partnerCode: String(u.partner_code || ''),
+    partnerTier: String(u.partner_tier || 'Новичок'),
     refEarned: Number(u.ref_earned || 0),
     wagerRequired: Number(u.wager_required || 0),
     wagerProgress: Number(u.wager_progress || 0),
@@ -1399,6 +1403,31 @@ app.post('/api/auth', async (req, res) => {
   }
 });
 
+
+app.post('/api/partners/code-request', requireUser, async (req, res) => {
+  try {
+    const rawCode = String((req.body && req.body.code) || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '');
+    if (rawCode.length < 3 || rawCode.length > 16) {
+      return res.status(400).json({ ok: false, error: 'Код должен быть от 3 до 16 символов (латиница/цифры)' });
+    }
+    const u = req.user;
+    if (Number(u.referrals_count || 0) < 3 && Number(u.partner_pct || 0) <= 0) {
+      return res.status(400).json({ ok: false, error: 'Именной печать-промокод открывается от 3 засчитанных рефералов или по решению куратора' });
+    }
+    await sql`UPDATE users SET partner_code = ${rawCode} WHERE id = ${u.id}`;
+    await sql`
+      INSERT INTO support_messages (user_id, username, sender, topic, message, created_at)
+      VALUES (${u.id}, ${u.username}, 'user', 'partner', ${'Запрос именного промокода партнёра: ' + rawCode}, ${nowFormatted()})
+    `.catch(() => {});
+    await notifyAdminTg(`👑 <b>ЗАПРОС ИМЕННОГО КОДА ПАРТНЁРА</b>
+👤 ${u.username} (ID: <code>${makeDistinctPublicId(u.id)}</code>)
+🏷 Код: <code>${rawCode}</code>`).catch(() => {});
+    res.json({ ok: true, partnerCode: rawCode, message: `Код ${rawCode} закреплён за вашим профилем и отправлен куратору` });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка закрепления промокода' });
+  }
+});
+
 app.get('/api/referrals/info', requireUser, async (req, res) => {
   try {
     const u = req.user;
@@ -1432,6 +1461,14 @@ app.get('/api/referrals/info', requireUser, async (req, res) => {
       publicId: makeDistinctPublicId(u.id),
       referralsCount: refCount,
       refEarned: Number(u.ref_earned || 0),
+      partnerCode: String(u.partner_code || ''),
+      partnerTier: String(u.partner_tier || (refCount >= 10 ? 'Советник' : (refCount >= 6 ? 'Магистр' : (refCount >= 3 ? 'Хранитель' : 'Новичок')))),
+      tiers: [
+        { name: 'Новичок', minRefs: 0, pct: 10, perk: '10% на реал + осколок за друга' },
+        { name: 'Хранитель', minRefs: 3, pct: 15, perk: '+25 ₽ и 2 осколка за веху 3 реф.' },
+        { name: 'Магистр', minRefs: 6, pct: 25, perk: 'Именной промокод + приоритет в чате' },
+        { name: 'Советник', minRefs: 10, pct: 40, perk: '+75 ₽ и 5 осколков + VIP-акции' }
+      ],
       rewardPct: pct,
       nextMilestone,
       toMilestone,
@@ -2031,7 +2068,7 @@ async function checkDepositAntiSpam(sqlConn, { userId, ip, amount, method, order
   const cleanOrderId = String(orderId || '').trim();
   const now = Date.now();
 
-  const thirtyMinAgo = now - 30 * 60 * 1000;
+  const thirtyMinAgo = now - 15 * 60 * 1000;
   const tenMinAgo = now - 10 * 60 * 1000;
   const oneHourAgo = now - 60 * 60 * 1000;
 
@@ -2053,7 +2090,7 @@ async function checkDepositAntiSpam(sqlConn, { userId, ip, amount, method, order
     const ts = parseTxCreatedMs(r);
     const det = parseDetailsObjSafe(r.details);
 
-    // Авто-отмена просроченных неоплаченных заявок старше 30 минут
+    // Авто-отмена просроченных неоплаченных заявок старше 15 минут
     if (r.status === 'pending' && ts > 0 && ts < thirtyMinAgo) {
       expiredIds.push(r.id);
       continue;
@@ -2230,6 +2267,24 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
   }
 });
 
+
+async function getUserMinWithdrawRub(userId) {
+  if (!sql || !userId) return 1000;
+  try {
+    const rows = await sql`
+      SELECT COUNT(*)::int AS cnt
+      FROM transactions_log
+      WHERE user_id = ${Number(userId)}
+        AND type = 'withdraw'
+        AND status IN ('pending', 'approved')
+    `;
+    const doneOrPending = rows[0] ? Number(rows[0].cnt || 0) : 0;
+    return doneOrPending === 0 ? 500 : 1000;
+  } catch (_) {
+    return 1000;
+  }
+}
+
 app.post('/api/withdraw-request', requireUser, async (req, res) => {
   try {
     const { method, amount, wallet, usdAmount, bankName } = req.body || {};
@@ -2261,8 +2316,9 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
       if (!/^\d{11,16}$/.test(digitsOnly)) {
         return res.status(400).json({ ok: false, error: 'Некорректный номер ЮMoney! Введите от 11 до 16 цифр кошелька или карты.' });
       }
-      if (amt < 1000 || amt > 50000) {
-        return res.status(400).json({ ok: false, error: 'Вывод доступен от 1 000 ₽ до 50 000 ₽ одним переводом' });
+      const minWdRub = await getUserMinWithdrawRub(req.user.id);
+      if (amt < minWdRub || amt > 50000) {
+        return res.status(400).json({ ok: false, error: `Вывод доступен от ${minWdRub.toLocaleString('ru-RU')} ₽ до 50 000 ₽ одним переводом` });
       }
       walletFormatted = `ЮMoney • ${digitsOnly}`;
     } else {
@@ -2270,8 +2326,9 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
       if (!/^\d{16}$/.test(digitsOnly)) {
         return res.status(400).json({ ok: false, error: 'Некорректный номер карты! Введите ровно 16 цифр карты.' });
       }
-      if (amt < 1000 || amt > 50000) {
-        return res.status(400).json({ ok: false, error: 'Вывод на карту доступен от 1 000 ₽ до 50 000 ₽ одним переводом' });
+      const minWdRub = await getUserMinWithdrawRub(req.user.id);
+      if (amt < minWdRub || amt > 50000) {
+        return res.status(400).json({ ok: false, error: `Вывод на карту доступен от ${minWdRub.toLocaleString('ru-RU')} ₽ до 50 000 ₽ одним переводом` });
       }
       walletFormatted = `${chosenBank} • ${digitsOnly.replace(/(\d{4})(?=\d)/g, '$1 ')}`;
     }
@@ -3288,6 +3345,8 @@ app.post('/api/admin/balance', requireAdmin, async (req, res) => {
     const nextKeys = Math.max(0, Number(u.purchased_chest_keys || 0) + parseInt(keysDelta || 0, 10));
     const nextWinter = Math.max(0, Number(u.rune_winter || 0) + parseInt(winterDelta || 0, 10));
     const nextPartnerPct = (partnerPct !== undefined && partnerPct !== '') ? Math.max(0, Math.min(60, Number(partnerPct))) : Number(u.partner_pct || 0);
+    const nextPartnerCode = (req.body && req.body.partnerCode !== undefined) ? String(req.body.partnerCode || '').trim().toUpperCase() : String(u.partner_code || '');
+    const nextPartnerTier = (req.body && req.body.partnerTier !== undefined && req.body.partnerTier !== '') ? String(req.body.partnerTier).trim() : String(u.partner_tier || 'Новичок');
     const updatedRows = await sql`
       UPDATE users
       SET real_balance = ${nextReal},
@@ -3295,7 +3354,9 @@ app.post('/api/admin/balance', requireAdmin, async (req, res) => {
           spins = ${nextSpins},
           purchased_chest_keys = ${nextKeys},
           rune_winter = ${nextWinter},
-          partner_pct = ${nextPartnerPct}
+          partner_pct = ${nextPartnerPct},
+          partner_code = ${nextPartnerCode},
+          partner_tier = ${nextPartnerTier}
       WHERE id = ${Number(userId)} RETURNING *
     `;
     res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
@@ -6330,6 +6391,26 @@ app.post('/api/cactuspay/webhook', handleCactusWebhook);
 app.get('/api/cactuspay/webhook', handleCactusWebhook);
 app.post('/api/payments/webhook', handleCactusWebhook);
 app.get('/api/payments/webhook', handleCactusWebhook);
+
+app.post('/api/payments/cancel', requireUser, async (req, res) => {
+  try {
+    const rawOrderId = String((req.body && (req.body.orderId || req.body.order_id)) || '').replace(/^DEP-/i, '').trim();
+    const numericId = parseInt(rawOrderId, 10);
+    let cancelled = [];
+    if (rawOrderId) {
+      cancelled = await sql`
+        UPDATE transactions_log
+        SET status = 'cancelled'
+        WHERE user_id = ${req.user.id} AND type = 'deposit' AND status = 'pending'
+          AND (details LIKE ${'%' + rawOrderId + '%'} ${Number.isFinite(numericId) ? sql`OR id = ${numericId}` : sql``})
+        RETURNING id
+      `.catch(() => []);
+    }
+    res.json({ ok: true, cancelledCount: cancelled.length });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка отмены платежа' });
+  }
+});
 
 app.post('/api/payments/check', requireUser, async (req, res) => {
   try {
