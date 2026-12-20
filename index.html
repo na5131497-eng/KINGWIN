@@ -6283,7 +6283,7 @@
 
         ${!isUsd ? `
           <div class="dep-optout-row">
-            <span>${depState.useUniqueOffset ? ('+' + depState.uniqueOffset + ' ₽ к сумме — так перевод легче отличить') : 'Точная сумма без доплаты'}</span>
+            <span>${depState.useUniqueOffset ? ('+' + depState.uniqueOffset + ' ₽ к сумме — так перевод легче отличить. Сумма, кратная 10, зачисляется дольше.') : 'Точная сумма без доплаты. Сумма, кратная 10, зачисляется дольше.'}</span>
             <button type="button" class="dep-optout-btn" onclick="toggleUniqueOffset()">${depState.useUniqueOffset ? 'Отказаться' : 'Вернуть'}</button>
           </div>
         ` : ''}
@@ -8716,6 +8716,30 @@
     });
   }, 1000);
   
+
+
+  (function handlePaymentReturn() {
+    try {
+      const p = new URLSearchParams(window.location.search);
+      const st = p.get('payment');
+      const oid = p.get('orderId') || p.get('order_id') || '';
+      if (st === 'success' || oid) {
+        if (oid && appState.sessionToken) {
+          apiCall('/api/payments/check', { orderId: oid }).then((r) => {
+            if (r && r.user) {
+              appState.realBalance = Number(r.user.realBalance || 0);
+              appState.bonusBalance = Number(r.user.bonusBalance || 0);
+              saveState();
+            }
+            showTopRightToast(r && r.paid ? 'Оплата зачислена!' : 'Возврат на ONEX', r && r.paid ? 'Баланс обновлён' : 'Проверяем статус платежа...');
+          }).catch(() => {});
+        } else {
+          showTopRightToast('Возврат на ONEX', 'С возвращением на главную страницу');
+        }
+        window.history.replaceState({}, '', '/');
+      }
+    } catch (_) {}
+  })();
 
   // ===== BOOT INITIALIZATION =====
   syncUI();
