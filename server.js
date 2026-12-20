@@ -601,6 +601,18 @@ async function initDb() {
   await sql`ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS created_at TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE tournaments ALTER COLUMN created_at TYPE TEXT USING created_at::text`;
 
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS admin_staff (
+      id SERIAL PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      role TEXT NOT NULL DEFAULT 'support',
+      password_hash TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    )
+  `;
+
   await sql`
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
@@ -3136,10 +3148,118 @@ app.post('/api/runes/transmute', requireUser, async (req, res) => {
 
 // ===== ADMIN API =====
 function requireAdmin(req, res, next) {
-  const token = req.headers['x-admin-token'] || req.query.token || (req.body && req.body.adminToken);
-  if (token !== ADMIN_SECRET) return res.status(401).json({ ok: false, error: 'Неверный ключ администратора' });
+  const sess = getAdminRoleFromReq(req);
+  if (!sess) return res.status(401).json({ ok: false, error: 'Неверный ключ администратора' });
+  req.adminSession = sess;
   next();
 }
+
+const adminSessions = new Map(); // token -> { role, username, expiresAt }
+
+function getAdminRoleFromReq(req) {
+  const token = String(req.headers['x-admin-token'] || req.query.token || (req.body && req.body.adminToken) || '').trim();
+  if (!token) return null;
+  if (token === ADMIN_SECRET) return { role: 'owner', username: 'owner' };
+  const sess = adminSessions.get(token);
+  if (sess && Date.now() < sess.expiresAt) return sess;
+  return null;
+}
+
+app.post('/api/admin/login', async (req, res) => {
+  try {
+    const password = String((req.body && req.body.password) || '').trim();
+    const requestedRole = String((req.body && req.body.role) || 'owner').trim();
+    if (!password) return res.status(400).json({ ok: false, error: 'Введите пароль' });
+
+    let matchedRole = '';
+    let matchedUser = '';
+
+    if (password === ADMIN_SECRET) {
+      matchedRole = 'owner';
+      matchedUser = 'owner';
+    } else if (sql) {
+      const rows = await sql`SELECT id, username, role, password_hash, active FROM admin_staff WHERE active = 1 LIMIT 200`;
+      for (const r of rows) {
+        if (verifyPassword(password, r.password_hash)) {
+          matchedRole = r.role || 'support';
+          matchedUser = r.username;
+          break;
+        }
+      }
+    }
+
+    if (!matchedRole) {
+      return res.status(401).json({ ok: false, error: 'Неверный пароль сотрудника' });
+    }
+    if (requestedRole && matchedRole !== 'owner' && requestedRole !== matchedRole) {
+      return res.status(403).json({ ok: false, error: 'Этот пароль относится к другой роли' });
+    }
+
+    const token = genToken();
+    adminSessions.set(token, { role: matchedRole, username: matchedUser, expiresAt: Date.now() + 24 * 3600 * 1000 });
+    return res.json({ ok: true, token, role: matchedRole, username: matchedUser });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка входа в панель' });
+  }
+});
+
+app.get('/api/admin/staff', requireAdmin, async (req, res) => {
+  try {
+    const actor = getAdminRoleFromReq(req);
+    if (!actor || actor.role !== 'owner') return res.status(403).json({ ok: false, error: 'Только для Владельца' });
+    const rows = await sql`SELECT id, username, role, active, created_at FROM admin_staff ORDER BY id DESC LIMIT 100`;
+    return res.json({ ok: true, staff: rows });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка загрузки сотрудников' });
+  }
+});
+
+app.post('/api/admin/staff', requireAdmin, async (req, res) => {
+  try {
+    const actor = getAdminRoleFromReq(req);
+    if (!actor || actor.role !== 'owner') return res.status(403).json({ ok: false, error: 'Только для Владельца' });
+    const username = String((req.body && req.body.username) || '').trim();
+    const role = ['owner', 'admin', 'support'].includes(String(req.body && req.body.role)) ? String(req.body.role) : 'support';
+    const password = String((req.body && req.body.password) || '').trim();
+    if (username.length < 2 || password.length < 6) {
+      return res.status(400).json({ ok: false, error: 'Логин от 2 символов, пароль от 6 символов' });
+    }
+    const pwHash = hashPassword(password);
+    await sql`
+      INSERT INTO admin_staff (username, role, password_hash, active, created_at)
+      VALUES (${username}, ${role}, ${pwHash}, 1, ${nowFormatted()})
+    `;
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(409).json({ ok: false, error: 'Сотрудник с таким логином уже существует' });
+  }
+});
+
+app.post('/api/admin/staff/toggle', requireAdmin, async (req, res) => {
+  try {
+    const actor = getAdminRoleFromReq(req);
+    if (!actor || actor.role !== 'owner') return res.status(403).json({ ok: false, error: 'Только для Владельца' });
+    const id = Number((req.body && req.body.id) || 0);
+    const active = Boolean(req.body && req.body.active);
+    await sql`UPDATE admin_staff SET active = ${active ? 1 : 0} WHERE id = ${id}`;
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка обновления статуса' });
+  }
+});
+
+app.post('/api/admin/staff/delete', requireAdmin, async (req, res) => {
+  try {
+    const actor = getAdminRoleFromReq(req);
+    if (!actor || actor.role !== 'owner') return res.status(403).json({ ok: false, error: 'Только для Владельца' });
+    const id = Number((req.body && req.body.id) || 0);
+    await sql`DELETE FROM admin_staff WHERE id = ${id}`;
+    return res.json({ ok: true });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка удаления сотрудника' });
+  }
+});
+
 
 app.get('/api/admin/overview', requireAdmin, async (req, res) => {
   try {
