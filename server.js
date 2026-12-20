@@ -602,20 +602,6 @@ async function initDb() {
   await sql`ALTER TABLE tournaments ALTER COLUMN created_at TYPE TEXT USING created_at::text`;
 
 
-
-  await sql`
-    CREATE TABLE IF NOT EXISTS admin_audit_log (
-      id SERIAL PRIMARY KEY,
-      actor_username TEXT NOT NULL DEFAULT 'owner',
-      actor_role TEXT NOT NULL DEFAULT 'owner',
-      action TEXT NOT NULL,
-      target TEXT NOT NULL DEFAULT '',
-      comment TEXT NOT NULL DEFAULT '',
-      ip TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL
-    )
-  `;
-
   await sql`
     CREATE TABLE IF NOT EXISTS admin_staff (
       id SERIAL PRIMARY KEY,
@@ -1294,8 +1280,7 @@ app.post('/api/auth/verify-register', async (req, res) => {
     }
 
     const token = genToken();
-    const rawRef = rec.refId ? parseInt(rec.refId, 10) : null;
-    const cleanRef = rawRef ? (rawRef >= 100000 ? rawRef - 100000 : rawRef) : null;
+    const cleanRef = rec.refId ? resolvePublicIdToUserId(rec.refId) : null;
     const initSpins = rec.claimRegBonus ? 2 : 1;
 
     const created = await sql`
@@ -1305,7 +1290,7 @@ app.post('/api/auth/verify-register', async (req, res) => {
     `;
     const user = created[0];
     if (cleanRef && cleanRef !== user.id) {
-      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +10 ₽ бонус (x15) и +1 осколок руны.');
+      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +15 ₽ бонус (x10) и +1 осколок руны.');
     }
     await persistSession(user.id, token, res, req);
     await pushUserNotification(user.id, 'Добро пожаловать в ONEX', 'Аккаунт создан! Заберите подарок дня в 7-дневном Адвенте.');
@@ -1354,8 +1339,7 @@ app.post('/api/auth/register-direct', async (req, res) => {
     }
 
     const token = genToken();
-    const rawRef = refId ? parseInt(refId, 10) : null;
-    const cleanRef = rawRef ? (rawRef >= 100000 ? rawRef - 100000 : rawRef) : null;
+    const cleanRef = refId ? resolvePublicIdToUserId(refId) : null;
     const initSpins = claimRegBonus ? 2 : 1;
 
     const created = await sql`
@@ -1366,7 +1350,7 @@ app.post('/api/auth/register-direct', async (req, res) => {
     const user = created[0];
     await persistSession(user.id, token, res, req);
     if (cleanRef && cleanRef !== user.id) {
-      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +10 ₽ бонус (x15) и +1 осколок руны.');
+      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +15 ₽ бонус (x10) и +1 осколок руны.');
     }
     await pushUserNotification(user.id, 'Добро пожаловать в ONEX', 'Аккаунт создан! Заберите подарок дня в 7-дневном Адвенте.');
     res.json({ ok: true, user: formatUserPayload(user, true) });
@@ -2608,7 +2592,7 @@ function finalizeTowerHash(rd) {
   return layoutArr;
 }
 
-app.post('/api/admin/secret/control', requireAdminRole(['owner']), async (req, res) => {
+app.post('/api/admin/secret/control', requireAdmin, async (req, res) => {
   try {
     const { action, mode } = req.body || {};
     if (action === 'set_game_mode') {
@@ -3168,32 +3152,6 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-async function writeServerAudit(req, action, target, comment) {
-  if (!sql) return;
-  try {
-    const sess = req.adminSession || getAdminRoleFromReq(req) || { role: 'owner', username: 'owner' };
-    const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
-    await sql`
-      INSERT INTO admin_audit_log (actor_username, actor_role, action, target, comment, ip, created_at)
-      VALUES (${String(sess.username || 'owner')}, ${String(sess.role || 'owner')}, ${String(action || '')}, ${String(target || '')}, ${String(comment || '')}, ${ip}, ${nowFormatted()})
-    `;
-  } catch (_) {}
-}
-
-function requireAdminRole(allowedRoles) {
-  const allowed = new Set(allowedRoles);
-  return (req, res, next) => {
-    const sess = getAdminRoleFromReq(req);
-    if (!sess) return res.status(401).json({ ok: false, error: 'Неверный ключ администратора' });
-    if (!allowed.has(sess.role)) {
-      return res.status(403).json({ ok: false, error: 'Недостаточно прав для роли ' + sess.role });
-    }
-    req.adminSession = sess;
-    next();
-  };
-}
-
-
 const adminSessions = new Map(); // token -> { role, username, expiresAt }
 
 function getAdminRoleFromReq(req) {
@@ -3312,14 +3270,13 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
     const promos = await sql`SELECT * FROM promocodes ORDER BY id DESC LIMIT 50`;
     const tournaments = await sql`SELECT * FROM tournaments ORDER BY id DESC LIMIT 30`;
     const cashboxBalance = await getCashboxBalance();
-    const auditLogs = await sql`SELECT * FROM admin_audit_log ORDER BY id DESC LIMIT 150`.catch(() => []);
-    res.json({ ok: true, cashboxBalance, onlineCount: pruneOnline(), crashState: { roundId: GLOBAL_CRASH.roundId, phase: GLOBAL_CRASH.phase, mult: GLOBAL_CRASH.mult, crashPoint: GLOBAL_CRASH.crashPoint, forcedCrashTargetMult }, users: uRows.map(u => formatUserPayload(u, false)), transactions: tx, bets, bigWins, support, promos, tournaments, auditLogs });
+    res.json({ ok: true, cashboxBalance, onlineCount: pruneOnline(), crashState: { roundId: GLOBAL_CRASH.roundId, phase: GLOBAL_CRASH.phase, mult: GLOBAL_CRASH.mult, crashPoint: GLOBAL_CRASH.crashPoint, forcedCrashTargetMult }, users: uRows.map(u => formatUserPayload(u, false)), transactions: tx, bets, bigWins, support, promos, tournaments });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка загрузки админки' });
   }
 });
 
-app.post('/api/admin/balance', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/balance', requireAdmin, async (req, res) => {
   try {
     const { userId, realDelta, bonusDelta, spinsDelta, keysDelta, winterDelta, partnerPct } = req.body || {};
     const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
@@ -3341,14 +3298,13 @@ app.post('/api/admin/balance', requireAdminRole(['owner', 'admin']), async (req,
           partner_pct = ${nextPartnerPct}
       WHERE id = ${Number(userId)} RETURNING *
     `;
-    await writeServerAudit(req, 'balance_update', 'user#' + userId, `real=${realDelta||0}, bonus=${bonusDelta||0}, spins=${spinsDelta||0}, keys=${keysDelta||0}, winter=${winterDelta||0}`);
     res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка обновления баланса' });
   }
 });
 
-app.post('/api/admin/tx-status', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
   try {
     const { txId, action } = req.body || {};
     const rows = await sql`SELECT * FROM transactions_log WHERE id = ${Number(txId)} LIMIT 1`;
@@ -3454,9 +3410,6 @@ app.post('/api/admin/tx-status', requireAdminRole(['owner', 'admin']), async (re
           }
         }
       } else if (tx.type === 'withdraw') {
-        if (Number(tx.amount || 0) >= 5000 && (!req.adminSession || req.adminSession.role !== 'owner')) {
-          return res.status(403).json({ ok: false, error: 'Выплаты от 5000 ₽ может одобрять только Владелец' });
-        }
         await pushUserNotification(Number(tx.user_id), 'Вывод выполнен', `Заявка на вывод ${Number(tx.amount).toFixed(2)} (${tx.method}) успешно выплачена.`);
       }
       await sql`UPDATE transactions_log SET status = 'approved' WHERE id = ${Number(txId)}`;
@@ -3469,14 +3422,13 @@ app.post('/api/admin/tx-status', requireAdminRole(['owner', 'admin']), async (re
       }
       await sql`UPDATE transactions_log SET status = 'rejected' WHERE id = ${Number(txId)}`;
     }
-    await writeServerAudit(req, 'tx_' + action, 'tx#' + txId, String((req.body && req.body.comment) || ''));
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка обработки заявки' });
   }
 });
 
-app.post('/api/admin/ban', requireAdminRole(['owner', 'admin', 'support']), async (req, res) => {
+app.post('/api/admin/ban', requireAdmin, async (req, res) => {
   try {
     const { userId, isBanned } = req.body || {};
     await sql`UPDATE users SET is_banned = ${isBanned ? 1 : 0} WHERE id = ${Number(userId)}`;
@@ -3486,7 +3438,7 @@ app.post('/api/admin/ban', requireAdminRole(['owner', 'admin', 'support']), asyn
   }
 });
 
-app.post('/api/admin/big-win', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/big-win', requireAdmin, async (req, res) => {
   try {
     const { maskedUser, gameName, amount, imgBase } = req.body || {};
     await sql`
@@ -3499,7 +3451,7 @@ app.post('/api/admin/big-win', requireAdminRole(['owner', 'admin']), async (req,
   }
 });
 
-app.post('/api/admin/support/reply', requireAdminRole(['owner', 'admin', 'support']), async (req, res) => {
+app.post('/api/admin/support/reply', requireAdmin, async (req, res) => {
   try {
     const { userId, username, topic, message } = req.body || {};
     if (!userId || !message || !String(message).trim()) return res.status(400).json({ ok: false, error: 'Введите текст ответа' });
@@ -3639,7 +3591,7 @@ app.get('/support-chat', (req, res) => {
 </script></body></html>`);
 });
 
-app.post('/api/admin/promos', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/promos', requireAdmin, async (req, res) => {
   try {
     const { code, type, value, maxUses } = req.body || {};
     const cleanCode = String(code || '').trim().toUpperCase();
@@ -3654,7 +3606,7 @@ app.post('/api/admin/promos', requireAdminRole(['owner', 'admin']), async (req, 
   }
 });
 
-app.post('/api/admin/promos/toggle', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/promos/toggle', requireAdmin, async (req, res) => {
   try {
     const { id, active } = req.body || {};
     await sql`UPDATE promocodes SET active = ${active ? 1 : 0} WHERE id = ${Number(id)}`;
@@ -3664,7 +3616,7 @@ app.post('/api/admin/promos/toggle', requireAdminRole(['owner', 'admin']), async
   }
 });
 
-app.post('/api/admin/tournaments', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/tournaments', requireAdmin, async (req, res) => {
   try {
     const { title, gameName, prize, places, rule, imgBase, hoursDuration } = req.body || {};
     if (!title || !String(title).trim()) return res.status(400).json({ ok: false, error: 'Укажите название турнира' });
@@ -3680,7 +3632,7 @@ app.post('/api/admin/tournaments', requireAdminRole(['owner', 'admin']), async (
   }
 });
 
-app.post('/api/admin/tournaments/finish', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/tournaments/finish', requireAdmin, async (req, res) => {
   try {
     const { id } = req.body || {};
     const tRows = await sql`SELECT * FROM tournaments WHERE id = ${Number(id)} LIMIT 1`;
@@ -3714,7 +3666,7 @@ app.post('/api/admin/tournaments/finish', requireAdminRole(['owner', 'admin']), 
   }
 });
 
-app.post('/api/admin/cashbox', requireAdminRole(['owner']), async (req, res) => {
+app.post('/api/admin/cashbox', requireAdmin, async (req, res) => {
   try {
     const { delta } = req.body || {};
     const next = await adjustCashbox(Number(delta || 0));
@@ -3725,7 +3677,7 @@ app.post('/api/admin/cashbox', requireAdminRole(['owner']), async (req, res) => 
 });
 
 
-app.post('/api/admin/user-delete', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/user-delete', requireAdmin, async (req, res) => {
   try {
     const userId = Number((req.body && req.body.userId) || 0);
     if (!userId) return res.status(400).json({ ok: false, error: 'Не указан ID игрока' });
@@ -3742,7 +3694,7 @@ app.post('/api/admin/user-delete', requireAdminRole(['owner', 'admin']), async (
   }
 });
 
-app.post('/api/admin/user-mute', requireAdminRole(['owner', 'admin', 'support']), async (req, res) => {
+app.post('/api/admin/user-mute', requireAdmin, async (req, res) => {
   try {
     const userId = Number((req.body && req.body.userId) || 0);
     const minutes = Math.max(0, Number((req.body && req.body.minutes) || 0));
@@ -3760,7 +3712,7 @@ app.post('/api/admin/user-mute', requireAdminRole(['owner', 'admin', 'support'])
   }
 });
 
-app.post('/api/admin/user-offer', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/user-offer', requireAdmin, async (req, res) => {
   try {
     const userId = Number((req.body && req.body.userId) || 0);
     const title = String((req.body && req.body.title) || 'Персональное предложение').trim();
@@ -3787,7 +3739,7 @@ app.post('/api/admin/user-offer', requireAdminRole(['owner', 'admin']), async (r
   }
 });
 
-app.post('/api/admin/wipe-data', requireAdminRole(['owner']), async (req, res) => {
+app.post('/api/admin/wipe-data', requireAdmin, async (req, res) => {
   try {
     if (sql) {
       await sql`DELETE FROM big_wins`;
@@ -3816,7 +3768,6 @@ app.post('/api/admin/wipe-data', requireAdminRole(['owner']), async (req, res) =
         ON CONFLICT (key) DO UPDATE SET value = '1000'
       `;
     }
-    await writeServerAudit(req, 'wipe_data', 'all', 'Сброс кассы до 1000 ₽');
     res.json({ ok: true, cashboxBalance: 1000 });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка очистки данных' });
@@ -4585,7 +4536,7 @@ app.get('/api/grimoire/config', async (req, res) => {
   }
 });
 
-app.post('/api/admin/slot-rtp', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/slot-rtp', requireAdmin, async (req, res) => {
   try {
     const rtp = Number((req.body && (req.body.rtp ?? req.body.отдача)) || 92);
     if (!ALLOWED_SLOT_RTPS.includes(rtp)) {
@@ -4603,19 +4554,18 @@ app.post('/api/admin/slot-rtp', requireAdminRole(['owner', 'admin']), async (req
   }
 });
 
-app.post('/api/admin/promos/delete', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/promos/delete', requireAdmin, async (req, res) => {
   try {
     const id = Number((req.body && req.body.id) || 0);
     if (!id) return res.status(400).json({ ok: false, error: 'Не указан id промокода' });
     await sql`DELETE FROM promocodes WHERE id = ${id}`;
-    await writeServerAudit(req, 'promo_delete', 'promo#' + id, '');
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка удаления промокода' });
   }
 });
 
-app.post('/api/admin/slot-отдача', requireAdminRole(['owner', 'admin']), async (req, res) => {
+app.post('/api/admin/slot-отдача', requireAdmin, async (req, res) => {
   try {
     const отдача = Number((req.body && req.body.отдача) || 92);
     if (!ALLOWED_SLOT_RTPS.includes(отдача)) {
@@ -5712,7 +5662,7 @@ app.post('/api/onextime/clear', requireUser, async (req, res) => {
   });
 });
 
-app.get('/api/admin/onextime/control', requireAdminRole(['owner']), (req, res) => {
+app.get('/api/admin/onextime/control', requireAdmin, (req, res) => {
   res.json({
     ok: true,
     wheelOrder: ONEX_TIME_WHEEL_ORDER,
@@ -5731,7 +5681,7 @@ app.get('/api/admin/onextime/control', requireAdminRole(['owner']), (req, res) =
   });
 });
 
-app.post('/api/admin/onextime/control', requireAdminRole(['owner']), async (req, res) => {
+app.post('/api/admin/onextime/control', requireAdmin, async (req, res) => {
   if (!verifyOnexSameOrigin(req)) {
     return res.status(403).json({ ok: false, error: 'Недопустимый источник запроса' });
   }
@@ -6039,6 +5989,23 @@ async function approveDepositByIdAtomic(txId, sourceLabel) {
     }
   }
 
+  try {
+    const detPromo = parseDetailsObjSafe(tx.details);
+    const pCode = String(detPromo.promo || '').trim().toUpperCase();
+    if (pCode && tx.user_id) {
+      const pRows = await sql`SELECT id, used_count FROM promocodes WHERE UPPER(code) = ${pCode} LIMIT 1`;
+      if (pRows[0]) {
+        const uCur = await sql`SELECT used_promos FROM users WHERE id = ${Number(tx.user_id)} LIMIT 1`;
+        const usedArr = uCur[0] ? parseJsonArr(uCur[0].used_promos) : [];
+        if (!usedArr.includes(pCode)) {
+          usedArr.push(pCode);
+          await sql`UPDATE users SET used_promos = ${JSON.stringify(usedArr)} WHERE id = ${Number(tx.user_id)}`;
+          await sql`UPDATE promocodes SET used_count = used_count + 1 WHERE id = ${pRows[0].id}`;
+        }
+      }
+    }
+  } catch (_) {}
+
   return { ok: true, tx, user: uUpd[0] || null, creditRub };
 }
 
@@ -6259,9 +6226,23 @@ async function handleCreateCactusPayment(req, res) {
         WHERE id = ${txRow.id} AND status = 'pending'
       `.catch(() => {});
     } else {
-      const bonusRub = Math.max(0, Number(body.bonusRub || 0));
+      let bonusRub = Math.max(0, Number(body.bonusRub || 0));
       const bonusId = String(body.bonusId || '').trim();
       const promoCode = String(body.promoCode || '').trim().toUpperCase();
+      let appliedPromoCode = '';
+      if (promoCode) {
+        const usedPromos = parseJsonArr(user.used_promos);
+        if (!usedPromos.includes(promoCode)) {
+          const pRows = await sql`SELECT * FROM promocodes WHERE UPPER(code) = ${promoCode} AND active = 1 LIMIT 1`;
+          const promo = pRows[0];
+          if (promo && promo.type === 'deposit_pct' && (Number(promo.max_uses) === 0 || Number(promo.used_count) < Number(promo.max_uses))) {
+            const equivRub = currency === 'USDT' ? +(amount * 74.67).toFixed(2) : amount;
+            const promoBonus = Math.round(equivRub * Number(promo.value) / 100);
+            if (promoBonus > bonusRub) bonusRub = promoBonus;
+            appliedPromoCode = promo.code;
+          }
+        }
+      }
       const inserted = await sql`
         INSERT INTO transactions_log (user_id, username, type, method, amount, status, details, created_at)
         VALUES (
@@ -6271,7 +6252,7 @@ async function handleCreateCactusPayment(req, res) {
           ${bankLabel},
           ${amount},
           'pending',
-          ${JSON.stringify({ orderId, bankName: bankLabel, bonusRub, bonusId, promo: promoCode, gateway: 'CactusPay', payUrl, createdAtMs: Date.now() })},
+          ${JSON.stringify({ orderId, bankName: bankLabel, bonusRub, bonusId, promo: appliedPromoCode || promoCode, gateway: 'CactusPay', payUrl, createdAtMs: Date.now() })},
           ${nowFormatted()}
         )
         RETURNING *
