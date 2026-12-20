@@ -4343,7 +4343,7 @@
                 <ul>
                   <li><button onclick="openModal('terms')">Общие положения и условия</button></li>
                   <li><button onclick="openModal('responsible')">Ответственная игра</button></li>
-                  <li><button onclick="openModal('bugs_exploits')">Баги и лазейки</button></li>
+                  <li><button onclick="openModal('bonus_abuse')">Абьюз бонусов и санкции</button></li>
                   <li><button onclick="openModal('privacy')">Политика конфиденциальности</button></li>
                   <li><button onclick="openModal('aml')">AML Policy</button></li>
                   <li><button onclick="openModal('kyc')">KYC Policy</button></li>
@@ -4354,7 +4354,7 @@
             </div>
 
             <div class="payments-strip">
-              <span>Т-БАНК</span> • <span>ВТБ</span> • <span>OZON</span> • <span>АЛЬФА</span> • <span>ПСБ</span> • <span>ЮMONEY</span> • <span>USDT</span>
+              <span>ВТБ</span> • <span>Т-БАНК</span> • <span>СБЕР</span> • <span>ПСБ</span> • <span>ПО НОМЕРУ ТЕЛЕФОНА</span> • <span>ДРУГИЕ БАНКИ</span> • <span>USDT</span>
             </div>
             <div class="copyright-row">
               <span>© 2026 ONEX</span>
@@ -5131,10 +5131,95 @@
     };
   }
 
+  function getSupportAutoReplyHtml(rawText) {
+    const q = String(rawText || '').toLowerCase().trim();
+    if (!q) return '';
+
+    if (/(пополн|депозит|оплат|закинуть|внести|кактус|cactus|сбп|картой|телефон|другие банки|usdt|крипт)/.test(q)) {
+      return (
+        `<b>💳 Пополнение баланса в ONEX</b><br>` +
+        `• Нажмите золотую кнопку <b>«+»</b> в верхнем меню или внизу экрана.<br>` +
+        `• Доступны: <b>ВТБ, Т-Банк, СБЕР, ПСБ, Перевод по номеру телефона, Другие банки</b> (от <b>100 ₽</b>) и <b>Криптовалюта USDT</b> (от <b>1 $</b>).<br>` +
+        `• При переводе платёжная система может взимать комиссию (зависит не от ONEX, а от банка/шлюза). Зачисление происходит автоматически за 1–3 минуты.`
+      );
+    }
+
+    if (/(вывод|вывести|сколько ждать|выплат|когда придут|снят|комисси)/.test(q)) {
+      return (
+        `<b>💸 Вывод средств и сроки</b><br>` +
+        `• Оформить заявку можно в <b>Профиль → Вывести</b>.<br>` +
+        `• <b>На карты РФ / ЮMoney:</b> от <b>1 000 ₽</b> до <b>50 000 ₽</b> (комиссия 20%).<br>` +
+        `• <b>На USDT (BEP-20 / TRC-20):</b> от <b>5 $</b> до <b>669 $</b> (комиссия 7%).<br>` +
+        `• Обычно заявки проверяются и выплачиваются в течение <b>15–60 минут</b> (максимум до 24 часов).`
+      );
+    }
+
+    if (/(партн|реф|приглас|процент|ссылк|друг)/.test(q)) {
+      return (
+        `<b>🤝 Партнёрская и реферальная программа</b><br>` +
+        `• Личная ссылка находится в <b>Профиль → Реф. ссылка</b>.<br>` +
+        `• Вы получаете <b>10%</b> (или до <b>40%</b> в <b>ONEX Partners</b>) сразу на <b>реальный баланс</b> без вейджера + <b>1 осколок руны</b> за каждого активного друга.<br>` +
+        `• Реферал засчитывается после первого депозита от <b>50 ₽</b> или <b>2 $</b>.<br>` +
+        `• Для повышенного % в <b>ONEX Partners</b> напишите сюда ссылку на свой канал/профиль или «Постоянный игрок».`
+      );
+    }
+
+    if (/(вейджер|отыгр|бонус|кэшбэк|кешбек|x10|x15|x20|отменит)/.test(q)) {
+      return (
+        `<b>🎰 Как отыгрывается вейджер</b><br>` +
+        `• Вейджер — это сумма ставок, которую нужно сделать в играх ONEX, чтобы перевести <b>Бонусный баланс</b> на <b>Реальный</b>.<br>` +
+        `• Множители: кэшбэк — <b>x15</b>, миссии — <b>x10</b>, Адвент — <b>x20</b>, бонусы к депозиту — <b>x1–x3</b>.<br>` +
+        `• В зачёт идут ставки в играх ONEX (сначала тратится реальный счёт, затем бонусный).<br>` +
+        `• Прогресс отыгрыша и кнопка <b>«Отказаться от бонуса»</b> всегда доступны в <b>Профиль → Бонусы</b>.`
+      );
+    }
+
+    return '';
+  }
+
+  let localAutoReplies = [];
+  const origSyncSupport = syncSupportMessages;
+  syncSupportMessages = async function() {
+    await origSyncSupport();
+    const box = document.getElementById('chatMessages');
+    if (box && localAutoReplies.length) {
+      localAutoReplies.forEach(item => {
+        if (!box.querySelector(`[data-auto-id="${item.id}"]`)) {
+          const row = document.createElement('div');
+          row.className = 'msg-row bot';
+          row.setAttribute('data-auto-id', item.id);
+          row.innerHTML = `<div class="msg-bubble">${item.html}</div><div class="msg-time">${item.time} • Автоответ</div>`;
+          box.appendChild(row);
+        }
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+  };
+
   if (typeof sendQuickChat !== 'function') {
     window.sendQuickChat = async function sendQuickChat(text) {
       if (!text) return;
       appendChatMsg('user', String(text).replace(/</g, '&lt;'));
+      const autoHtml = getSupportAutoReplyHtml(text);
+
+      if (autoHtml) {
+        const now = new Date();
+        const tm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+        const autoItem = { id: 'auto_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), html: autoHtml, time: tm };
+        localAutoReplies.push(autoItem);
+        setTimeout(() => {
+          const box = document.getElementById('chatMessages');
+          if (!box) return;
+          const row = document.createElement('div');
+          row.className = 'msg-row bot';
+          row.setAttribute('data-auto-id', autoItem.id);
+          row.innerHTML = `<div class="msg-bubble">${autoHtml}</div><div class="msg-time">${tm} • Автоответ</div>`;
+          box.appendChild(row);
+          box.scrollTop = box.scrollHeight;
+        }, 260);
+        return;
+      }
+
       if (appState && appState.loggedIn && appState.sessionToken && typeof apiCall === 'function') {
         await apiCall('/api/support/message', { message: text }).catch(() => {});
         syncSupportMessages();
@@ -5293,13 +5378,13 @@
 
   // ===== CACTUSPAY DEPOSIT & WITHDRAW MODAL (20, 22, 23, 24, 26, 27, 28) =====
   const PAY_METHODS = [
-    { id: 'link_tbank', name: 'Т-Банк',       cactusMethod: 'link_tbank', min: 100, max: 150000, unit: '₽', rec: true,  img: '20' },
-    { id: 'vtb',        name: 'ВТБ',          cactusMethod: 'link_vtb',   min: 100, max: 150000, unit: '₽', rec: true,  img: '26' },
-    { id: 'ozon',       name: 'OZON Банк',    cactusMethod: 'card',       min: 100, max: 150000, unit: '₽', rec: false, img: '22' },
-    { id: 'psb',        name: 'ПСБ',          cactusMethod: 'card',       min: 100, max: 150000, unit: '₽', rec: false, img: '24' },
-    { id: 'alfa',       name: 'Альфа-Банк',   cactusMethod: 'card',       min: 200, max: 150000, unit: '₽', rec: false, img: '23' },
-    { id: 'yoomoney',   name: 'ЮMoney',       cactusMethod: 'yoomoney',   min: 200, max: 150000, unit: '₽', rec: false, img: '27' },
-    { id: 'crypto',     name: 'Криптовалюта', cactusMethod: 'usdt-trc20', min: 1,   max: 5000,   unit: '$', rec: false, img: '28' }
+    { id: 'vtb',         name: 'ВТБ',                        cactusMethod: 'link_vtb',   min: 100, max: 150000, unit: '₽', rec: true,  img: '26' },
+    { id: 'link_tbank',  name: 'Т-Банк',                     cactusMethod: 'link_tbank', min: 100, max: 150000, unit: '₽', rec: true,  img: '20' },
+    { id: 'sber',        name: 'СБЕР',                       cactusMethod: 'card',       min: 100, max: 150000, unit: '₽', rec: false, img: '22' },
+    { id: 'psb',         name: 'ПСБ',                        cactusMethod: 'card',       min: 100, max: 150000, unit: '₽', rec: false, img: '24' },
+    { id: 'phone_sbp',   name: 'Перевод по номеру телефона', cactusMethod: 'sbp',        min: 100, max: 150000, unit: '₽', rec: true,  img: '25' },
+    { id: 'other_banks', name: 'Другие банки',               cactusMethod: 'sbp',        min: 100, max: 150000, unit: '₽', rec: false, img: '21' },
+    { id: 'crypto',      name: 'Криптовалюта',               cactusMethod: 'usdt-trc20', min: 1,   max: 5000,   unit: '$', rec: false, img: '28' }
   ];
 
   const WITHDRAW_METHODS = [
@@ -5317,12 +5402,12 @@
     const low = raw.toLowerCase();
     const direct = PAY_METHODS.find(m => m.id === raw || m.name.toLowerCase() === low);
     if (direct) return direct;
-    if (low.includes('т-банк') || low.includes('tbank') || low.includes('тиньк')) return PAY_METHODS.find(m => m.id === 'link_tbank') || PAY_METHODS[0];
-    if (low.includes('втб') || low.includes('vtb')) return PAY_METHODS.find(m => m.id === 'vtb') || PAY_METHODS[1];
-    if (low.includes('ozon') || low.includes('озон')) return PAY_METHODS.find(m => m.id === 'ozon') || PAY_METHODS[2];
+    if (low.includes('втб') || low.includes('vtb')) return PAY_METHODS.find(m => m.id === 'vtb') || PAY_METHODS[0];
+    if (low.includes('т-банк') || low.includes('tbank') || low.includes('тиньк')) return PAY_METHODS.find(m => m.id === 'link_tbank') || PAY_METHODS[1];
+    if (low.includes('сбер') || low.includes('sber')) return PAY_METHODS.find(m => m.id === 'sber') || PAY_METHODS[2];
     if (low.includes('псб') || low.includes('psb')) return PAY_METHODS.find(m => m.id === 'psb') || PAY_METHODS[3];
-    if (low.includes('альф') || low.includes('alfa')) return PAY_METHODS.find(m => m.id === 'alfa') || PAY_METHODS[4];
-    if (low.includes('юмо') || low.includes('юмани') || low.includes('yoomoney') || low.includes('ym')) return PAY_METHODS.find(m => m.id === 'yoomoney') || PAY_METHODS[5];
+    if (low.includes('телефон') || low.includes('phone_sbp') || low.includes('по номеру')) return PAY_METHODS.find(m => m.id === 'phone_sbp') || PAY_METHODS[4];
+    if (low.includes('друг') || low.includes('other') || low.includes('сбп') || low.includes('sbp')) return PAY_METHODS.find(m => m.id === 'other_banks') || PAY_METHODS[5];
     if (low.includes('крипт') || low.includes('usdt') || low.includes('crypto') || low.includes('trx')) return PAY_METHODS.find(m => m.id === 'crypto') || PAY_METHODS[6];
     return PAY_METHODS[0];
   }
@@ -5344,6 +5429,9 @@
 
   function resolveBankVisualByLabel(label) {
     const low = String(label || '').toLowerCase();
+    if (low.includes('сбер') || low.includes('sber')) return { img: '22', name: 'СБЕР' };
+    if (low.includes('телефон') || low.includes('по номеру')) return { img: '25', name: 'Перевод по номеру телефона' };
+    if (low.includes('друг') || low.includes('other') || low.includes('сбп') || low.includes('sbp')) return { img: '21', name: 'Другие банки' };
     if (low.includes('ozon') || low.includes('озон')) return { img: '22', name: 'OZON Банк' };
     if (low.includes('альф') || low.includes('alfa')) return { img: '23', name: 'Альфа-Банк' };
     if (low.includes('псб') || low.includes('psb')) return { img: '24', name: 'ПСБ' };
@@ -5578,7 +5666,7 @@
 
   let depState = {
     step: 1,
-    methodId: 'link_tbank',
+    methodId: 'vtb',
     amount: 500,
     uniqueOffset: rollPayOffset(),
     useUniqueOffset: true,
@@ -5638,7 +5726,7 @@
 
   function openDepositModal(preselectBonusId) {
     if (!requireAuth('Пополнение')) return;
-    depState.methodId = 'link_tbank';
+    depState.methodId = 'vtb';
     depState.uniqueOffset = rollPayOffset();
     depState.useUniqueOffset = true;
     depState.step = 1;
@@ -5928,13 +6016,10 @@
       });
       saveState();
 
-      if (titleEl) titleEl.textContent = 'Ожидание перевода';
+      if (titleEl) titleEl.textContent = 'Переход к оплате';
       if (bodyEl) bodyEl.innerHTML = renderDepositWaitHTML({ payAmt, orderId: finalOrderId, payUrl, searching: false });
 
-      const opened = window.open(payUrl, '_blank', 'noopener,noreferrer');
-      if (!opened) {
-        window.location.href = payUrl;
-      }
+      window.location.assign(payUrl);
       if (typeof refreshUserFromServer === 'function') {
         setTimeout(() => refreshUserFromServer(), 3500);
       }
@@ -6065,6 +6150,16 @@
       </div>
       ${depState.appliedPromoCode ? `<div style="font-size:11.5px;color:#4ade80;text-align:center;margin:-4px 0 8px;">Промокод <b>${depState.appliedPromoCode}</b> активен: <b>+${depState.appliedPromoPct}%</b> к депозиту</div>` : ''}
       ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ₽ на бонусный счёт</div>` : ''}
+
+      <div style="margin:0 0 11px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,rgba(14,116,144,0.22),rgba(139,92,246,0.18));border:1px solid rgba(56,189,248,0.65);box-shadow:0 0 16px rgba(56,189,248,0.22),inset 0 0 10px rgba(56,189,248,0.12);font-size:11.5px;line-height:1.4;color:#e0f2fe;">
+        <div style="display:flex;align-items:center;gap:7px;">
+          <span style="color:#38bdf8;font-size:14px;flex-shrink:0;">⚡</span>
+          <div>
+            <strong style="color:#7dd3fc;display:block;font-size:12px;">Возможна комиссия платёжной системы</strong>
+            <span style="color:#cbd5e1;">Размер комиссии зависит от вашего банка и платёжного шлюза, а не от ONEX.</span>
+          </div>
+        </div>
+      </div>
 
       <button type="button" class="hero-btn gold-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Перейти к оплате ${payAmt} ${m.unit}</button>
     `;
@@ -6781,12 +6876,13 @@
         <p>• Делайте регулярные перерывы и следите за временем сессии.<br>• Не играйте в состоянии усталости или сильных эмоций.<br>• Используйте лимит ставки и при необходимости обратитесь в поддержку для блокировки аккаунта.</p>
       `
     },
-    bugs_exploits: {
-      title: 'Баги и лазейки',
+    bonus_abuse: {
+      title: 'Абьюз бонусов и санкции',
       html: () => `
-        <h4>Аннулирование выигрышей при багах и лазейках</h4>
-        <p>Мы вправе аннулировать вам выигрыш из-за нахождения багов. Если вы используете лазейки, выигрыш будет аннулирован полностью, а возвращён только начальный депозит.</p>
-        <p style="margin-top:10px;">Спасибо за понимание — это связано с тем, что мы только открылись.</p>
+        <h4>Что считается злоупотреблением (абьюзом) бонусов</h4>
+        <p>• Создание мультиаккаунтов (нескольких профилей одним лицом или с одного устройства/IP) для повторного получения приветственных бонусов, промокодов, ключей или реферальных начислений.<br>• Сговор между игроками, перелив баланса, а также использование стратегий с минимальным риском исключительно ради прокрутки вейджера.<br>• Сокрытие бонусных раундов и отложенная активация наград после обнуления баланса.</p>
+        <h4>Меры и наказание за нарушения</h4>
+        <p>При выявлении абьюза бонусной системы администрация ONEX вправе:<br>• <b>Аннулировать все бонусные средства</b> и выигрыши, полученные с их использованием;<br>• <b>Заблокировать аккаунт</b> (и связанные дублирующие профили) без возможности восстановления;<br>• При реферальном абьюзе — списать незаконно начисленный партнёрский доход и отключить реферальную программу.</p>
       `
     },
     privacy: {
