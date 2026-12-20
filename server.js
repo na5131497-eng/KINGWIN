@@ -128,11 +128,126 @@ const UNIFIED_GAME_BRIDGE_SCRIPT = `<script>
 })();
 </script>`;
 
-const GAME_HTML_FILES = new Set([
-  'crash.html', 'miner.html', 'tower.html', 'keno.html', 'coinflip.html',
-  'dice.html', 'plinko.html', 'grimoire-eclipse (4).html', 'onextime.html',
-  'pay.html', 'cases.html', 'wheel.html', 'roulette.html', 'jackpot.html', 'ether_forge.html'
-]);
+const ADMIN_PANEL_SLUG = String(process.env.ADMIN_PANEL_SLUG || '').trim().replace(/^\/+|\/+$/g, '');
+const URL_SEAL_KEY = crypto
+  .createHash('sha256')
+  .update(String(process.env.URL_SEAL_SECRET || process.env.ADMIN_SECRET || 'onex-default-seal'))
+  .digest();
+
+function sealQuery(payload) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', URL_SEAL_KEY, iv);
+  const enc = Buffer.concat([cipher.update(JSON.stringify(payload || {}), 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return Buffer.concat([iv, tag, enc]).toString('base64url');
+}
+
+function unsealQuery(token) {
+  try {
+    const buf = Buffer.from(String(token || ''), 'base64url');
+    if (buf.length < 29) return null;
+    const iv = buf.subarray(0, 12);
+    const tag = buf.subarray(12, 28);
+    const enc = buf.subarray(28);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', URL_SEAL_KEY, iv);
+    decipher.setAuthTag(tag);
+    const out = Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
+    return JSON.parse(out);
+  } catch (_) {
+    return null;
+  }
+}
+
+
+const GAME_SLUGS = {
+  'crash': 'crash.html',
+  'miner': 'miner.html',
+  'tower': 'tower.html',
+  'keno': 'keno.html',
+  'coinflip': 'coinflip.html',
+  'dice': 'dice.html',
+  'plinko': 'plinko.html',
+  'grimoire': 'grimoire-eclipse (4).html',
+  'onextime': 'onextime.html',
+  'pay': 'pay.html',
+  'cases': 'cases.html',
+  'wheel': 'wheel.html',
+  'roulette': 'roulette.html',
+  'jackpot': 'jackpot.html',
+  'ether_forge': 'ether_forge.html'
+};
+const GAME_HTML_FILES = new Set(Object.values(GAME_SLUGS));
+
+function sealGameSlug(gameKey) {
+  return sealQuery({ g: String(gameKey || ''), ts: Date.now() });
+}
+
+function unsealGameSlug(token) {
+  const data = unsealQuery(token);
+  if (!data || !data.g) return null;
+  const file = GAME_SLUGS[String(data.g)];
+  return file ? { key: String(data.g), file } : null;
+}
+
+function renderSealedGameHtml(baseName, res) {
+  const fullPath = path.join(__dirname, baseName);
+  if (!fs.existsSync(fullPath)) return false;
+  let html = fs.readFileSync(fullPath, 'utf8');
+  if (!html.includes('function readUnifiedToken()')) {
+    if (html.includes('<head>')) html = html.replace('<head>', '<head>\n' + UNIFIED_GAME_BRIDGE_SCRIPT);
+    else if (/<head[^>]*>/.test(html)) html = html.replace(/<head[^>]*>/, m => m + '\n' + UNIFIED_GAME_BRIDGE_SCRIPT);
+    else html = UNIFIED_GAME_BRIDGE_SCRIPT + '\n' + html;
+  }
+  html = html.replace(
+    /async function loadMe\(\)\s*\{\s*const tok = getSessionToken\(\);\s*if \(!tok\) return;/g,
+    'async function loadMe() { const tok = getSessionToken();'
+  );
+  html = html.replace(
+    /if \(!tok\) \{\s*showToast\('Сначала войдите в аккаунт на главной странице', 'err'\);\s*return( null)?;\s*\}/g,
+    '/* session checked via cookie */'
+  );
+  if (baseName === 'grimoire-eclipse (4).html') {
+    html = html.replace(
+      'p6=[`onex_user`,`onex_auth`,`onex_session`,`onex_state`,`currentUser`,`user`,`auth`]',
+      'p6=[`onex_state_v3`,`onex_user`,`onex_auth`,`onex_session`,`onex_state`,`currentUser`,`user`,`auth`]'
+    );
+    html = html.replace(
+      'async function nb(){let e=w6();if(!e)return{ok:!1,status:401,error:`Требуется авторизация на сервере`,balance:0};try{let t=await fetch(E6(`/api/me`),{method:`GET`,cache:`no-store`,headers:{"x-session-token":e}})',
+      'async function nb(){let e=w6();try{let t=await fetch(E6(`/api/me`),{method:`GET`,cache:`no-store`,credentials:`same-origin`,headers:e?{"x-session-token":e}:{}})'
+    );
+    html = html.replace(
+      'async function ib(e){let t=w6();if(!t)return{ok:!1,status:401,error:`Войдите в аккаунт ONEX, чтобы делать ставки`};',
+      'async function ib(e){let t=w6();'
+    );
+    html = html.replace(
+      'async function ab(e,t,n){let r=w6();if(!r)return{ok:!1,status:401,error:`Сессия не найдена`};',
+      'async function ab(e,t,n){let r=w6();'
+    );
+  }
+  if (baseName === 'plinko.html') {
+    html = html.replace(
+      /if \(!state\.serverToken\) \{\s*state\.serverUser = null;[\s\S]*?return false;\s*\}/,
+      '/* allow cookie-based /api/me session restore */'
+    );
+  }
+  if (baseName === 'pay.html') {
+    html = html.replace(/https?:\/\/[a-z0-9-]+\.onrender\.com/gi, 'https://onexplay.site');
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(html);
+  return true;
+}
+
+app.get('/g/:token', (req, res) => {
+  try {
+    const resolved = unsealGameSlug(req.params.token);
+    if (!resolved) return res.status(404).send('Not found');
+    if (!renderSealedGameHtml(resolved.file, res)) return res.status(404).send('Not found');
+  } catch (err) {
+    return res.status(404).send('Not found');
+  }
+});
 
 app.use((req, res, next) => {
   if (req.method !== 'GET') return next();
@@ -140,57 +255,27 @@ app.use((req, res, next) => {
   try { reqPath = decodeURIComponent(req.path || ''); } catch (_) { return next(); }
   const baseName = path.basename(reqPath);
   if (!GAME_HTML_FILES.has(baseName)) return next();
-  const fullPath = path.join(__dirname, baseName);
-  if (!fs.existsSync(fullPath)) return next();
-  try {
-    let html = fs.readFileSync(fullPath, 'utf8');
-    if (!html.includes('function readUnifiedToken()')) {
-      if (html.includes('<head>')) html = html.replace('<head>', '<head>\n' + UNIFIED_GAME_BRIDGE_SCRIPT);
-      else if (/<head[^>]*>/.test(html)) html = html.replace(/<head[^>]*>/, m => m + '\n' + UNIFIED_GAME_BRIDGE_SCRIPT);
-      else html = UNIFIED_GAME_BRIDGE_SCRIPT + '\n' + html;
-    }
-    // Авто-восстановление сессии по cookie onex_session для всех игр (убирает повторный запрос входа)
-    html = html.replace(
-      /async function loadMe\(\)\s*\{\s*const tok = getSessionToken\(\);\s*if \(!tok\) return;/g,
-      'async function loadMe() { const tok = getSessionToken();'
-    );
-    html = html.replace(
-      /if \(!tok\) \{\s*showToast\('Сначала войдите в аккаунт на главной странице', 'err'\);\s*return( null)?;\s*\}/g,
-      '/* session checked via cookie */'
-    );
-    if (baseName === 'grimoire-eclipse (4).html') {
-      html = html.replace(
-        'p6=[`onex_user`,`onex_auth`,`onex_session`,`onex_state`,`currentUser`,`user`,`auth`]',
-        'p6=[`onex_state_v3`,`onex_user`,`onex_auth`,`onex_session`,`onex_state`,`currentUser`,`user`,`auth`]'
-      );
-      html = html.replace(
-        'async function nb(){let e=w6();if(!e)return{ok:!1,status:401,error:`Требуется авторизация на сервере`,balance:0};try{let t=await fetch(E6(`/api/me`),{method:`GET`,cache:`no-store`,headers:{"x-session-token":e}})',
-        'async function nb(){let e=w6();try{let t=await fetch(E6(`/api/me`),{method:`GET`,cache:`no-store`,credentials:`same-origin`,headers:e?{"x-session-token":e}:{}})'
-      );
-      html = html.replace(
-        'async function ib(e){let t=w6();if(!t)return{ok:!1,status:401,error:`Войдите в аккаунт ONEX, чтобы делать ставки`};',
-        'async function ib(e){let t=w6();'
-      );
-      html = html.replace(
-        'async function ab(e,t,n){let r=w6();if(!r)return{ok:!1,status:401,error:`Сессия не найдена`};',
-        'async function ab(e,t,n){let r=w6();'
-      );
-    }
-    if (baseName === 'plinko.html') {
-      html = html.replace(
-        /if \(!state\.serverToken\) \{\s*state\.serverUser = null;[\s\S]*?return false;\s*\}/,
-        '/* allow cookie-based /api/me session restore */'
-      );
-    }
-    if (baseName === 'pay.html') {
-      html = html.replace(/https?:\/\/[a-z0-9-]+\.onrender\.com/gi, 'https://onexplay.site');
-    }
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.status(404).send('Not found');
+});
+
+app.get(['/index.html', '/admin.html'], (req, res) => {
+  return res.status(404).send('Not found');
+});
+
+if (ADMIN_PANEL_SLUG) {
+  app.get(`/${ADMIN_PANEL_SLUG}`, (req, res) => {
+    const adminPath = path.join(__dirname, 'admin.html');
+    if (!fs.existsSync(adminPath)) return res.status(404).send('Not found');
     res.setHeader('Cache-Control', 'no-store');
-    return res.send(html);
-  } catch (err) {
-    return next();
+    return res.sendFile(adminPath);
+  });
+}
+
+app.use((req, res, next) => {
+  if (req.method === 'GET' && req.query && req.query.ss) {
+    req.sealedQuery = unsealQuery(req.query.ss);
   }
+  next();
 });
 
 app.use(express.static(__dirname, { index: false }));
@@ -287,7 +372,6 @@ function normalizeBankName(method, bankName) {
   const low = raw.toLowerCase();
   if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт') || low.includes('crypto') || low.includes('trx')) return 'Криптовалюта';
   if (low.includes('т-банк') || low.includes('tbank') || low.includes('t-bank') || low.includes('тиньк')) return 'Т-Банк';
-  if (low.includes('сбер') || low.includes('sber')) return 'СБЕР';
   if (low.includes('псб') || low.includes('psb')) return 'ПСБ';
   if (low.includes('телефон') || low.includes('по номеру') || low.includes('phone_sbp')) return 'Перевод по номеру телефона';
   if (low.includes('друг') || low.includes('other_banks')) return 'Другие банки';
@@ -1492,6 +1576,13 @@ app.get('/api/referrals/info', requireUser, async (req, res) => {
 });
 
 // Единый эндпоинт баланса для любых мини-игр
+app.get('/api/game-link', requireUser, (req, res) => {
+  const key = String((req.query && req.query.game) || '').trim().toLowerCase();
+  if (!GAME_SLUGS[key]) return res.status(404).json({ ok: false, error: 'Игра не найдена' });
+  const tok = sealGameSlug(key);
+  res.json({ ok: true, url: `/g/${tok}` });
+});
+
 app.get('/api/balance', requireUser, (req, res) => {
   const u = req.user;
   const realBalance = Number(u.real_balance || 0);
@@ -6468,6 +6559,12 @@ function sendSafeIndexHtml(req, res) {
     return res.sendFile(indexPath);
   }
 }
+
+app.get('/api/seal-url', requireAdmin, (req, res) => {
+  const payload = Object.assign({ ts: Date.now() }, (req.query || {}));
+  delete payload.token;
+  res.json({ ok: true, ss: sealQuery(payload) });
+});
 
 app.get('/', sendSafeIndexHtml);
 app.get('/index.html', sendSafeIndexHtml);
