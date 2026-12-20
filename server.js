@@ -6197,11 +6197,20 @@ async function handleCreateCactusPayment(req, res) {
     let payUrl = '';
 
     for (const tryMethod of methodsToTry) {
+      const returnUrl = `${SITE_BASE_URL}/?payment=success&orderId=${encodeURIComponent(orderId)}`;
+      const failUrl = `${SITE_BASE_URL}/?payment=fail&orderId=${encodeURIComponent(orderId)}`;
+      const webhookUrl = `${SITE_BASE_URL}/api/webhook/cactus`;
       const cactusPayload = {
         token: CACTUSPAY_TOKEN,
         order_id: orderId,
         amount: +amount.toFixed(2),
-        description: `Пополнение ONEX (${bankLabel}) #${orderId}`
+        description: `Пополнение ONEX (${bankLabel}) #${orderId}`,
+        redirect_url: returnUrl,
+        success_url: returnUrl,
+        return_url: returnUrl,
+        fail_url: failUrl,
+        callback_url: webhookUrl,
+        webhook_url: webhookUrl
       };
       if (tryMethod) cactusPayload.method = tryMethod;
       if (clientIp && clientIp !== '::1' && clientIp !== '127.0.0.1') cactusPayload.user_ip = clientIp;
