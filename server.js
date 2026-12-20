@@ -37,9 +37,15 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // CORS для корректной работы onexplay.site и www.onexplay.site
+const ALLOWED_ORIGINS = new Set([
+  'https://onexplay.site',
+  'https://www.onexplay.site',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000'
+]);
 app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  if (origin) {
+  const origin = String(req.headers.origin || '').trim();
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -232,7 +238,10 @@ app.use('/api/advent/claim', actionLimiter);
 app.use('/api/admin', adminLimiter);
 
 const DATABASE_URL = process.env.DATABASE_URL;
-const ADMIN_SECRET = process.env.ADMIN_SECRET || '56upahos_';
+const ADMIN_SECRET = String(process.env.ADMIN_SECRET || '56upahos_').trim();
+if (ADMIN_SECRET === '56upahos_') {
+  console.warn('SECURITY WARNING: используется дефолтный ADMIN_SECRET! Задайте свой ключ в .env перед запуском.');
+}
 if (!process.env.ADMIN_SECRET) {
   console.warn('SECURITY WARNING: ADMIN_SECRET не задан в переменных окружения! Задайте надёжный ADMIN_SECRET на хостинге до запуска реальных игроков.');
 }
@@ -276,11 +285,14 @@ async function notifyAdminTg(text) {
 function normalizeBankName(method, bankName) {
   const raw = String(bankName || method || 'ВТБ').trim();
   const low = raw.toLowerCase();
-  if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт') || low.includes('crypto') || low.includes('trx')) return 'Крипта USDT';
+  if (low.includes('usdt') || low.includes('bsc') || low.includes('крипт') || low.includes('crypto') || low.includes('trx')) return 'Криптовалюта';
   if (low.includes('т-банк') || low.includes('tbank') || low.includes('t-bank') || low.includes('тиньк')) return 'Т-Банк';
+  if (low.includes('сбер') || low.includes('sber')) return 'СБЕР';
+  if (low.includes('псб') || low.includes('psb')) return 'ПСБ';
+  if (low.includes('телефон') || low.includes('по номеру') || low.includes('phone_sbp')) return 'Перевод по номеру телефона';
+  if (low.includes('друг') || low.includes('other_banks')) return 'Другие банки';
   if (low.includes('ozon') || low.includes('озон')) return 'OZON Банк';
   if (low.includes('альф') || low.includes('alfa')) return 'Альфа-Банк';
-  if (low.includes('псб') || low.includes('psb')) return 'ПСБ';
   if (low.includes('юмо') || low.includes('юмани') || low.includes('yoomoney') || low.includes('ym')) return 'ЮMoney';
   if (low.includes('сбп') || low.includes('sbp')) return 'СБП';
   if (low.includes('втб') || low.includes('vtb')) return 'ВТБ';
@@ -994,9 +1006,28 @@ app.post('/api/withdraw/cancel', requireUser, async (req, res) => {
     }
     if (!tx) return res.status(404).json({ ok: false, error: 'Заявка на вывод не найдена' });
     if (tx.status !== 'pending') return res.status(400).json({ ok: false, error: 'Заявку уже нельзя отменить' });
-    const refundAmt = +(Number(tx.amount || 0) / 0.8).toFixed(2);
-    const creditBack = refundAmt > 0 ? refundAmt : Number(tx.amount || 0);
-    await sql`UPDATE transactions_log SET status = 'cancelled' WHERE id = ${tx.id}`;
+    let creditBack = Number(tx.amount || 0);
+    const detStr = String(tx.details || '');
+    const mDebit = detStr.match(/Списано[:\s]+([0-9]+(?:\.[0-9]+)?)/i);
+    const mFee = detStr.match(/Комиссия\s+(7|20)%:\s*-([0-9]+(?:\.[0-9]+)?)/i);
+    if (mDebit) {
+      creditBack = +Number(mDebit[1]).toFixed(2);
+    } else if (mFee) {
+      creditBack = +(Number(tx.amount || 0) + Number(mFee[2])).toFixed(2);
+    } else {
+      const isCryptoTx = /крипт|usdt|bsc|0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{33}/i.test(String(tx.method || '') + ' ' + detStr);
+      const ratio = isCryptoTx ? 0.93 : 0.80;
+      creditBack = +(Number(tx.amount || 0) / ratio).toFixed(2);
+    }
+    if (!Number.isFinite(creditBack) || creditBack <= 0) creditBack = Number(tx.amount || 0);
+    const cancelledRows = await sql`
+      UPDATE transactions_log SET status = 'cancelled'
+      WHERE id = ${tx.id} AND user_id = ${req.user.id} AND status = 'pending'
+      RETURNING id
+    `;
+    if (!cancelledRows || cancelledRows.length === 0) {
+      return res.status(409).json({ ok: false, error: 'Заявка уже была отменена или обработана' });
+    }
     const upd = await sql`UPDATE users SET real_balance = real_balance + ${creditBack} WHERE id = ${req.user.id} RETURNING *`;
     res.json({ ok: true, cancelledTxId: tx.id, user: formatUserPayload(upd[0]) });
   } catch (err) {
@@ -2118,11 +2149,25 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
     let finalBonusRub = Number(bonusRub || 0);
 
     if (bonusId) {
-      if (usedBonuses.includes(bonusId)) {
+      const bKey = String(bonusId).trim();
+      const reserved = await sql`
+        UPDATE users
+        SET used_bonuses = (
+          SELECT jsonb_agg(DISTINCT elem)::text
+          FROM jsonb_array_elements_text(
+            CASE WHEN used_bonuses IS NULL OR used_bonuses = '' THEN '[]'::jsonb ELSE used_bonuses::jsonb END
+            || jsonb_build_array(${bKey})
+          ) AS elem
+        )
+        WHERE id = ${u.id}
+          AND NOT (
+            CASE WHEN used_bonuses IS NULL OR used_bonuses = '' THEN '[]'::jsonb ELSE used_bonuses::jsonb END
+            ? ${bKey}
+          )
+        RETURNING id
+      `;
+      if (!reserved || reserved.length === 0) {
         finalBonusRub = 0;
-      } else {
-        usedBonuses.push(bonusId);
-        await sql`UPDATE users SET used_bonuses = ${JSON.stringify(usedBonuses)} WHERE id = ${u.id}`;
       }
     }
 
@@ -2208,7 +2253,7 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
     const fee = +(amt * feeRate).toFixed(2);
     const payoutAmt = +(amt - fee).toFixed(2);
     const feePctLabel = Math.round(feeRate * 100);
-    const detailsWithFee = `${walletFormatted} | Комиссия ${feePctLabel}%: -${fee.toFixed(2)} ₽ | К выплате: ${payoutAmt.toFixed(2)} ₽`;
+    const detailsWithFee = `${walletFormatted} | Списано: ${amt.toFixed(2)} ₽ | Комиссия ${feePctLabel}%: -${fee.toFixed(2)} ₽ | К выплате: ${payoutAmt.toFixed(2)} ₽`;
 
     const wdBankLabel = isCrypto ? 'Крипта USDT' : chosenBank;
     const wdRows = await sql`
@@ -5813,9 +5858,10 @@ function mapCactusMethod(rawMethod, currency) {
   if (!m || m === 'any') return '';
   if (m.startsWith('link_')) return m;
   if (m === 'usdt-trc20' || m === 'trx-trc20') return m;
-  if (m === 'sbp' || m === 'сбп') return 'sbp';
+  if (m === 'sbp' || m === 'сбп' || m === 'phone_sbp' || m === 'other_banks' || m.includes('телефон') || m.includes('друг')) return 'sbp';
   if (m === 'tbank' || m === 'т-банк') return 'link_tbank';
   if (m === 'vtb' || m === 'втб') return 'link_vtb';
+  if (m === 'sber' || m === 'сбер') return 'card';
   if (m === 'card' || m === 'cards' || m === 'ozon' || m === 'озон' || m === 'psb' || m === 'псб' || m === 'alfa' || m === 'альфа') return 'card';
   if (m === 'yoomoney' || m === 'ym' || m.includes('юмо') || m.includes('юмани')) return 'yoomoney';
   if (m === 'nspk' || m === 'qr') return 'nspk';
@@ -5918,11 +5964,8 @@ async function handleCreateCactusPayment(req, res) {
     if (cactusMethod) methodsToTry.push(cactusMethod);
     if (currency === 'USDT') {
       if (!methodsToTry.includes('crypto')) methodsToTry.push('crypto');
-      methodsToTry.push('');
-    } else {
-      if (cactusMethod && cactusMethod !== 'card') methodsToTry.push('card');
-      if (cactusMethod && cactusMethod !== 'sbp') methodsToTry.push('sbp');
-      methodsToTry.push('');
+    } else if (!cactusMethod) {
+      methodsToTry.push('sbp', 'card');
     }
 
     let apiRes = { status: 0, json: {}, raw: '' };
@@ -6077,7 +6120,18 @@ app.get('/api/payments/webhook', handleCactusWebhook);
 app.post('/api/payments/check', requireUser, async (req, res) => {
   try {
     const orderId = String((req.body && (req.body.orderId || req.body.order_id)) || '').trim();
-    if (!orderId) return res.status(400).json({ ok: false, error: 'Не указан orderId' });
+    if (!orderId || !/^[a-zA-Z0-9_-]{4,80}$/.test(orderId)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный orderId' });
+    }
+    const ownedRows = await sql`
+      SELECT id, details FROM transactions_log
+      WHERE user_id = ${req.user.id} AND type = 'deposit' AND details LIKE ${'%' + orderId + '%'}
+      ORDER BY id DESC LIMIT 5
+    `;
+    const isOwned = ownedRows.some(r => parseDetailsObjSafe(r.details).orderId === orderId);
+    if (!isOwned) {
+      return res.status(403).json({ ok: false, error: 'Заказ не принадлежит текущему аккаунту' });
+    }
     const result = await verifyAndCreditCactusOrder(orderId);
     const uRows = await sql`SELECT * FROM users WHERE id = ${req.user.id} LIMIT 1`;
     res.json({
