@@ -1290,7 +1290,7 @@ app.post('/api/auth/verify-register', async (req, res) => {
     `;
     const user = created[0];
     if (cleanRef && cleanRef !== user.id) {
-      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +15 ₽ бонус (x10) и +1 осколок руны.');
+      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 100 ₽ (или 2$) вы получите +15 ₽ бонус (x10) и +1 осколок руны.');
     }
     await persistSession(user.id, token, res, req);
     await pushUserNotification(user.id, 'Добро пожаловать в ONEX', 'Аккаунт создан! Заберите подарок дня в 7-дневном Адвенте.');
@@ -1350,7 +1350,7 @@ app.post('/api/auth/register-direct', async (req, res) => {
     const user = created[0];
     await persistSession(user.id, token, res, req);
     if (cleanRef && cleanRef !== user.id) {
-      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 50 ₽ (или 2$) вы получите +15 ₽ бонус (x10) и +1 осколок руны.');
+      await pushUserNotification(user.id, 'Подарок по реф-ссылке', 'Вы зарегистрированы по приглашению! После первого пополнения от 100 ₽ (или 2$) вы получите +15 ₽ бонус (x10) и +1 осколок руны.');
     }
     await pushUserNotification(user.id, 'Добро пожаловать в ONEX', 'Аккаунт создан! Заберите подарок дня в 7-дневном Адвенте.');
     res.json({ ok: true, user: formatUserPayload(user, true) });
@@ -3351,7 +3351,7 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
           'Депозит зачислен',
           `Пополнение на ${Number(tx.amount).toFixed(2)} ₽ (${tx.method}) одобрено. Начислено +${autoNinePctBonus.toFixed(2)} ₽ (9% бонус)${addSpins > 0 ? ` и +${addSpins} осколков рун` : ''}.`
         );
-        const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 50);
+        const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 100);
         if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef && Number(uUpd[0].referred_by) !== Number(tx.user_id)) {
           const refRows = await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
           if (refRows[0]) {
@@ -5946,7 +5946,7 @@ async function approveDepositByIdAtomic(txId, sourceLabel) {
     `Пополнение на ${Number(tx.amount).toFixed(2)} ${isUsdTx ? 'USDT' : '₽'} (${sourceLabel || tx.method}) успешно зачислено! Начислено +${autoNinePctBonus.toFixed(2)} ₽ (9% бонус)${addSpins > 0 ? ` и +${addSpins} осколков рун` : ''}.`
   );
 
-  const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 50);
+  const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 100);
   if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef && Number(uUpd[0].referred_by) !== Number(tx.user_id)) {
     const refRows = await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
     if (refRows[0]) {
