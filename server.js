@@ -1576,19 +1576,38 @@ app.post('/api/promo/redeem', requireUser, async (req, res) => {
       return res.json({ ok: true, isDepositPromo: true, code: cleanCode, percent: val, message: `Промокод ${cleanCode} даёт +${val}% к депозиту!` });
     }
 
+    if (!(val > 0)) {
+      return res.status(400).json({ ok: false, error: 'Некорректный номинал промокода' });
+    }
     used.push(cleanCode);
-    const bonusAdd = promo.type === 'bonus_rub' ? val : 0;
+    const realAdd = promo.type === 'real_rub' ? +val.toFixed(2) : 0;
+    const bonusAdd = promo.type === 'bonus_rub' ? +val.toFixed(2) : 0;
     const spinsAdd = promo.type === 'spins' ? Math.round(val) : 0;
+    const keysAdd = promo.type === 'chest_keys' ? Math.round(val) : 0;
+    const winterAdd = promo.type === 'winter_rune' ? Math.round(val) : 0;
+    if (!realAdd && !bonusAdd && !spinsAdd && !keysAdd && !winterAdd) {
+      return res.status(400).json({ ok: false, error: 'Неизвестный тип промокода' });
+    }
     await sql`UPDATE promocodes SET used_count = used_count + 1 WHERE id = ${promo.id}`;
     const updatedRows = await sql`
-      UPDATE users SET bonus_balance = bonus_balance + ${bonusAdd}, wager_required = wager_required + ${+(bonusAdd * 3).toFixed(2)}, spins = spins + ${spinsAdd}, used_promos = ${JSON.stringify(used)}
+      UPDATE users
+      SET real_balance = COALESCE(real_balance, 0) + ${realAdd},
+          bonus_balance = COALESCE(bonus_balance, 0) + ${bonusAdd},
+          wager_required = COALESCE(wager_required, 0) + ${+(bonusAdd * 3).toFixed(2)},
+          spins = COALESCE(spins, 0) + ${spinsAdd},
+          purchased_chest_keys = COALESCE(purchased_chest_keys, 0) + ${keysAdd},
+          rune_winter = COALESCE(rune_winter, 0) + ${winterAdd},
+          used_promos = ${JSON.stringify(used)}
       WHERE id = ${u.id} RETURNING *
     `;
-    const msg = promo.type === 'spins'
-      ? `Промокод ${cleanCode} активирован: +${spinsAdd} осколков рун!`
-      : `Промокод ${cleanCode} активирован: +${bonusAdd} ₽ на бонусный счёт!`;
+    let msg = `Промокод ${cleanCode} активирован!`;
+    if (realAdd > 0) msg = `Промокод ${cleanCode} активирован: +${realAdd.toFixed(2)} ₽ на реальный баланс!`;
+    else if (bonusAdd > 0) msg = `Промокод ${cleanCode} активирован: +${bonusAdd.toFixed(2)} ₽ на бонусный счёт!`;
+    else if (keysAdd > 0) msg = `Промокод ${cleanCode} активирован: +${keysAdd} ключей Зимнего сундука!`;
+    else if (winterAdd > 0) msg = `Промокод ${cleanCode} активирован: +${winterAdd} Зимних рун на 5-й столб Алтаря!`;
+    else if (spinsAdd > 0) msg = `Промокод ${cleanCode} активирован: +${spinsAdd} осколков рун!`;
     await pushUserNotification(u.id, 'Промокод активирован', msg);
-    res.json({ ok: true, bonusAdded: bonusAdd, spinsAdded: spinsAdd, message: msg, user: formatUserPayload(updatedRows[0]) });
+    res.json({ ok: true, realAdded: realAdd, bonusAdded: bonusAdd, spinsAdded: spinsAdd, keysAdded: keysAdd, winterAdded: winterAdd, message: msg, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка активации промокода' });
   }
@@ -3141,16 +3160,24 @@ app.get('/api/admin/overview', requireAdmin, async (req, res) => {
 
 app.post('/api/admin/balance', requireAdmin, async (req, res) => {
   try {
-    const { userId, realDelta, bonusDelta, spinsDelta, partnerPct } = req.body || {};
+    const { userId, realDelta, bonusDelta, spinsDelta, keysDelta, winterDelta, partnerPct } = req.body || {};
     const rows = await sql`SELECT * FROM users WHERE id = ${Number(userId)} LIMIT 1`;
     const u = rows[0];
     if (!u) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
     const nextReal = Math.max(0, +(Number(u.real_balance) + Number(realDelta || 0)).toFixed(2));
     const nextBonus = Math.max(0, +(Number(u.bonus_balance) + Number(bonusDelta || 0)).toFixed(2));
     const nextSpins = Math.max(0, Number(u.spins || 0) + parseInt(spinsDelta || 0, 10));
+    const nextKeys = Math.max(0, Number(u.purchased_chest_keys || 0) + parseInt(keysDelta || 0, 10));
+    const nextWinter = Math.max(0, Number(u.rune_winter || 0) + parseInt(winterDelta || 0, 10));
     const nextPartnerPct = (partnerPct !== undefined && partnerPct !== '') ? Math.max(0, Math.min(60, Number(partnerPct))) : Number(u.partner_pct || 0);
     const updatedRows = await sql`
-      UPDATE users SET real_balance = ${nextReal}, bonus_balance = ${nextBonus}, spins = ${nextSpins}, partner_pct = ${nextPartnerPct}
+      UPDATE users
+      SET real_balance = ${nextReal},
+          bonus_balance = ${nextBonus},
+          spins = ${nextSpins},
+          purchased_chest_keys = ${nextKeys},
+          rune_winter = ${nextWinter},
+          partner_pct = ${nextPartnerPct}
       WHERE id = ${Number(userId)} RETURNING *
     `;
     res.json({ ok: true, user: formatUserPayload(updatedRows[0]) });
@@ -4388,6 +4415,35 @@ app.get('/api/grimoire/config', async (req, res) => {
     res.json({ ok: true, rtp: отдача, отдача, cashboxBalance, maxWinMult: 100 });
   } catch (err) {
     res.json({ ok: true, rtp: 92, отдача: 92, cashboxBalance: 1000, maxWinMult: 100 });
+  }
+});
+
+app.post('/api/admin/slot-rtp', requireAdmin, async (req, res) => {
+  try {
+    const rtp = Number((req.body && (req.body.rtp ?? req.body.отдача)) || 92);
+    if (!ALLOWED_SLOT_RTPS.includes(rtp)) {
+      return res.status(400).json({ ok: false, error: 'Доступны только RTP: 88, 92 или 96' });
+    }
+    if (sql) {
+      await sql`
+        INSERT INTO app_settings (key, value) VALUES ('slot_grimoire_rtp', ${String(rtp)})
+        ON CONFLICT (key) DO UPDATE SET value = ${String(rtp)}
+      `;
+    }
+    res.json({ ok: true, rtp });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка сохранения RTP слота' });
+  }
+});
+
+app.post('/api/admin/promos/delete', requireAdmin, async (req, res) => {
+  try {
+    const id = Number((req.body && req.body.id) || 0);
+    if (!id) return res.status(400).json({ ok: false, error: 'Не указан id промокода' });
+    await sql`DELETE FROM promocodes WHERE id = ${id}`;
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка удаления промокода' });
   }
 });
 
