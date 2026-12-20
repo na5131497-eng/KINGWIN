@@ -317,6 +317,34 @@
       height: calc(100% - 8px);
       object-fit: contain;
     }
+    .tile-seal-sym {
+      position: absolute;
+      z-index: 4;
+      pointer-events: none;
+      line-height: 1;
+      font-weight: 900;
+      animation: popTile 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tile-seal-sym.safe-sym {
+      right: 5px;
+      bottom: 4px;
+      font-size: 13px;
+      color: #ecfdf5;
+      background: rgba(21, 128, 61, 0.92);
+      border: 1px solid #86efac;
+      border-radius: 6px;
+      padding: 1px 4px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+    }
+    .tile-seal-sym.trap-sym {
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      color: #fff1f2;
+      text-shadow: 0 0 12px rgba(239, 68, 68, 0.95), 0 2px 6px rgba(0, 0, 0, 0.95);
+    }
     @keyframes popTile {
       from { transform: scale(0.55); opacity: 0; }
       to { transform: scale(1); opacity: 1; }
@@ -579,14 +607,23 @@
     }
     .hist-head-row {
       display: grid;
-      grid-template-columns: 1.55fr 0.8fr 0.45fr 0.75fr 0.9fr;
+      grid-template-columns: minmax(0, 1.5fr) minmax(62px, 0.82fr) 46px minmax(58px, 0.72fr) minmax(76px, 0.92fr);
+      align-items: center;
+      gap: 6px;
       padding: 0 10px 4px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       color: var(--text-muted);
       text-transform: uppercase;
-      letter-spacing: 0.35px;
+      letter-spacing: 0.25px;
     }
+    .hist-head-row span {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hist-head-row span:nth-child(2) { text-align: left; }
     .hist-head-row span:nth-child(3) { text-align: center; }
     .hist-head-row span:nth-child(4) { text-align: center; }
     .hist-head-row span:nth-child(5) { text-align: right; }
@@ -599,7 +636,7 @@
     }
     .hist-row {
       display: grid;
-      grid-template-columns: 1.55fr 0.8fr 0.45fr 0.75fr 0.9fr;
+      grid-template-columns: minmax(0, 1.5fr) minmax(62px, 0.82fr) 46px minmax(58px, 0.72fr) minmax(76px, 0.92fr);
       align-items: center;
       gap: 6px;
       background: rgba(7, 13, 28, 0.78);
@@ -676,8 +713,8 @@
       .board-wrap { max-width: 400px; }
       .grid-5x5 { gap: 10px; }
       .hist-card { padding: 14px; border-radius: 18px; }
-      .hist-head-row { grid-template-columns: 1.75fr 0.85fr 0.45fr 0.8fr 0.95fr; padding: 0 14px 6px; }
-      .hist-row { grid-template-columns: 1.75fr 0.85fr 0.45fr 0.8fr 0.95fr; padding: 11px 14px; font-size: 13.5px; }
+      .hist-head-row { grid-template-columns: minmax(0, 1.75fr) minmax(74px, 0.85fr) 54px minmax(68px, 0.8fr) minmax(88px, 0.95fr); padding: 0 14px 6px; }
+      .hist-row { grid-template-columns: minmax(0, 1.75fr) minmax(74px, 0.85fr) 54px minmax(68px, 0.8fr) minmax(88px, 0.95fr); padding: 11px 14px; font-size: 13.5px; }
       .h-ava { width: 32px; height: 32px; }
       .h-rank-tag { font-size: 10.5px; padding: 2px 7px 2px 3px; }
       .h-rank-img { width: 17px; height: 17px; }
@@ -818,9 +855,7 @@
           </div>
 
           <div class="ladder-outer">
-            <button class="ladder-arrow" onclick="scrollLadder(-180)" aria-label="Влево">‹</button>
             <div class="ladder-track" id="ladderTrack"></div>
-            <button class="ladder-arrow" onclick="scrollLadder(180)" aria-label="Вправо">›</button>
           </div>
         </section>
 
@@ -1131,10 +1166,7 @@
       renderLadder();
     }
 
-    function scrollLadder(px) {
-      const tr = document.getElementById('ladderTrack');
-      if (tr) tr.scrollBy({ left: px, behavior: 'smooth' });
-    }
+
 
     function renderCounters() {
       const totalSafe = 25 - selectedTraps;
@@ -1176,10 +1208,10 @@
         let content = `<span class="tile-rune">${runes[i]}</span>`;
         if (isOpened) {
           cls += ' safe';
-          content = `<img src="miner_safe.jpg" data-base="miner_safe" onerror="tryNextExt(this)" alt="Руна" class="tile-art" />`;
+          content = `<img src="miner_safe.jpg" data-base="miner_safe" onerror="tryNextExt(this)" alt="Руна" class="tile-art" /><span class="tile-seal-sym safe-sym" aria-hidden="true">✦</span>`;
         } else if (isTrap) {
           cls += isHit ? ' trap trap-hit' : ' trap';
-          content = `<img src="miner_trap.jpg" data-base="miner_trap" onerror="tryNextExt(this)" alt="Печать" class="tile-art" />`;
+          content = `<img src="miner_trap.jpg" data-base="miner_trap" onerror="tryNextExt(this)" alt="Печать" class="tile-art" /><span class="tile-seal-sym trap-sym" aria-hidden="true">☠</span>`;
         } else if (!activeRound && trapCells.size > 0) {
           cls += ' dim';
         }
