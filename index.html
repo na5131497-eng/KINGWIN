@@ -5259,12 +5259,32 @@
     };
   }
 
+  const GAME_URL_TO_KEY = {
+    'crash.html': 'crash',
+    'miner.html': 'miner',
+    'tower.html': 'tower',
+    'keno.html': 'keno',
+    'coinflip.html': 'coinflip',
+    'dice.html': 'dice',
+    'plinko.html': 'plinko',
+    'grimoire-eclipse (4).html': 'grimoire',
+    'onextime.html': 'onextime'
+  };
+
   if (typeof enterGameGuarded !== 'function') {
-    window.enterGameGuarded = function enterGameGuarded(url, title) {
+    window.enterGameGuarded = async function enterGameGuarded(url, title) {
       if (!requireAuth(title || 'Игра')) return;
       try {
         localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Number(appState.realBalance || 0))));
       } catch (_) {}
+      const key = GAME_URL_TO_KEY[url];
+      if (key && appState.sessionToken && typeof apiCall === 'function') {
+        const res = await apiCall('/api/game-link?game=' + encodeURIComponent(key));
+        if (res && res.ok && res.url) {
+          window.location.href = res.url;
+          return;
+        }
+      }
       window.location.href = url;
     };
   }
