@@ -152,7 +152,9 @@ function unsealQuery(token) {
     const decipher = crypto.createDecipheriv('aes-256-gcm', URL_SEAL_KEY, iv);
     decipher.setAuthTag(tag);
     const out = Buffer.concat([decipher.update(enc), decipher.final()]).toString('utf8');
-    return JSON.parse(out);
+    const parsed = JSON.parse(out);
+    if (parsed && typeof parsed.ts === 'number' && (Date.now() - parsed.ts) > 30 * 60 * 1000) return null;
+    return parsed;
   } catch (_) {
     return null;
   }
@@ -277,6 +279,7 @@ app.use((req, res, next) => {
   }
   next();
 });
+
 
 app.use(express.static(__dirname, { index: false }));
 
@@ -6568,6 +6571,10 @@ app.get('/api/seal-url', requireAdmin, (req, res) => {
 
 app.get('/', sendSafeIndexHtml);
 app.get('/index.html', sendSafeIndexHtml);
+
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, db: Boolean(sql), ts: Date.now() });
+});
 
 const PORT = process.env.PORT || 3000;
 initDb()
