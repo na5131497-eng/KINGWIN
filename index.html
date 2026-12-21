@@ -1,4 +1,4 @@
-<!-- ONEX NY v10 -->
+<!-- ONEX NY v10 | index_v18.html -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -4104,7 +4104,21 @@
   .ref-st-pill.wait { background: rgba(245, 158, 11, 0.16); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); }
 
 </style>
-<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
+<script src="/_aistudio-iframe.js?v=b4dec409"></script><meta property="og:type" content="website">
+<meta property="og:site_name" content="ONEX">
+<meta property="og:url" content="https://onexplay.site/">
+<meta property="og:title" content="ONEX — +100% к депозиту и 1 ключ от зимнего кейса">
+<meta property="og:description" content="От 100 ₽ • +100% на счёт, турниры, Алтарь Рун и Зимний сундук.">
+<meta property="og:image" content="https://onexplay.site/ny_hero.jpg">
+<meta property="og:image:secure_url" content="https://onexplay.site/ny_hero.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ONEX — +100% к депозиту и 1 ключ от зимнего кейса">
+<meta name="twitter:description" content="От 100 ₽ • +100% на счёт, турниры, Алтарь Рун и Зимний сундук.">
+<meta name="twitter:image" content="https://onexplay.site/ny_hero.jpg">
+<meta name="description" content="ONEX — +100% к депозиту и 1 ключ от зимнего кейса. От 100 ₽, турниры, Алтарь Рун и Зимний сундук.">
+</head>
 <body>
 <div class="ny-snow-layer" id="nySnowLayer"></div>
 
@@ -5078,6 +5092,7 @@
     usedBonuses: [],
     personalOffers: [],
     usedPromos: [],
+    unlockedPromoBonuses: [],
     activeBonuses: [],
     lastCashbackDate: '',
     purchasedChestKeys: 0,
@@ -5939,7 +5954,8 @@
 
   function getAllSelectableBonuses() {
     const personal = Array.isArray(appState.personalOffers) ? appState.personalOffers : [];
-    const combined = [...personal, ...DEPOSIT_BONUSES, ...getClientDailyOffers()];
+    const promoList = Array.isArray(appState.unlockedPromoBonuses) ? appState.unlockedPromoBonuses : [];
+    const combined = [...promoList, ...personal, ...DEPOSIT_BONUSES, ...getClientDailyOffers()];
     return combined.filter(b => !appState.usedBonuses.includes(b.id));
   }
 
@@ -6004,7 +6020,11 @@
         }
       }
     }
-    if (depState.appliedPromoCode && depState.appliedPromoPct > 0) {
+    const selectedObj = depState.selectedBonusId
+      ? getAllSelectableBonuses().find(b => b.id === depState.selectedBonusId)
+      : null;
+    const promoAlreadyInCard = Boolean(depState.bonusToggle && selectedObj && selectedObj.isPromo);
+    if (depState.appliedPromoCode && depState.appliedPromoPct > 0 && !promoAlreadyInCard) {
       base += Math.round(amtRub * depState.appliedPromoPct / 100);
     }
     return base;
@@ -6027,9 +6047,32 @@
       return;
     }
     if (r.isDepositPromo) {
-      depState.appliedPromoCode = r.code || code;
-      depState.appliedPromoPct = Number(r.percent || 0);
-      showTopRightToast('Промокод применён', `+${depState.appliedPromoPct}% к этому пополнению!`);
+      const pCode = String(r.code || code).toUpperCase();
+      const pPct = Number(r.percent || 0);
+      const pId = 'promo_dep_' + pCode;
+      appState.unlockedPromoBonuses = Array.isArray(appState.unlockedPromoBonuses) ? appState.unlockedPromoBonuses : [];
+      const existing = appState.unlockedPromoBonuses.find(x => x.id === pId);
+      const cardObj = {
+        id: pId,
+        code: pCode,
+        title: `Промокод ${pCode}: +${pPct}%`,
+        short: `Мин. депозит ${Number(r.minDep || 100)} ₽ • Можно выбрать или отключить`,
+        percent: pPct,
+        minDep: Number(r.minDep || 100),
+        maxBonus: Number(r.maxBonus || 5000),
+        wager: r.wager || 'x1',
+        img: '16.jpg',
+        imgBase: '16',
+        badge: 'Промокод',
+        isPromo: true
+      };
+      if (!existing) appState.unlockedPromoBonuses.unshift(cardObj);
+      depState.appliedPromoCode = pCode;
+      depState.appliedPromoPct = pPct;
+      depState.selectedBonusId = pId;
+      depState.bonusToggle = true;
+      saveState();
+      showTopRightToast('Промокод добавлен в бонусы', `${pCode} (+${pPct}%) появился среди бонусов к пополнению`);
       refreshDepositView();
     } else {
       if (r.user) {
@@ -6047,8 +6090,13 @@
   }
 
   function clearDepositPromo() {
+    const prevCode = depState.appliedPromoCode;
     depState.appliedPromoCode = null;
     depState.appliedPromoPct = 0;
+    if (prevCode && depState.selectedBonusId === 'promo_dep_' + prevCode) {
+      const avail = getAllSelectableBonuses().filter(b => b.id !== 'promo_dep_' + prevCode);
+      depState.selectedBonusId = avail.length ? avail[0].id : null;
+    }
     refreshDepositView();
   }
 
@@ -6190,7 +6238,7 @@
           bankName: m.name,
           bonusRub,
           bonusId,
-          promoCode: depState.appliedPromoCode || '',
+          promoCode: (depState.bonusToggle && depState.selectedBonusId) ? (depState.appliedPromoCode || '') : '',
           player_id: pid,
           orderId,
           sessionToken: appState.sessionToken || ''
@@ -6314,6 +6362,10 @@
               ${depState.bonusToggle && depState.selectedBonusId === b.id ? '<span class="dep-selected-pill">Выбран</span>' : ''}
             </div>
           `).join('')}
+          <div class="dep-bonus-banner ${!depState.bonusToggle ? '' : 'off'}" onclick="depState.bonusToggle=false;depState.selectedBonusId=null;refreshDepositView();">
+            <div class="dep-bonus-banner-text"><strong>Без бонуса</strong><span>Пополнить без бонуса и промокода</span></div>
+            ${!depState.bonusToggle ? '<span class="dep-selected-pill">Выбран</span>' : ''}
+          </div>
         </div>
       ` : ''}
 
