@@ -191,6 +191,37 @@ function unsealGameSlug(token) {
   return file ? { key: String(data.g), file } : null;
 }
 
+const ONEX_FAVICON_TAGS = '<link rel="icon" href="/favicon.png?v=1"><link rel="shortcut icon" href="/favicon.ico"><link rel="apple-touch-icon" href="/favicon.png?v=1">';
+const ADMIN_FAVICON_TAGS = '<link rel="icon" href="/favicon-admin.png?v=1"><link rel="apple-touch-icon" href="/favicon-admin.png?v=1">';
+
+function injectFaviconTags(html, tags) {
+  let out = String(html || '');
+  out = out.replace(/<link[^>]*rel=["'](?:shortcut\s+)?icon["'][^>]*>/gi, '');
+  out = out.replace(/<link[^>]*rel=["']apple-touch-icon["'][^>]*>/gi, '');
+  if (out.includes('</head>')) return out.replace('</head>', tags + '\n</head>');
+  if (out.includes('<head>')) return out.replace('<head>', '<head>\n' + tags);
+  return tags + '\n' + out;
+}
+
+function sendIconFile(candidates, res) {
+  for (const name of candidates) {
+    const p = path.join(__dirname, name);
+    if (fs.existsSync(p)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      return res.sendFile(p);
+    }
+  }
+  return res.status(404).end();
+}
+
+app.get(['/favicon.ico', '/favicon.png'], (req, res) => {
+  return sendIconFile(['favicon.png', 'favicon.jpg', 'favicon.jpeg', 'favicon.webp', 'favicon.ico'], res);
+});
+
+app.get('/favicon-admin.png', (req, res) => {
+  return sendIconFile(['favicon-admin.png', 'favicon-admin.jpg', 'favicon-admin.jpeg', 'favicon-admin.webp'], res);
+});
+
 function renderSealedGameHtml(baseName, res) {
   const fullPath = path.join(__dirname, baseName);
   if (!fs.existsSync(fullPath)) return false;
@@ -235,6 +266,7 @@ function renderSealedGameHtml(baseName, res) {
   if (baseName === 'pay.html') {
     html = html.replace(/https?:\/\/[a-z0-9-]+\.onrender\.com/gi, 'https://onexplay.site');
   }
+  html = injectFaviconTags(html, ONEX_FAVICON_TAGS);
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.send(html);
@@ -268,8 +300,16 @@ if (ADMIN_PANEL_SLUG) {
   app.get(`/${ADMIN_PANEL_SLUG}`, (req, res) => {
     const adminPath = path.join(__dirname, 'admin.html');
     if (!fs.existsSync(adminPath)) return res.status(404).send('Not found');
-    res.setHeader('Cache-Control', 'no-store');
-    return res.sendFile(adminPath);
+    try {
+      let html = fs.readFileSync(adminPath, 'utf8');
+      html = injectFaviconTags(html, ADMIN_FAVICON_TAGS);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(html);
+    } catch (_) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.sendFile(adminPath);
+    }
   });
 }
 
@@ -6555,6 +6595,7 @@ function sendSafeIndexHtml(req, res) {
     // Убираем возможные старые ссылки на Render, чтобы сайт всегда общался с onexplay.site
     html = html.replace(/https?:\/\/[a-z0-9-]+\.onrender\.com/gi, SITE_BASE_URL);
     html = unlockOnexTimeInIndexHtml(html);
+    html = injectFaviconTags(html, ONEX_FAVICON_TAGS);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     return res.send(html);
