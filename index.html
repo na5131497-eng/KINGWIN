@@ -4355,10 +4355,17 @@
           <section class="section-box" id="slots-sec">
             <div class="section-header">
               <div class="section-title">Слоты</div>
-              <span class="excl-badge" style="margin-top:0;background:rgba(56,189,248,0.18);border-color:rgba(56,189,248,0.55);color:#bae6fd;">Скоро</span>
+              <button class="btn-all" onclick="scrollTrackBy('hzuraSlotsTrack', 240)">Далее ▸</button>
             </div>
-            <div class="swipe-row">
-              <div style="font-size:12px;color:var(--text-muted);padding:4px 0;">Новые слоты скоро появятся в этом разделе.</div>
+            <div style="padding:0 14px 10px;">
+              <input type="text" id="hzuraSearchInput" class="set-input" style="margin-bottom:0;padding:8px 12px;font-size:12.5px;" placeholder="Поиск слота (напр. Sweet Bonanza)..." oninput="debounceHzuraSearch(this.value)">
+            </div>
+            <div class="track-outer">
+              <button class="track-arrow prev" aria-label="Влево" onclick="scrollTrackBy('hzuraSlotsTrack', -240)">‹</button>
+              <div class="swipe-row" id="hzuraSlotsTrack">
+                <div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Загрузка слотов...</div>
+              </div>
+              <button class="track-arrow next" aria-label="Вправо" onclick="scrollTrackBy('hzuraSlotsTrack', 240)">›</button>
             </div>
           </section>
 
@@ -9192,6 +9199,55 @@
     loadReferralsInfoUI();
   };
 
+</script>
+
+<script>
+  // ===== HZURA SLOTS LOADER & LAUNCHER =====
+  let hzuraSearchTimer = null;
+  function debounceHzuraSearch(q) {
+    clearTimeout(hzuraSearchTimer);
+    hzuraSearchTimer = setTimeout(() => loadHzuraSlots(q), 400);
+  }
+
+  async function loadHzuraSlots(searchQuery) {
+    const track = document.getElementById('hzuraSlotsTrack');
+    if (!track) return;
+    const params = new URLSearchParams({ category: 'SLOT', limit: '30' });
+    if (searchQuery && String(searchQuery).trim()) {
+      params.set('search', String(searchQuery).trim());
+    }
+    const d = await apiCall('/api/hzura/games?' + params.toString());
+    if (!d || !d.ok || !Array.isArray(d.games) || !d.games.length) {
+      track.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Слоты не найдены.</div>';
+      return;
+    }
+    track.innerHTML = d.games.map(g => {
+      const thumb = (Array.isArray(g.images) && g.images[0] && g.images[0].url) ? g.images[0].url : '4.jpg';
+      const safeName = String(g.name || g.id).replace(/['"<>]/g, '');
+      return `<div class="game-card" onclick="launchHzuraSlot('${g.id}', '${safeName}')">
+        <img src="${thumb}" alt="${safeName}" loading="lazy">
+        <div class="game-card-top">${safeName}</div>
+      </div>`;
+    }).join('');
+  }
+
+  async function launchHzuraSlot(gameId, gameName) {
+    if (!requireAuth(gameName || 'Слоты')) return;
+    const isMobile = window.innerWidth <= 768;
+    showTopRightToast('Запуск слота', `Открываем «${gameName}»...`);
+    const r = await apiCall('/api/hzura/launch', {
+      gameId,
+      mode: 'real',
+      device: isMobile ? 'mobile' : 'desktop'
+    });
+    if (!r || !r.ok || !r.url) {
+      showTopRightToast('Ошибка запуска', (r && r.error) || 'Не удалось открыть слот', true);
+      return;
+    }
+    window.location.href = r.url;
+  }
+
+  loadHzuraSlots('');
 </script>
 </body>
 </html>
