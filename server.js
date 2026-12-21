@@ -1,4 +1,3 @@
-
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -34,7 +33,12 @@ const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, sendAdmi
 
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({
+  limit: '1mb',
+  verify: (req, res, buf) => {
+    req.rawBody = buf.toString('utf8');
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // CORS для корректной работы onexplay.site и www.onexplay.site
@@ -765,6 +769,20 @@ async function initDb() {
     )
   `;
   await sql`INSERT INTO app_settings (key, value) VALUES ('cashbox_balance', '0') ON CONFLICT (key) DO NOTHING`;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS hzura_transactions (
+      tx_id TEXT PRIMARY KEY,
+      ref_tx_id TEXT NOT NULL DEFAULT '',
+      user_id INTEGER NOT NULL,
+      operation TEXT NOT NULL,
+      amount_rub NUMERIC(12, 2) NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'USD',
+      balance_after TEXT NOT NULL DEFAULT '0.00',
+      status TEXT NOT NULL DEFAULT 'applied',
+      created_at TEXT NOT NULL
+    )
+  `;
 
   const existingPromos = await sql`SELECT COUNT(*)::int AS cnt FROM promocodes`;
   if (!existingPromos[0] || existingPromos[0].cnt === 0) {
@@ -6623,6 +6641,252 @@ app.get('/api/seal-url', requireAdmin, (req, res) => {
   const payload = Object.assign({ ts: Date.now() }, (req.query || {}));
   delete payload.token;
   res.json({ ok: true, ss: sealQuery(payload) });
+});
+
+
+// ===== HZURA CASINO API & SEAMLESS WALLET =====
+const HZURA_BASE_URL = String(process.env.HZURA_BASE_URL || 'https://api-int.hzura.com').replace(/\/+$/, '');
+const HZURA_API_KEY = String(process.env.HZURA_API_KEY || '').trim();
+const HZURA_CALLBACK_SECRET = String(process.env.HZURA_CALLBACK_SECRET || '').trim();
+const HZURA_CURRENCY = String(process.env.HZURA_CURRENCY || 'USD').trim().toUpperCase();
+const HZURA_USD_RATE = 74.67;
+
+function rubToHzura(rub, currency) {
+  const val = Number(rub || 0);
+  if (String(currency).toUpperCase() === 'USD') {
+    return Math.max(0, +(val / HZURA_USD_RATE).toFixed(2));
+  }
+  return Math.max(0, +val.toFixed(2));
+}
+
+function hzuraToRub(amount, currency) {
+  const val = Number(amount || 0);
+  if (String(currency).toUpperCase() === 'USD') {
+    return Math.max(0, +(val * HZURA_USD_RATE).toFixed(2));
+  }
+  return Math.max(0, +val.toFixed(2));
+}
+
+function isFromHzura(headers, rawBody, secret) {
+  const timestamp = headers['x-hzura-timestamp'];
+  const signature = headers['x-hzura-signature'];
+  if (!timestamp || !signature || !secret) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest('hex');
+  try {
+    return (
+      signature.length === expected.length &&
+      crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
+app.get('/api/hzura/games', async (req, res) => {
+  try {
+    if (!HZURA_API_KEY) return res.status(503).json({ ok: false, error: 'HZURA_API_KEY не настроен' });
+    const params = new URLSearchParams();
+    params.set('limit', String(Math.min(100, Math.max(1, parseInt(req.query.limit || '30', 10)))));
+    params.set('page', String(Math.max(1, parseInt(req.query.page || '1', 10))));
+    if (req.query.category) params.set('category', String(req.query.category));
+    if (req.query.provider) params.set('provider', String(req.query.provider));
+    if (req.query.search) params.set('search', String(req.query.search).slice(0, 100));
+
+    const r = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${HZURA_API_KEY}` }
+    });
+    const data = await r.json().catch(() => null);
+    if (!r.ok || !data) {
+      return res.status(r.status || 502).json({ ok: false, error: (data && data.error) || 'Ошибка загрузки игр HZURA' });
+    }
+    res.json({ ok: true, games: data.data || [], pagination: data.pagination || null });
+  } catch (err) {
+    console.error('[HZURA games]', err && err.message);
+    res.status(500).json({ ok: false, error: 'Ошибка соединения с HZURA' });
+  }
+});
+
+app.post('/api/hzura/launch', requireUser, async (req, res) => {
+  try {
+    if (!HZURA_API_KEY) return res.status(503).json({ ok: false, error: 'HZURA_API_KEY не настроен' });
+    const gameId = String((req.body && req.body.gameId) || '').trim();
+    if (!gameId) return res.status(400).json({ ok: false, error: 'Не указан gameId' });
+
+    const mode = req.body && req.body.mode === 'demo' ? 'demo' : 'real';
+    const device = req.body && req.body.device === 'mobile' ? 'mobile' : 'desktop';
+
+    const r = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games/${encodeURIComponent(gameId)}/launch`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${HZURA_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        player_id: `u_${req.user.id}`,
+        currency: HZURA_CURRENCY,
+        device,
+        mode,
+        display_name: String(req.user.username || 'Player').slice(0, 50),
+        return_url: SITE_BASE_URL
+      })
+    });
+    const data = await r.json().catch(() => null);
+    if (!r.ok || !data || !data.url) {
+      console.error('[HZURA launch]', r.status, data);
+      return res.status(r.status || 502).json({ ok: false, error: (data && (data.message || data.error)) || 'Не удалось запустить слот' });
+    }
+    res.json({ ok: true, url: data.url });
+  } catch (err) {
+    console.error('[HZURA launch]', err && err.message);
+    res.status(500).json({ ok: false, error: 'Ошибка запуска игры' });
+  }
+});
+
+app.post('/api/hzura/callback', async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ error: 'service_unavailable' });
+
+    const rawBody = typeof req.rawBody === 'string' ? req.rawBody : JSON.stringify(req.body || {});
+    if (!isFromHzura(req.headers, rawBody, HZURA_CALLBACK_SECRET)) {
+      return res.status(401).json({ error: 'invalid_request', message: 'Invalid signature' });
+    }
+
+    const {
+      operation,
+      player_id,
+      currency,
+      transaction_id,
+      reference_transaction_id,
+      amount,
+      game_id
+    } = req.body || {};
+
+    const userId = parseInt(String(player_id || '').replace(/^u_/, ''), 10);
+    if (!Number.isFinite(userId) || userId <= 0) {
+      return res.status(404).json({ error: 'player_not_found', message: 'Unknown player_id' });
+    }
+
+    const uRows = await sql`SELECT * FROM users WHERE id = ${userId} LIMIT 1`;
+    const u = uRows[0];
+    if (!u) {
+      return res.status(404).json({ error: 'player_not_found', message: 'Player not found' });
+    }
+
+    const cur = String(currency || HZURA_CURRENCY).toUpperCase();
+    const getTotalBalStr = (userRow) => {
+      const totalRub = Number(userRow.real_balance || 0) + Number(userRow.bonus_balance || 0);
+      return rubToHzura(totalRub, cur).toFixed(2);
+    };
+
+    if (operation === 'BALANCE') {
+      return res.status(200).json({ balance: getTotalBalStr(u) });
+    }
+
+    const txId = String(transaction_id || '').trim();
+    if (!txId) {
+      return res.status(400).json({ error: 'invalid_request', message: 'Missing transaction_id' });
+    }
+
+    const existingTx = await sql`SELECT * FROM hzura_transactions WHERE tx_id = ${txId} LIMIT 1`;
+    if (existingTx[0]) {
+      if (existingTx[0].status === 'pre_rolled_back' && operation === 'DEBIT') {
+        return res.status(400).json({ error: 'invalid_request', message: 'Already rolled back' });
+      }
+      return res.status(200).json({ balance: existingTx[0].balance_after, transaction_id: txId });
+    }
+
+    const amtNum = Number(amount || 0);
+    const amtRub = hzuraToRub(amtNum, cur);
+
+    if (operation === 'DEBIT') {
+      if (Number(u.is_banned || 0) === 1) {
+        return res.status(403).json({ error: 'player_blocked', message: 'Account is blocked' });
+      }
+      let nextUser = u;
+      if (amtRub > 0) {
+        const spent = await spendUserBalance(userId, amtRub);
+        if (!spent.ok) {
+          return res.status(409).json({ error: 'insufficient_balance', message: 'Balance is too low' });
+        }
+        nextUser = spent.user;
+      }
+      const balStr = getTotalBalStr(nextUser);
+      await sql`
+        INSERT INTO hzura_transactions (tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
+        VALUES (${txId}, ${userId}, 'DEBIT', ${amtRub}, ${cur}, ${balStr}, 'applied', ${nowFormatted()})
+        ON CONFLICT (tx_id) DO NOTHING
+      `;
+      return res.status(200).json({ balance: balStr, transaction_id: txId });
+    }
+
+    if (operation === 'CREDIT') {
+      let nextUser = u;
+      if (amtRub > 0) {
+        const upd = await sql`
+          UPDATE users
+          SET real_balance = ROUND((real_balance + ${amtRub})::numeric, 2),
+              total_won = ROUND((total_won + ${amtRub})::numeric, 2),
+              games_played = games_played + 1
+          WHERE id = ${userId} RETURNING *
+        `;
+        nextUser = upd[0] || u;
+        await recordWinToFeed(u.username, String(game_id || 'Слоты'), amtRub, '4', userId).catch(() => {});
+      }
+      const balStr = getTotalBalStr(nextUser);
+      await sql`
+        INSERT INTO hzura_transactions (tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
+        VALUES (${txId}, ${userId}, 'CREDIT', ${amtRub}, ${cur}, ${balStr}, 'applied', ${nowFormatted()})
+        ON CONFLICT (tx_id) DO NOTHING
+      `;
+      return res.status(200).json({ balance: balStr, transaction_id: txId });
+    }
+
+    if (operation === 'ROLLBACK') {
+      const refId = String(reference_transaction_id || '').trim();
+      const refRows = refId
+        ? await sql`SELECT * FROM hzura_transactions WHERE tx_id = ${refId} LIMIT 1`
+        : [];
+      const refTx = refRows[0];
+
+      let nextUser = u;
+      if (refTx && refTx.operation === 'DEBIT' && refTx.status === 'applied') {
+        const refundRub = Number(refTx.amount_rub || 0);
+        if (refundRub > 0) {
+          const upd = await sql`
+            UPDATE users
+            SET real_balance = ROUND((real_balance + ${refundRub})::numeric, 2)
+            WHERE id = ${userId} RETURNING *
+          `;
+          nextUser = upd[0] || u;
+        }
+        await sql`UPDATE hzura_transactions SET status = 'rolled_back' WHERE tx_id = ${refId}`;
+      } else if (refId && !refTx) {
+        const curBalStr = getTotalBalStr(u);
+        await sql`
+          INSERT INTO hzura_transactions (tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
+          VALUES (${refId}, ${userId}, 'DEBIT', 0, ${cur}, ${curBalStr}, 'pre_rolled_back', ${nowFormatted()})
+          ON CONFLICT (tx_id) DO NOTHING
+        `;
+      }
+
+      const balStr = getTotalBalStr(nextUser);
+      await sql`
+        INSERT INTO hzura_transactions (tx_id, ref_tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
+        VALUES (${txId}, ${refId}, ${userId}, 'ROLLBACK', ${amtRub}, ${cur}, ${balStr}, 'applied', ${nowFormatted()})
+        ON CONFLICT (tx_id) DO NOTHING
+      `;
+      return res.status(200).json({ balance: balStr, transaction_id: txId });
+    }
+
+    return res.status(400).json({ error: 'invalid_request', message: 'Unknown operation' });
+  } catch (err) {
+    console.error('[HZURA callback]', err && err.message);
+    return res.status(500).json({ error: 'internal_error' });
+  }
 });
 
 app.get('/', sendSafeIndexHtml);
