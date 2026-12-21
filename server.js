@@ -6622,7 +6622,6 @@ app.get('/api/seal-url', requireAdmin, (req, res) => {
 });
 
 app.get('/', sendSafeIndexHtml);
-app.get('/index.html', sendSafeIndexHtml);
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, db: Boolean(sql), ts: Date.now() });
