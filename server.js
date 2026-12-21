@@ -1,3 +1,4 @@
+
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
@@ -782,12 +783,12 @@ async function initDb() {
     await sql`
       INSERT INTO tournaments (title, game_name, prize, places, rule, img_base, ends_at, status, created_at)
       VALUES (
-        'Турнир 3 дня: Башня Теней (100 ₽)',
-        'Башня Теней',
+        'Турнир 3 дня: Гримуар (100 ₽)',
+        'Гримуар',
         '100 ₽',
         3,
-        'Турнир на 3 дня (72 ч) в игре «Башня Теней». Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!',
-        '6',
+        'Турнир на 3 дня (72 ч) в игре «Гримуар». Фонд 100 ₽ на 3 места: 1-е — 60 ₽, 2-е — 30 ₽, 3-е — 10 ₽!',
+        '5',
         ${nowMs + 3 * 86400000},
         'active',
         ${nowFormatted()}
@@ -6000,8 +6001,9 @@ const WINTER_CHEST_ITEMS = [
   { id: 'rub_15',  type: 'rub',  amount: 15,  label: '15 ₽',        img: 'ny_coins',       tier: 'common', weight: 15.0 },
   { id: 'rub_25',  type: 'rub',  amount: 25,  label: '25 ₽',        img: 'ny_coins',       tier: 'good',   weight: 10.0 },
   { id: 'rub_50',  type: 'rub',  amount: 50,  label: '50 ₽',        img: 'ny_coins',       tier: 'good',   weight: 4.0  },
-  { id: 'w_rune',  type: 'rune', amount: 1,   label: 'Зимняя руна', img: 'ny_rune_winter', tier: 'rune',   weight: 4.5  },
-  { id: 'rub_100', type: 'rub',  amount: 100, label: '100 ₽',       img: 'ny_coins',       tier: 'epic',   weight: 1.5  },
+  { id: 'w_rune',     type: 'rune',       amount: 1,   label: 'Зимняя руна', img: 'ny_rune_winter', tier: 'rune',   weight: 4.5  },
+  { id: 'abyss_rune', type: 'rune_abyss', amount: 1,   label: 'Руна Бездны', img: '36',             tier: 'legend', weight: 1.5  },
+  { id: 'rub_100',    type: 'rub',        amount: 100, label: '100 ₽',       img: 'ny_coins',       tier: 'epic',   weight: 1.5  },
   { id: 'rub_250', type: 'rub',  amount: 250, label: '250 ₽',       img: 'ny_coins',       tier: 'epic',   weight: 0.7  },
   { id: 'rub_500', type: 'rub',  amount: 500, label: '500 ₽',       img: 'ny_coins',       tier: 'legend', weight: 0.3  }
 ];
@@ -6061,7 +6063,7 @@ app.post('/api/chest/open', requireUser, async (req, res) => {
     }
 
     const cashbox = await getCashboxBalance();
-    const allowed = WINTER_CHEST_ITEMS.filter(it => it.type === 'rune' || (cashbox - it.amount) >= CASHBOX_MIN_LIMIT);
+    const allowed = WINTER_CHEST_ITEMS.filter(it => it.type === 'rune' || it.type === 'rune_abyss' || (cashbox - it.amount) >= CASHBOX_MIN_LIMIT);
     const pool = allowed.length ? allowed : [WINTER_CHEST_ITEMS[0]];
     const totalW = pool.reduce((s, it) => s + it.weight, 0);
     let r = Math.random() * totalW;
@@ -6077,6 +6079,7 @@ app.post('/api/chest/open', requireUser, async (req, res) => {
 
     const addRub = item.type === 'rub' ? item.amount : 0;
     const addWinter = item.type === 'rune' ? 1 : 0;
+    const addAbyss = item.type === 'rune_abyss' ? 1 : 0;
 
     const upd = await sql`
       UPDATE users
@@ -6086,6 +6089,7 @@ app.post('/api/chest/open', requireUser, async (req, res) => {
         real_balance = real_balance + ${addRub},
         total_won = total_won + ${addRub},
         rune_winter = COALESCE(rune_winter, 0) + ${addWinter},
+        rune_abyss = COALESCE(rune_abyss, 0) + ${addAbyss},
         games_played = games_played + 1
       WHERE id = ${u.id} RETURNING *
     `;
