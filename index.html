@@ -2122,11 +2122,12 @@
       gap: 10px;
       padding: 4px 12px 6px;
     }
-    #wins-sec .win-card,
-    #liveHighWinsRow .win-card {
-      flex: 0 0 215px;
-      min-width: 215px;
-      max-width: 245px;
+#wins-sec .win-card,
+    #liveHighWinsRow .win-card,
+    #myLiveWinsRow .win-card {
+      flex: 0 0 232px;
+      min-width: 232px;
+      max-width: 252px;
     }
     #wins-sec .section-title {
       font-size: 16px;
@@ -4290,7 +4291,7 @@
                   <img src="game_keno.jpg" data-base="game_keno" onerror="tryNextExt(this)" alt="Плита Пророчеств">
                   <div class="game-card-top">ПЛИТА ПРОРОЧЕСТВ</div>
                 </div>
-                <div class="game-card" data-gcat="fast" onclick="enterGameGuarded('coinflip.html', 'Печать Затмения')">
+                <div class="game-card" data-gcat="fast" onclick="openCoinflipGame()">
                   <img src="game_coin.jpg" data-base="game_coin" onerror="tryNextExt(this)" alt="Печать Затмения">
                   <div class="game-card-top">ПЕЧАТЬ ЗАТМЕНИЯ</div>
                 </div>
@@ -4422,6 +4423,14 @@
                 <div class="section-title">Последние крупные выигрыши</div>
               </div>
             </div>
+            <div class="track-outer">
+              <div class="swipe-row" id="liveHighWinsRow">
+                <div class="win-card">
+                  <div class="win-info"><span class="win-game">Крупных выигрышей от 50 ₽ пока нет</span><span class="win-user">LIVE</span></div>
+                </div>
+              </div>
+            </div>
+
             <div class="section-header live-wins-header" style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border-subtle);">
               <div class="live-title-row">
                 <span class="live-pill-badge"><span class="live-pill-dot"></span> LIVE</span>
@@ -4432,14 +4441,6 @@
               <div class="swipe-row" id="myLiveWinsRow">
                 <div class="win-card">
                   <div class="win-info"><span class="win-game">Ваших выигрышей пока нет</span><span class="win-user">LIVE</span></div>
-                </div>
-              </div>
-            </div>
-
-            <div class="track-outer">
-              <div class="swipe-row" id="liveHighWinsRow">
-                <div class="win-card">
-                  <div class="win-info"><span class="win-game">Крупных выигрышей от 50 ₽ пока нет</span><span class="win-user">LIVE</span></div>
                 </div>
               </div>
             </div>
@@ -5083,6 +5084,7 @@
     lastChestOpenDate: '',
     adventStreak: 0,
     adventLastDate: '',
+    newcomerRewardClaimed: false,
     joinedTournaments: [],
     loggedIn: false,
     soundEnabled: true,
@@ -5116,6 +5118,7 @@
   } catch (e) {}
 
   function saveState() {
+    if (typeof renderNewcomerPath === 'function') try { renderNewcomerPath(); } catch (_) {}
     try {
       localStorage.setItem('onex_state_v3', JSON.stringify(appState));
       localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Math.round(Number(appState.realBalance || 0) * 100) / 100)));
@@ -5265,6 +5268,10 @@
     'plinko.html': 'plinko',
     'grimoire-eclipse (4).html': 'grimoire',
     'onextime.html': 'onextime'
+  };
+
+  window.openCoinflipGame = function openCoinflipGame() {
+    enterGameGuarded('coinflip.html', 'Печать Затмения');
   };
 
   if (typeof enterGameGuarded !== 'function') {
@@ -6964,13 +6971,28 @@
       return;
     }
     if (d.user) {
+      appState.realBalance = Number(d.user.realBalance || 0);
       appState.bonusBalance = Number(d.user.bonusBalance || 0);
       appState.wagerRequired = Number(d.user.wagerRequired || 0);
+      appState.wagerProgress = Number(d.user.wagerProgress || 0);
       appState.spins = Number(d.user.spins || 0);
       appState.adventStreak = Number(d.user.adventStreak || 0);
       appState.adventLastDate = d.user.adventLastDate || todayKey;
+      if (d.reward && d.reward.type === 'bonus') {
+        appState.activeBonuses = appState.activeBonuses || [];
+        appState.activeBonuses.unshift({
+          uid: 'adv_' + Date.now(),
+          title: `Адвент • День ${d.day}`,
+          amount: Number(d.reward.val || 0),
+          wager: 'x20',
+          date: getDateNowStr()
+        });
+      }
     }
     saveState();
+    if (typeof refreshUserFromServer === 'function') {
+      setTimeout(() => refreshUserFromServer(), 600);
+    }
     document.getElementById('modalBody').innerHTML = renderAdventModalHTML();
     showTopRightToast(`День ${d.day} открыт!`, d.reward ? d.reward.label : 'Награда начислена');
   }
@@ -7011,10 +7033,26 @@
       }
       if (r.user) {
         appState.realBalance = Number(r.user.realBalance || 0);
+        appState.bonusBalance = Number(r.user.bonusBalance || 0);
+        appState.wagerRequired = Number(r.user.wagerRequired || 0);
+        appState.wagerProgress = Number(r.user.wagerProgress || 0);
         appState.spins = Number(r.user.spins || 0);
         appState.missions = r.user.missions || appState.missions;
+        if (Number(r.rewardRub || 0) > 0) {
+          appState.activeBonuses = appState.activeBonuses || [];
+          appState.activeBonuses.unshift({
+            uid: 'mis_' + Date.now(),
+            title: 'Награда за миссию',
+            amount: Number(r.rewardRub || 0),
+            wager: 'x10',
+            date: getDateNowStr()
+          });
+        }
       }
       saveState();
+      if (typeof refreshUserFromServer === 'function') {
+        setTimeout(() => refreshUserFromServer(), 600);
+      }
       document.getElementById('modalBody').innerHTML = MODALS.missions.html();
       showTopRightToast('Награда получена!', `+${Number(r.rewardRub || 0).toFixed(2)} ₽ и +${r.rewardSpins || 1} осколок`);
       return;
@@ -7669,7 +7707,7 @@
       if (d.user.lastChestOpenDate !== undefined) appState.lastChestOpenDate = String(d.user.lastChestOpenDate || '');
       if (d.user.adventStreak !== undefined) appState.adventStreak = Number(d.user.adventStreak || 0);
       if (d.user.adventLastDate !== undefined) appState.adventLastDate = String(d.user.adventLastDate || '');
-      if (Number(appState.bonusBalance || 0) <= 0 && Number(appState.wagerRequired || 0) <= 0) {
+      if (Number(appState.bonusBalance || 0) <= 0 && Number(appState.wagerRequired || 0) <= 0 && (!d.user || Number(d.user.bonusBalance || 0) <= 0)) {
         appState.activeBonuses = [];
       }
       if (Array.isArray(d.payments)) {
@@ -9007,6 +9045,11 @@
 
   function claimNewcomerReward() {
     if (!requireAuth('Путь новичка')) return;
+    if (appState.newcomerRewardClaimed) {
+      showTopRightToast('Путь новичка', 'Награда уже получена');
+      renderNewcomerPath();
+      return;
+    }
     const s1 = Boolean(appState.adventLastDate || Number(appState.lastChestOpenDate || 0) > 0 || (appState.payments || []).some(p => p.status === 'ok'));
     const s2 = Number(appState.gamesPlayed || 0) >= 1;
     const s3 = Boolean((appState.usedPromos && appState.usedPromos.length > 0) || (appState.missions && (appState.missions.crashClaimed || appState.missions.minerClaimed || appState.missions.depClaimed)));
@@ -9014,11 +9057,18 @@
       showTopRightToast('Путь новичка', 'Выполните все 3 шага, чтобы забрать награду', true);
       return;
     }
-    if (appState.newcomerRewardClaimed) return;
     appState.newcomerRewardClaimed = true;
     appState.bonusBalance = +(Number(appState.bonusBalance || 0) + 15).toFixed(2);
     appState.wagerRequired = +(Number(appState.wagerRequired || 0) + 150).toFixed(2);
     appState.spins = Number(appState.spins || 0) + 1;
+    appState.activeBonuses = appState.activeBonuses || [];
+    appState.activeBonuses.unshift({
+      uid: 'nc_' + Date.now(),
+      title: 'Путь новичка',
+      amount: 15,
+      wager: 'x10',
+      date: getDateNowStr()
+    });
     saveState();
     renderNewcomerPath();
     showTopRightToast('Путь новичка пройден!', '+15 ₽ на бонусный баланс и +1 осколок руны');
