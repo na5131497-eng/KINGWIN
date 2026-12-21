@@ -4736,6 +4736,87 @@
     display: none;
   }
 
+
+  /* ===== ENHANCED SLOT CARDS (CLEAN TYPOGRAPHY & COVERS) ===== */
+  .slot-card-rich {
+    --slot-bg: linear-gradient(165deg, #16223d 0%, #0b1120 72%, #070b14 100%);
+    --slot-border: rgba(56, 189, 248, 0.45);
+    --slot-glow: rgba(56, 189, 248, 0.22);
+    --slot-pill-bg: rgba(7, 15, 32, 0.86);
+    flex: 0 0 152px;
+    aspect-ratio: 3 / 4;
+    position: relative;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1.5px solid var(--slot-border);
+    background: var(--slot-bg);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.68), 0 0 14px var(--slot-glow);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .slot-card-rich:hover {
+    transform: translateY(-2px);
+    border-color: rgba(253, 224, 71, 0.78);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.82), 0 0 22px rgba(56, 189, 248, 0.35);
+  }
+  .slot-card-rich img.slot-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 22%;
+    display: block;
+    z-index: 0;
+  }
+  .slot-card-rich::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(6, 11, 24, 0.05) 0%, rgba(6, 11, 24, 0.28) 48%, rgba(6, 11, 24, 0.92) 82%, rgba(5, 9, 20, 0.99) 100%);
+    z-index: 1;
+    pointer-events: none;
+  }
+  .slot-card-meta {
+    position: relative;
+    z-index: 2;
+    padding: 9px 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    text-align: left;
+  }
+  .slot-card-title {
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.22;
+    color: #ffffff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .slot-provider-pill {
+    align-self: flex-start;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: #fde68a;
+    background: var(--slot-pill-bg);
+    border: 1px solid rgba(253, 224, 71, 0.35);
+    border-radius: 99px;
+    padding: 2px 8px;
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
 </style>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ONEX">
@@ -10283,39 +10364,105 @@
   }
   setInterval(mirrorMyWinsTrack, 2500);
 
-  async function ensureSlotsTracksLoaded() {
+  window.openSideDrawer = function openSideDrawer() {
+    const bd = document.getElementById('sideDrawerBackdrop');
+    const dr = document.getElementById('sideDrawer');
+    if (bd) bd.classList.add('open');
+    if (dr) dr.classList.add('open');
+  };
+  window.closeSideDrawer = function closeSideDrawer() {
+    const bd = document.getElementById('sideDrawerBackdrop');
+    const dr = document.getElementById('sideDrawer');
+    if (bd) bd.classList.remove('open');
+    if (dr) dr.classList.remove('open');
+  };
+  window.toggleSdOnexGames = function toggleSdOnexGames() {
+    const acc = document.getElementById('sdOnexGamesAcc');
+    const chev = document.getElementById('sdOnexGamesChev');
+    if (!acc) return;
+    const open = acc.classList.toggle('open');
+    if (chev) chev.style.transform = open ? 'rotate(180deg)' : 'rotate(0deg)';
+  };
+
+  function pickSlotCover(g) {
+    const cand = g && (g.image || g.thumb || g.thumbnail || g.cover || g.icon || g.banner || g.img);
+    if (typeof cand === 'string' && cand.trim()) return cand.trim();
+    const n = String((g && (g.name || g.title)) || '').toLowerCase();
+    if (n.includes('olympus') || n.includes('zeus')) return '3.jpg';
+    if (n.includes('bandit') || n.includes('grimoire')) return '5.jpg';
+    return '4.jpg';
+  }
+
+  function buildRichSlotCard(g) {
+    const rawId = String((g && (g.id || g.game_id || g.slug || g.name)) || 'slot');
+    const name = String((g && (g.name || g.title || g.id)) || 'Slot').replace(/["<>]/g, '');
+    const prov = String((g && (g.provider_name || g.provider || (g.provider_info && g.provider_info.name))) || 'ONEX')
+      .replace(/\s*casino\s*$/i, '').trim() || 'ONEX';
+    const cover = pickSlotCover(g).replace(/["<>]/g, '');
+    const safeId = rawId.replace(/'/g, '');
+    const safeName = name.replace(/'/g, '');
+    return (
+      `<div class="slot-card-rich" onclick="launchHzuraSlot('${safeId}','${safeName}')">` +
+        `<img src="${cover}" onerror="this.onerror=null;this.src='4.jpg';" alt="${name}" class="slot-art" loading="lazy">` +
+        `<div class="slot-card-meta">` +
+          `<div class="slot-card-title">${name}</div>` +
+          `<span class="slot-provider-pill">${prov}</span>` +
+        `</div>` +
+      `</div>`
+    );
+  }
+
+  window.__ONEX_SLOTS_CACHE = window.__ONEX_SLOTS_CACHE || [];
+
+  async function ensureSlotsTracksLoaded(force) {
     const popTrack = document.getElementById('hzuraSlotsTrack');
     const bonusTrack = document.getElementById('bonusBuyTrack');
     const newTrack = document.getElementById('newSlotsTrack');
-    const needsLoad =
-      (popTrack && /Загрузка/i.test(popTrack.textContent || '')) ||
-      (bonusTrack && /Загрузка/i.test(bonusTrack.textContent || '')) ||
-      (newTrack && /Загрузка/i.test(newTrack.textContent || ''));
-    if (!needsLoad) return;
+    const allGrid = document.getElementById('allSlotsGrid');
+    const countBadge = document.getElementById('allSlotsCountBadge');
 
-    const d = await apiCall('/api/hzura/games?category=SLOT&limit=120');
-    const games = (d && d.ok && Array.isArray(d.games)) ? d.games : [];
+    let games = window.__ONEX_SLOTS_CACHE;
+    if (!games.length || force) {
+      const d = await apiCall('/api/hzura/games?category=SLOT&limit=120');
+      if (d && d.ok && Array.isArray(d.games) && d.games.length) {
+        games = d.games;
+        window.__ONEX_SLOTS_CACHE = games;
+      }
+    }
+
     if (!games.length) {
-      if (popTrack) popTrack.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Каталог слотов недоступен (проверь /api/hzura/games)</div>';
-      if (bonusTrack) bonusTrack.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Каталог слотов недоступен</div>';
-      if (newTrack) newTrack.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Каталог слотов недоступен</div>';
+      const emptyMsg = '<div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Слоты временно недоступны</div>';
+      if (popTrack && /Загрузка/i.test(popTrack.textContent || '')) popTrack.innerHTML = emptyMsg;
+      if (bonusTrack && /Загрузка/i.test(bonusTrack.textContent || '')) bonusTrack.innerHTML = emptyMsg;
+      if (newTrack && /Загрузка/i.test(newTrack.textContent || '')) newTrack.innerHTML = emptyMsg;
       return;
     }
-    const cardHtml = (g) => {
-      const name = String(g.name || g.title || g.id || 'Slot').replace(/["<>]/g, '');
-      const prov = String(g.provider_name || g.provider || 'ONEX').replace(/\s*casino\s*$/i, '').trim() || 'ONEX';
-      const img = String(g.image || g.thumb || g.cover || '4.jpg').replace(/["<>]/g, '');
-      const gid = String(g.id || name).replace(/'/g, '');
-      return `<div class="slot-card-rich" onclick="launchHzuraSlot('${gid}','${name.replace(/'/g, '')}')"><img src="${img}" onerror="this.onerror=null;this.src='4.jpg';" alt="${name}" class="slot-art"><div class="slot-card-meta"><div class="slot-card-title">${name}</div><span class="slot-provider-pill">${prov}</span></div></div>`;
-    };
-    if (popTrack && /Загрузка/i.test(popTrack.textContent || '')) popTrack.innerHTML = games.slice(0, 14).map(cardHtml).join('');
-    if (bonusTrack && /Загрузка/i.test(bonusTrack.textContent || '')) {
-      const bGames = games.filter(g => /bonus|buy|max|super|zeus|olympus|sugar|bandit|dog/i.test(String(g.name || '')));
-      bonusTrack.innerHTML = (bGames.length >= 4 ? bGames : games).slice(0, 14).map(cardHtml).join('');
+
+    const popGames = games.slice(0, 14);
+    const bonusCandidates = games.filter(g => /bonus|buy|max|super|megaways|hold|spin|zeus|olympus|sugar|bandit|dog|forge/i.test(String(g.name || '')));
+    const bonusGames = (bonusCandidates.length >= 4 ? bonusCandidates : games).slice(0, 14);
+    const newGames = games.slice().reverse().slice(0, 14);
+
+    if (popTrack && (force || /Загрузка/i.test(popTrack.textContent || ''))) {
+      popTrack.innerHTML = popGames.map(buildRichSlotCard).join('');
     }
-    if (newTrack && /Загрузка/i.test(newTrack.textContent || '')) newTrack.innerHTML = games.slice().reverse().slice(0, 14).map(cardHtml).join('');
+    if (bonusTrack && (force || /Загрузка/i.test(bonusTrack.textContent || ''))) {
+      bonusTrack.innerHTML = bonusGames.map(buildRichSlotCard).join('');
+    }
+    if (newTrack && (force || /Загрузка/i.test(newTrack.textContent || ''))) {
+      newTrack.innerHTML = newGames.map(buildRichSlotCard).join('');
+    }
+    if (allGrid && (force || /Загрузка/i.test(allGrid.textContent || ''))) {
+      allGrid.innerHTML = games.slice(0, 48).map(buildRichSlotCard).join('');
+    }
+    if (countBadge) {
+      countBadge.textContent = `${games.length} игр`;
+    }
   }
-  setTimeout(ensureSlotsTracksLoaded, 1800);
+
+  window.loadPopularHomeSlots = function() { return ensureSlotsTracksLoaded(true); };
+  ensureSlotsTracksLoaded(true);
+  setTimeout(() => ensureSlotsTracksLoaded(false), 1800);
 
 
   // ===== IN-PAGE SLOT LAUNCHER (NO EXTERNAL FILE/SITE REDIRECT) =====
