@@ -4035,10 +4035,6 @@ app.post('/api/advent/claim', requireUser, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Подарок за сегодня уже получен! Возвращайтесь завтра в 00:00 МСК.' });
     }
     const nextStreak = (Number(u.advent_streak || 0) % 7) + 1;
-    const requestedDay = req.body && req.body.day !== undefined ? parseInt(req.body.day, 10) : nextStreak;
-    if (requestedDay !== nextStreak) {
-      return res.status(400).json({ ok: false, error: `Сейчас доступен только День ${nextStreak} календаря` });
-    }
     const reward = ADVENT_REWARDS[nextStreak - 1];
     const bonusAdd = reward.type === 'bonus' ? reward.val : 0;
     const spinsAdd = reward.type === 'spins' ? reward.val : 0;
