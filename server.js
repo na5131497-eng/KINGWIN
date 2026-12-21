@@ -6692,6 +6692,7 @@ app.get('/api/hzura/games', async (req, res) => {
     const params = new URLSearchParams();
     params.set('limit', String(Math.min(100, Math.max(1, parseInt(req.query.limit || '30', 10)))));
     params.set('page', String(Math.max(1, parseInt(req.query.page || '1', 10))));
+    if (HZURA_CURRENCY) params.set('currency', HZURA_CURRENCY);
     if (req.query.category) params.set('category', String(req.query.category));
     if (req.query.provider) params.set('provider', String(req.query.provider));
     if (req.query.search) params.set('search', String(req.query.search).slice(0, 100));
@@ -6719,22 +6720,30 @@ app.post('/api/hzura/launch', requireUser, async (req, res) => {
     const mode = req.body && req.body.mode === 'demo' ? 'demo' : 'real';
     const device = req.body && req.body.device === 'mobile' ? 'mobile' : 'desktop';
 
-    const r = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games/${encodeURIComponent(gameId)}/launch`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${HZURA_API_KEY}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        player_id: `u_${req.user.id}`,
-        currency: HZURA_CURRENCY,
-        device,
-        mode,
-        display_name: String(req.user.username || 'Player').slice(0, 50),
-        return_url: SITE_BASE_URL
-      })
-    });
-    const data = await r.json().catch(() => null);
+    const tryLaunchWithCurrency = async (curr) => {
+      const resp = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games/${encodeURIComponent(gameId)}/launch`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${HZURA_API_KEY}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          player_id: `u_${req.user.id}`,
+          currency: curr,
+          device,
+          mode,
+          display_name: String(req.user.username || 'Player').slice(0, 50),
+          return_url: SITE_BASE_URL
+        })
+      });
+      const json = await resp.json().catch(() => null);
+      return { resp, json };
+    };
+
+    let { resp: r, json: data } = await tryLaunchWithCurrency(HZURA_CURRENCY);
+    if ((!r.ok || !data || !data.url) && HZURA_CURRENCY === 'RUB' && data && data.error === 'unsupported_currency') {
+      ({ resp: r, json: data } = await tryLaunchWithCurrency('USD'));
+    }
     if (!r.ok || !data || !data.url) {
       console.error('[HZURA launch]', r.status, data);
       return res.status(r.status || 502).json({ ok: false, error: (data && (data.message || data.error)) || 'Не удалось запустить слот' });
