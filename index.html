@@ -1514,6 +1514,10 @@
       flex-direction: column;
       justify-content: center;
     }
+    #view-bonuses .newcomer-card {
+      grid-column: 1 / -1;
+      margin: 0 !important;
+    }
     #view-bonuses .personal-empty-box {
       grid-column: 1 / -1;
       margin: 0 !important;
@@ -4237,17 +4241,6 @@
               <span class="hero-dot" onclick="goToHeroSlide(3)"></span>
             </div>
           </section>
-          <div class="newcomer-top-banner" onclick="scrollToNewcomerCard()">
-            <img src="17.jpg" data-base="17" onerror="tryNextExt(this)" alt="Путь новичка" class="ntb-bg">
-            <div class="ntb-content">
-              <span class="ntb-badge">Старт</span>
-              <h3>Путь новичка</h3>
-              <p>3 шага к награде — нажми, чтобы перейти к карточке ↓</p>
-            </div>
-            <span class="ntb-go">К шагам ↓</span>
-          </div>
-
-
 
           <section class="promo-strip" onclick="switchTab('tournaments')">
             <img src="9.jpg" data-base="9" onerror="tryNextExt(this)" alt="Гонка Теней" class="strip-bg">
@@ -4347,30 +4340,6 @@
                   <span class="mission-mini-tag">Награды до 10 ₽ бонус • +1 осколок</span>
                 </div>
                 <div class="dual-link">К миссиям ▸</div>
-              </div>
-            </div>
-          </section>
-
-          <section class="newcomer-card" id="newcomerPathCard">
-            <div class="newcomer-hero">
-              <img src="17.jpg" data-base="17" onerror="tryNextExt(this)" alt="Путь новичка">
-              <div class="newcomer-hero-inner">
-                <h3>Путь новичка</h3>
-                <span class="newcomer-prog-pill" id="newcomerProgPill">0 / 3</span>
-              </div>
-            </div>
-            <div class="newcomer-body">
-              <div class="newcomer-bar-track">
-                <div class="newcomer-bar-fill" id="newcomerProgFill"></div>
-              </div>
-              <ul class="newcomer-steps" id="newcomerStepsList">
-                <li id="ncStep1"><span>1. Забрать подарок в Адвенте или открыть Зимний сундук</span><b id="ncStep1St">0/1</b></li>
-                <li id="ncStep2"><span>2. Сыграть раунд в Краше, Гримуаре или Башне</span><b id="ncStep2St">0/1</b></li>
-                <li id="ncStep3"><span>3. Активировать промокод или выполнить миссию</span><b id="ncStep3St">0/1</b></li>
-              </ul>
-              <div class="newcomer-actions">
-                <button type="button" class="hero-btn gold-btn" id="ncClaimBtn" style="padding:11px;font-size:12.5px;" onclick="claimNewcomerReward()">Забрать награду</button>
-                <button type="button" class="continue-game-btn" id="continueLastGameBtn" onclick="continueLastGame()">Продолжить ▸</button>
               </div>
             </div>
           </section>
@@ -4598,6 +4567,30 @@
           <h4>Бонусов пока нет</h4>
           <p>Активируй промокод, забери подарок дня в Адвент-календаре или участвуй в акциях ниже</p>
         </div>
+
+        <section class="newcomer-card" id="newcomerPathCard">
+            <div class="newcomer-hero">
+              <img src="17.jpg" data-base="17" onerror="tryNextExt(this)" alt="Путь новичка">
+              <div class="newcomer-hero-inner">
+                <h3>Путь новичка</h3>
+                <span class="newcomer-prog-pill" id="newcomerProgPill">0 / 3</span>
+              </div>
+            </div>
+            <div class="newcomer-body">
+              <div class="newcomer-bar-track">
+                <div class="newcomer-bar-fill" id="newcomerProgFill"></div>
+              </div>
+              <ul class="newcomer-steps" id="newcomerStepsList">
+                <li id="ncStep1"><span>1. Забрать подарок в Адвенте или открыть Зимний сундук</span><b id="ncStep1St">0/1</b></li>
+                <li id="ncStep2"><span>2. Сыграть раунд в Краше, Гримуаре или Башне</span><b id="ncStep2St">0/1</b></li>
+                <li id="ncStep3"><span>3. Активировать промокод или выполнить миссию</span><b id="ncStep3St">0/1</b></li>
+              </ul>
+              <div class="newcomer-actions">
+                <button type="button" class="hero-btn gold-btn" id="ncClaimBtn" style="padding:11px;font-size:12.5px;" onclick="claimNewcomerReward()">Забрать награду</button>
+                <button type="button" class="continue-game-btn" id="continueLastGameBtn" onclick="continueLastGame()">Продолжить ▸</button>
+              </div>
+            </div>
+          </section>
 
         <div class="feature-banner" id="bonusesProphecyBanner" style="min-height:142px;">
           <img src="ny_prophecy.jpg" data-base="ny_prophecy" onerror="tryNextExt(this)" alt="Пророчество дня ONEX" class="fb-bg">
@@ -6935,11 +6928,18 @@
     `;
   }
 
-  function openAdventModal() {
+  async function openAdventModal() {
     if (!requireAuth('Адвент-календарь')) return;
     document.getElementById('modalTitle').textContent = '7-дневный Адвент ONEX';
     document.getElementById('modalBody').innerHTML = renderAdventModalHTML();
     document.getElementById('modalBackdrop').classList.add('open');
+    if (appState.sessionToken && typeof refreshUserFromServer === 'function') {
+      await refreshUserFromServer();
+      const titleEl = document.getElementById('modalTitle');
+      if (titleEl && titleEl.textContent === '7-дневный Адвент ONEX') {
+        document.getElementById('modalBody').innerHTML = renderAdventModalHTML();
+      }
+    }
   }
 
   async function claimAdventDay(dayNum) {
@@ -7577,6 +7577,8 @@
       appState.missions = apiRes.user.missions || appState.missions;
       appState.purchasedChestKeys = Number(apiRes.user.purchasedChestKeys || 0);
       appState.lastChestOpenDate = String(apiRes.user.lastChestOpenDate || '');
+      appState.adventStreak = Number(apiRes.user.adventStreak || 0);
+      appState.adventLastDate = String(apiRes.user.adventLastDate || '');
       appState.loggedIn = true;
       saveState();
       closeModal();
@@ -7665,6 +7667,8 @@
       appState.lastCashbackDate = d.user.lastCashbackDate || '';
       if (d.user.purchasedChestKeys !== undefined) appState.purchasedChestKeys = Number(d.user.purchasedChestKeys || 0);
       if (d.user.lastChestOpenDate !== undefined) appState.lastChestOpenDate = String(d.user.lastChestOpenDate || '');
+      if (d.user.adventStreak !== undefined) appState.adventStreak = Number(d.user.adventStreak || 0);
+      if (d.user.adventLastDate !== undefined) appState.adventLastDate = String(d.user.adventLastDate || '');
       if (Number(appState.bonusBalance || 0) <= 0 && Number(appState.wagerRequired || 0) <= 0) {
         appState.activeBonuses = [];
       }
