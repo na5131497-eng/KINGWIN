@@ -4104,7 +4104,7 @@
   .ref-st-pill.wait { background: rgba(245, 158, 11, 0.16); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.45); }
 
 </style>
-<script src="/_aistudio-iframe.js?v=b4dec409"></script><meta property="og:type" content="website">
+<meta property="og:type" content="website">
 <meta property="og:site_name" content="ONEX">
 <meta property="og:url" content="https://onexplay.site/">
 <meta property="og:title" content="ONEX — +100% к депозиту и 1 ключ от зимнего кейса">
@@ -5435,7 +5435,7 @@
   if (typeof sendQuickChat !== 'function') {
     window.sendQuickChat = async function sendQuickChat(text) {
       if (!text) return;
-      appendChatMsg('user', String(text).replace(/</g, '&lt;'));
+      appendChatMsg('user', String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
       const autoHtml = getSupportAutoReplyHtml(text);
 
       if (autoHtml) {
@@ -6614,7 +6614,7 @@
     const b = calcWithdrawBreakdown(m, rawAmt);
     const debitRub = b.debitRub;
     if (Number(appState.realBalance || 0) < debitRub) {
-      showTopRightToast('Недостаточно средств', 'Недостаточно средств', true);
+      showTopRightToast('Недостаточно средств', 'На основном счёте не хватает средств для вывода', true);
       return;
     }
     if (appState.sessionToken) {
@@ -6768,21 +6768,17 @@
   }
 
   function showCraftReveal(rune, isDupe) {
-    const old = document.getElementById('craftRevealOverlay');
-    if (old) old.remove();
-    const div = document.createElement('div');
-    div.id = 'craftRevealOverlay';
-    div.className = 'craft-reveal-overlay';
-    div.innerHTML = `
-      <div class="craft-reveal-box">
-        <img src="${rune.img}.jpg" data-base="${rune.img}" onerror="tryNextExt(this)" alt="${rune.fullName}">
-        <span class="rarity-tag ${rune.rarClass}">${rune.rarity}</span>
-        <div style="font-size:17px;font-weight:800;margin-top:8px;">${rune.fullName}</div>
-        <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${isDupe ? 'Дубликат добавлен на столб (можно переплавить)' : 'Новый столб Алтаря зажжён!'}</div>
-        <button class="hero-btn gold-btn" style="margin-top:14px;" onclick="document.getElementById('craftRevealOverlay').remove()">Забрать</button>
-      </div>
+    const overlay = document.getElementById('craftRevealOverlay');
+    const card = document.getElementById('craftRevealCard');
+    if (!overlay || !card) return;
+    card.innerHTML = `
+      <span class="rarity-tag ${rune.rarClass}">${rune.rarity}</span>
+      <img src="${rune.img}.jpg" data-base="${rune.img}" onerror="tryNextExt(this)" alt="${rune.fullName}" class="craft-reveal-img">
+      <div style="font-family:'Cinzel',serif;font-size:18px;font-weight:900;color:var(--gold-bright);margin-top:4px;">${rune.fullName}</div>
+      <div style="font-size:12px;color:#dfd6f0;margin-top:5px;line-height:1.4;">${isDupe ? 'Дубликат добавлен на столб (можно переплавить)' : 'Новый столб Алтаря зажжён!'}</div>
+      <button type="button" class="hero-btn gold-btn" style="margin-top:15px;" onclick="closeCraftReveal()">Забрать</button>
     `;
-    document.body.appendChild(div);
+    overlay.classList.add('open');
   }
 
   async function transmuteRune(recipeKey) {
@@ -7156,7 +7152,7 @@
         <h4>1. Бонусный баланс и вейджер</h4>
         <p>Бонусные рубли зачисляются на отдельный <b>Бонусный счёт</b>. Для Адвент-календаря действует вейджер <b>x20</b> (до 20 ₽ в 7-й день), для кэшбэка — <b>x15</b>, для миссий — <b>x10</b>.</p>
         <h4>2. Ежедневные предложения и Реферальная программа</h4>
-        <p>Предложения обновляются каждый день в <b>00:00 МСК</b>. Реферал засчитывается и активирует подарки <b>только после минимального депозита от 50 ₽ или 2$</b>.</p>
+        <p>Предложения обновляются каждый день в <b>00:00 МСК</b>. Реферал засчитывается и активирует подарки <b>только после минимального депозита от 100 ₽ или 2$</b>.</p>
         <h4>3. Как работает кэшбэк</h4>
         <p>Кэшбэк начисляется на бонусный баланс с вейджером <b>x15</b> и зависит от твоего ранга (от <b>2% до 7%</b>). Прогресс отыгрыша, остаток и кнопку отмены бонуса всегда можно посмотреть в <b>Профиль → Бонусы</b>.</p>
       `
