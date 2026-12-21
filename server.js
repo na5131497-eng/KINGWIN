@@ -226,6 +226,10 @@ function renderSealedGameHtml(baseName, res) {
   const fullPath = path.join(__dirname, baseName);
   if (!fs.existsSync(fullPath)) return false;
   let html = fs.readFileSync(fullPath, 'utf8');
+  if (!/<base\s/i.test(html)) {
+    if (html.includes('<head>')) html = html.replace('<head>', '<head>\n<base href="/">');
+    else if (/<head[^>]*>/.test(html)) html = html.replace(/<head[^>]*>/, m => m + '\n<base href="/">');
+  }
   if (!html.includes('function readUnifiedToken()')) {
     if (html.includes('<head>')) html = html.replace('<head>', '<head>\n' + UNIFIED_GAME_BRIDGE_SCRIPT);
     else if (/<head[^>]*>/.test(html)) html = html.replace(/<head[^>]*>/, m => m + '\n' + UNIFIED_GAME_BRIDGE_SCRIPT);
@@ -273,6 +277,14 @@ function renderSealedGameHtml(baseName, res) {
   return true;
 }
 
+app.get(['/index.html', '/g/index.html'], (req, res) => {
+  return res.redirect(302, '/');
+});
+
+app.get('/admin.html', (req, res) => {
+  return res.status(404).send('Not found');
+});
+
 app.get('/g/:token', (req, res) => {
   try {
     const resolved = unsealGameSlug(req.params.token);
@@ -283,16 +295,19 @@ app.get('/g/:token', (req, res) => {
   }
 });
 
+const GAME_FILE_TO_KEY = Object.fromEntries(Object.entries(GAME_SLUGS).map(([k, v]) => [v, k]));
+
 app.use((req, res, next) => {
   if (req.method !== 'GET') return next();
   let reqPath = '';
   try { reqPath = decodeURIComponent(req.path || ''); } catch (_) { return next(); }
   const baseName = path.basename(reqPath);
   if (!GAME_HTML_FILES.has(baseName)) return next();
-  return res.status(404).send('Not found');
-});
-
-app.get(['/index.html', '/admin.html'], (req, res) => {
+  const gameKey = GAME_FILE_TO_KEY[baseName];
+  if (gameKey) {
+    return res.redirect(302, '/g/' + sealGameSlug(gameKey));
+  }
+  if (renderSealedGameHtml(baseName, res)) return;
   return res.status(404).send('Not found');
 });
 
