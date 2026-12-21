@@ -6686,29 +6686,52 @@ function isFromHzura(headers, rawBody, secret) {
   }
 }
 
-app.get('/api/hzura/games', async (req, res) => {
-  try {
-    if (!HZURA_API_KEY) return res.status(503).json({ ok: false, error: 'HZURA_API_KEY не настроен' });
-    const params = new URLSearchParams();
-    params.set('limit', String(Math.min(100, Math.max(1, parseInt(req.query.limit || '30', 10)))));
-    params.set('page', String(Math.max(1, parseInt(req.query.page || '1', 10))));
-    if (HZURA_CURRENCY) params.set('currency', HZURA_CURRENCY);
-    if (req.query.category) params.set('category', String(req.query.category));
-    if (req.query.provider) params.set('provider', String(req.query.provider));
-    if (req.query.search) params.set('search', String(req.query.search).slice(0, 100));
+const HZURA_FALLBACK_GAMES = [
+  { id: 'sweet-bonanza', name: 'Sweet Bonanza', provider_name: 'Pragmatic Play', image: '4.jpg', bonus_buy: true },
+  { id: 'gates-of-olympus', name: 'Gates of Olympus', provider_name: 'Pragmatic Play', image: '3.jpg', bonus_buy: true },
+  { id: 'le-bandit', name: 'Le Bandit', provider_name: 'Hacksaw', image: '5.jpg', bonus_buy: true },
+  { id: 'sugar-rush', name: 'Sugar Rush', provider_name: 'Pragmatic Play', image: '4.jpg', bonus_buy: true },
+  { id: 'wanted-dead', name: 'Wanted Dead or a Wild', provider_name: 'Hacksaw', image: '5.jpg', bonus_buy: true },
+  { id: 'the-dog-house', name: 'The Dog House Megaways', provider_name: 'Pragmatic Play', image: '3.jpg', bonus_buy: true }
+];
 
-    const r = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${HZURA_API_KEY}` }
-    });
-    const data = await r.json().catch(() => null);
-    if (!r.ok || !data) {
-      return res.status(r.status || 502).json({ ok: false, error: (data && data.error) || 'Ошибка загрузки игр HZURA' });
+app.get('/api/hzura/games', async (req, res) => {
+  const limit = Math.min(200, Math.max(1, parseInt(req.query.limit || '30', 10)));
+  const page = Math.max(1, parseInt(req.query.page || '1', 10));
+  const category = req.query.category ? String(req.query.category) : '';
+  const provider = req.query.provider ? String(req.query.provider) : '';
+  const search = req.query.search ? String(req.query.search).slice(0, 100) : '';
+
+  try {
+    if (!HZURA_API_KEY) {
+      return res.json({ ok: true, source: 'fallback', games: HZURA_FALLBACK_GAMES.slice(0, limit), pagination: null });
     }
-    res.json({ ok: true, games: data.data || [], pagination: data.pagination || null });
+    const params = new URLSearchParams();
+    params.set('limit', String(Math.min(100, limit)));
+    params.set('page', String(page));
+    if (HZURA_CURRENCY) params.set('currency', HZURA_CURRENCY);
+    if (category) params.set('category', category);
+    if (provider) params.set('provider', provider);
+    if (search) params.set('search', search);
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 7000);
+    const r = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${HZURA_API_KEY}` },
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+
+    const data = await r.json().catch(() => null);
+    const list = Array.isArray(data && data.data) ? data.data : (Array.isArray(data && data.games) ? data.games : []);
+    if (r.ok && list.length > 0) {
+      return res.json({ ok: true, source: 'hzura', games: list, pagination: (data && data.pagination) || null });
+    }
   } catch (err) {
-    console.error('[HZURA games]', err && err.message);
-    res.status(500).json({ ok: false, error: 'Ошибка соединения с HZURA' });
+    console.warn('[HZURA games fallback]', err && err.message);
   }
+
+  return res.json({ ok: true, source: 'fallback', games: HZURA_FALLBACK_GAMES.slice(0, limit), pagination: null });
 });
 
 app.post('/api/hzura/launch', requireUser, async (req, res) => {
