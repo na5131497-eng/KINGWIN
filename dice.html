@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#070b17" />
+  <base href="/" />
   <title>ONEX — Весы Бездны</title>
+  <link rel="icon" href="/favicon.png?v=1">
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Montserrat:wght@600;700;800;900&family=Inter:wght@500;600;700;800&display=swap');
 
@@ -134,6 +136,7 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      text-decoration: none;
       animation: plusPulseGlow 2.4s ease-in-out infinite;
     }
     .deposit-plus:active { animation: none; transform: scale(0.92); }
@@ -206,7 +209,6 @@
       pointer-events: none;
     }
 
-    /* Last 12 personal rolls strip */
     .my-rolls-strip {
       display: flex;
       align-items: center;
@@ -254,7 +256,6 @@
     .roll-number.win { color: #4ade80; text-shadow: 0 0 24px rgba(34, 197, 94, 0.55); }
     .roll-number.loss { color: #f87171; text-shadow: 0 0 22px rgba(239, 68, 68, 0.5); }
 
-    /* Scale & Slider */
     .scale-wrap { position: relative; padding: 26px 4px 6px; }
     .roll-pin {
       position: absolute; top: 0; left: 50%; transform: translateX(-50%);
@@ -298,7 +299,6 @@
       font-size: 10.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums;
     }
 
-    /* Laminated preset cards */
     .preset-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
     .preset-btn {
       position: relative; overflow: hidden;
@@ -314,7 +314,6 @@
     }
     .preset-btn:hover { border-color: var(--gold); color: var(--gold-bright); }
 
-    /* 3-stat HUD */
     .hud-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .hud-box {
       background: rgba(7, 13, 28, 0.85); border: 1px solid rgba(56, 189, 248, 0.3);
@@ -460,15 +459,7 @@
       .main-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(440px, 0.98fr); gap: 20px; align-items: start; }
       .roll-number { font-size: 64px; }
       .hist-card { padding: 14px; border-radius: 18px; }
-      .hist-head-row, .hist-row { grid-template-columns: 1.75fr 0.85fr 0.7fr 0.75fr 0.95fr; }
-      .hist-head-row { padding: 0 14px 6px; }
-      .hist-row { padding: 11px 14px; font-size: 13.5px; }
-      .h-ava { width: 32px; height: 32px; }
-      .h-rank-tag { font-size: 10.5px; padding: 2px 7px 2px 3px; }
-      .h-rank-img { width: 17px; height: 17px; }
-      .hist-list { max-height: 580px; overflow-y: auto; padding-right: 4px; gap: 8px; }
-      .hist-list::-webkit-scrollbar { width: 6px; }
-      .hist-list::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.42); border-radius: 99px; }
+      .hist-list { max-height: 540px; overflow-y: auto; }
     }
   </style>
 </head>
@@ -478,17 +469,14 @@
   <div class="app">
     <header class="topbar">
       <div class="top-left">
-        <a href="index.html" class="back-btn">‹ Назад</a>
+        <a class="back-btn" href="/">← Назад</a>
         <div class="game-title">ВЕСЫ БЕЗДНЫ</div>
       </div>
       <div class="top-right">
-        <button class="icon-btn" title="Правила игры" onclick="openRules()">?</button>
-        <button id="soundBtn" class="icon-btn" title="Звук" onclick="toggleSound()">🔊</button>
-        <div class="wallet-pill" title="Баланс">
-          <span class="balance-val" onclick="openDepositFromDice()">
-            <span id="balVal">0.00</span> <span id="balCurrSym">₽</span>
-          </span>
-          <button type="button" class="deposit-plus" title="Пополнить баланс" onclick="openDepositFromDice()">+</button>
+        <button class="icon-btn" id="rulesBtn" title="Правила">?</button>
+        <div class="wallet-pill">
+          <span class="balance-val" id="balanceVal" onclick="loadMe()" title="Обновить баланс">0.00 ₽</span>
+          <a class="deposit-plus" href="/" title="Пополнить баланс">+</a>
         </div>
       </div>
     </header>
@@ -498,12 +486,12 @@
         <section class="arena-card" id="arenaCard">
           <div class="arena-top-bar">
             <div class="my-rolls-strip" id="myRollsStrip"></div>
-            <div class="rtp-badge-lam">RTP 97%</div>
+            <span class="rtp-badge-lam">RTP 95%</span>
           </div>
 
           <div class="roll-display">
-            <div class="roll-label" id="rollLabel">ВЫПАВШЕЕ ЧИСЛО</div>
-            <div class="roll-number" id="rollNum">50.00</div>
+            <div class="roll-label" id="rollLabel">ВЫБЕРИ ПОРОГ И БРОСЬ КОСТЬ</div>
+            <div class="roll-number" id="rollNumber">50.00</div>
           </div>
 
           <div class="scale-wrap">
@@ -512,69 +500,59 @@
               <div class="bar-fill bar-win" id="barWin"></div>
               <div class="bar-fill bar-loss" id="barLoss"></div>
             </div>
-            <input type="range" class="range-input" id="targetRange" min="2" max="95" value="50" oninput="onSliderChange()" />
+            <input type="range" class="range-input" id="targetRange" min="2" max="95" value="50" />
             <div class="scale-ticks">
-              <span>0</span>
-              <span>25</span>
-              <span>50</span>
-              <span>75</span>
-              <span>100</span>
+              <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
             </div>
           </div>
 
           <div class="preset-row">
-            <button type="button" class="preset-btn" onclick="applyMultPreset(1.5)">x1.5</button>
-            <button type="button" class="preset-btn" onclick="applyMultPreset(2)">x2</button>
-            <button type="button" class="preset-btn" onclick="applyMultPreset(5)">x5</button>
-            <button type="button" class="preset-btn" onclick="applyMultPreset(10)">x10</button>
+            <button type="button" class="preset-btn" onclick="setChancePreset(25)">25%</button>
+            <button type="button" class="preset-btn" onclick="setChancePreset(50)">50%</button>
+            <button type="button" class="preset-btn" onclick="setChancePreset(75)">75%</button>
+            <button type="button" class="preset-btn" onclick="setChancePreset(90)">90%</button>
           </div>
 
           <div class="hud-grid-3">
             <div class="hud-box">
-              <span>Шанс победы</span>
+              <span>Шанс</span>
               <strong id="chanceVal">50%</strong>
             </div>
             <div class="hud-box">
               <span>Множитель</span>
-              <strong id="multVal">x1.94</strong>
+              <strong id="multVal">x1.90</strong>
             </div>
             <div class="hud-box">
               <span>Выигрыш</span>
-              <strong id="potWinVal">19.40 ₽</strong>
+              <strong id="winEstVal">19.00 ₽</strong>
             </div>
           </div>
         </section>
 
         <section class="controls-card">
           <div class="mode-row">
-            <button id="modeUnderBtn" class="mode-btn active" onclick="setMode('under')">МЕНЬШЕ <span id="underLbl">50</span></button>
-            <button id="modeOverBtn" class="mode-btn" onclick="setMode('over')">БОЛЬШЕ <span id="overLbl">50</span></button>
+            <button type="button" class="mode-btn active" id="modeUnderBtn" onclick="setMode('under')">Меньше <span id="underTargetLbl">50</span></button>
+            <button type="button" class="mode-btn" id="modeOverBtn" onclick="setMode('over')">Больше <span id="overTargetLbl">50</span></button>
           </div>
 
           <div class="ctrl-top-row">
             <div class="bet-input-wrap">
-              <input type="number" id="betInput" min="1" max="100" step="0.01" value="10" oninput="clampBetLive()" />
+              <input type="number" id="betInput" min="1" max="100" step="1" value="10" oninput="updateHud()" />
             </div>
-            <button id="actBtn" class="act-btn" onclick="playDice()">ИГРАТЬ</button>
+            <button type="button" class="act-btn" id="playBtn" onclick="playDice()">Бросить</button>
           </div>
 
           <div class="quick-grid">
-            <button class="q-btn" onclick="setBet(1)">Мин</button>
-            <button class="q-btn" onclick="addBet(5)">+5 ₽</button>
-            <button class="q-btn" onclick="addBet(10)">+10 ₽</button>
-            <button class="q-btn" onclick="addBet(25)">+25 ₽</button>
-            <button class="q-btn" onclick="addBet(50)">+50 ₽</button>
-
-            <button class="q-btn" onclick="setBet(100)">Макс</button>
-            <button class="q-btn" onclick="mulBet(2)">x2</button>
-            <button class="q-btn" onclick="mulBet(0.5)">1/2</button>
-            <button class="q-btn" onclick="setAllIn()">На все</button>
-            <button class="q-btn" onclick="setBet(10)">Сброс</button>
+            <button type="button" class="q-btn" onclick="setBetQuick('min')">Мин</button>
+            <button type="button" class="q-btn" onclick="setBetQuick('half')">/2</button>
+            <button type="button" class="q-btn" onclick="setBetQuick('double')">×2</button>
+            <button type="button" class="q-btn" onclick="setBetQuick(50)">50 ₽</button>
+            <button type="button" class="q-btn" onclick="setBetQuick('max')">Макс</button>
           </div>
 
-          <div class="brand-foot" onclick="openFairModal()" title="Нажмите для проверки честности броска (SHA-256)">
-            <div class="bf-title">ONEX ABYSS DICE • RTP 97%</div>
-            <div class="bf-sub" id="fairFootSub">Проверка раунда</div>
+          <div class="brand-foot" onclick="openFairModal()">
+            <div class="bf-title">ONEX • PROVABLY FAIR</div>
+            <div class="bf-sub" id="fairFootSub">Проверить честность последнего броска</div>
           </div>
         </section>
       </div>
@@ -584,12 +562,12 @@
           <div class="hist-head-row">
             <span>Игрок</span>
             <span>Ставка</span>
-            <span>Выпало</span>
-            <span>Кэф</span>
-            <span>Выигрыш</span>
+            <span>Бросок</span>
+            <span>Икс</span>
+            <span>Итог</span>
           </div>
-          <div class="hist-list" id="diceHistoryList">
-            <div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">История игр в Весах Бездны пока пуста</div>
+          <div class="hist-list" id="histList">
+            <div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">Загрузка истории...</div>
           </div>
         </section>
       </div>
@@ -597,227 +575,126 @@
   </div>
 
   <!-- RULES MODAL -->
-  <div class="rules-backdrop" id="rulesModal" onclick="closeRules()">
+  <div class="rules-backdrop" id="rulesModal" onclick="closeModalById('rulesModal')">
     <div class="rules-box" onclick="event.stopPropagation()">
       <div class="rules-head">
-        <h3>Правила «Весы Бездны»</h3>
-        <button class="icon-btn" style="padding:4px 10px;" onclick="closeRules()">×</button>
+        <h3>Правила — Весы Бездны</h3>
+        <button class="icon-btn" onclick="closeModalById('rulesModal')">✕</button>
       </div>
       <div class="rules-body">
-        <p>Выбери число на шкале от <b>2 до 95</b> и режим <b>«Меньше»</b> или <b>«Больше»</b>.</p>
         <ul>
-          <li><b>Ставка:</b> от 1 ₽ до 100 ₽.</li>
-          <li>Чем меньше зелёная зона победы, тем выше множитель (до <b>x48.50</b>).</li>
-          <li><b>Горячие клавиши (ПК):</b> <b>Пробел</b> — бросить, <b>Q / ←</b> — Меньше, <b>E / →</b> — Больше.</li>
+          <li>Выберите порог от <b>2</b> до <b>95</b> и режим: <b>Меньше</b> или <b>Больше</b>.</li>
+          <li>Ставка в игре — от <b>1 ₽</b> до <b>100 ₽</b>.</li>
+          <li>Чем ниже шанс победы, тем выше множитель выплаты (до x47.50).</li>
+          <li>Каждый бросок рассчитывается на сервере и защищён SHA-256 проверкой честности.</li>
         </ul>
       </div>
     </div>
   </div>
 
   <!-- PROVABLY FAIR MODAL -->
-  <div class="rules-backdrop" id="fairModal" onclick="closeFairModal()">
+  <div class="rules-backdrop" id="fairModal" onclick="closeModalById('fairModal')">
     <div class="rules-box" onclick="event.stopPropagation()">
       <div class="rules-head">
-        <h3>Честная игра (SHA-256)</h3>
-        <button class="icon-btn" style="padding:4px 10px;" onclick="closeFairModal()">×</button>
+        <h3>Проверка честности (SHA-256)</h3>
+        <button class="icon-btn" onclick="closeModalById('fairModal')">✕</button>
       </div>
       <div class="rules-body">
-        <p>После каждого броска сервер отдаёт <b>SHA-256(seed:salt:roll)</b>, а также <b>seed</b>, <b>salt</b> и выпавшее число.</p>
-        <div style="font-size:11px;color:var(--text-muted);">Последний бросок:</div>
-        <div class="fair-code-box" id="fmLastReveal">Сделайте бросок, чтобы увидеть проверку SHA-256</div>
+        <div>Формула хэша: <code>SHA256(seed:salt:roll)</code></div>
+        <div class="fair-code-box" id="fairCodeBox">Сделайте бросок, чтобы увидеть seed, salt и SHA-256 хэш раунда.</div>
       </div>
     </div>
   </div>
 
   <script>
-    const RANK_IMG_MAP = {
-      'Послушник': '29',
-      'Страж Теней': '30',
-      'Рыцарь Бездны': '31',
-      'Владыка ONEX': '32'
+    const state = {
+      balance: 0,
+      mode: 'under',
+      target: 50,
+      busy: false,
+      lastFair: null,
+      myRolls: []
     };
-    const IMG_EXTS = ['jpg', 'png', 'jpeg', 'webp'];
-    function tryNextExt(img) {
-      const base = img.getAttribute('data-base');
-      let tried = parseInt(img.getAttribute('data-tried') || '0', 10) + 1;
-      if (tried >= IMG_EXTS.length) { img.style.display = 'none'; return; }
-      img.setAttribute('data-tried', tried);
-      img.src = base + '.' + IMG_EXTS[tried];
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
 
     function getSessionToken() {
       try {
         const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-        return localStorage.getItem('onex_session_token') || st.sessionToken || '';
-      } catch (e) {
-        return localStorage.getItem('onex_session_token') || '';
+        return localStorage.getItem('onex_session_token') || (st && st.sessionToken) || localStorage.getItem('sessionToken') || '';
+      } catch (_) {
+        return '';
       }
     }
 
-    let currentBalance = 0;
-    let displayCurrency = 'RUB';
-    let mode = 'under';
-    let target = 50;
-    let rolling = false;
-    let myRolls = [];
-    let lastRevealedFair = null;
-    let lastHistSig = '';
-    let flashTimer = null;
-
-    let soundMuted = (localStorage.getItem('onex_sound_enabled') === '0') || (localStorage.getItem('onex_dice_muted') === '1');
-    let audioCtx = null;
-
-    function updateSoundUI() {
-      const btn = document.getElementById('soundBtn');
-      if (btn) btn.textContent = soundMuted ? '🔇' : '🔊';
-    }
-    updateSoundUI();
-
-    function toggleSound() {
-      soundMuted = !soundMuted;
-      localStorage.setItem('onex_dice_muted', soundMuted ? '1' : '0');
-      localStorage.setItem('onex_sound_enabled', soundMuted ? '0' : '1');
-      updateSoundUI();
-    }
-
-    function getAudioCtx() {
-      if (soundMuted) return null;
-      if (!audioCtx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) audioCtx = new AC();
-      }
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      return audioCtx;
-    }
-
-    function playTone(f1, f2, dur, type = 'sine', vol = 0.07) {
-      const ctx = getAudioCtx();
-      if (!ctx) return;
-      try {
-        const t = ctx.currentTime;
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.type = type;
-        o.frequency.setValueAtTime(f1, t);
-        o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
-        g.gain.setValueAtTime(vol, t);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        o.connect(g); g.connect(ctx.destination);
-        o.start(t); o.stop(t + dur);
-      } catch (e) {}
-    }
-
-    function flashArena(type) {
-      const card = document.getElementById('arenaCard');
-      if (!card) return;
-      card.classList.remove('flash-win', 'flash-lose');
-      void card.offsetWidth;
-      card.classList.add(type === 'win' ? 'flash-win' : 'flash-lose');
-      clearTimeout(flashTimer);
-      flashTimer = setTimeout(() => { card.classList.remove('flash-win', 'flash-lose'); }, 600);
-    }
-
-    function showToast(msg, type = 'info') {
-      const stack = document.getElementById('toastStack');
-      if (!stack) return;
-      const el = document.createElement('div');
-      el.className = `onex-toast ${type}`;
-      el.textContent = msg;
-      stack.appendChild(el);
-      requestAnimationFrame(() => el.classList.add('show'));
-      setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 220); }, 2300);
-    }
-
-    function openRules() { document.getElementById('rulesModal').classList.add('open'); }
-    function closeRules() { document.getElementById('rulesModal').classList.remove('open'); }
-
-    function openFairModal() {
-      const box = document.getElementById('fmLastReveal');
-      if (lastRevealedFair) {
-        box.textContent =
-          `seed: ${lastRevealedFair.seed}\nsalt: ${lastRevealedFair.salt}\nroll: ${lastRevealedFair.roll}\nhash: ${lastRevealedFair.hash}`;
-      } else {
-        box.textContent = 'Сделайте бросок, чтобы увидеть проверку SHA-256';
-      }
-      document.getElementById('fairModal').classList.add('open');
-    }
-    function closeFairModal() { document.getElementById('fairModal').classList.remove('open'); }
-
-    function updateFairFootUI() {
-      const sub = document.getElementById('fairFootSub');
-      if (!sub) return;
-      sub.textContent = (lastRevealedFair && lastRevealedFair.hash)
-        ? ('#' + lastRevealedFair.hash.slice(0, 10) + '…')
-        : 'Проверка раунда';
-    }
-
-    function renderMyRolls() {
-      const strip = document.getElementById('myRollsStrip');
-      if (!strip) return;
-      strip.innerHTML = myRolls.map(r =>
-        `<span class="roll-chip ${r.isWin ? 'win' : 'loss'}">${r.val.toFixed(2)}</span>`
-      ).join('');
-    }
-
-    function openDepositFromDice() {
-      try { localStorage.setItem('onex_open_deposit_on_home', '1'); } catch (e) {}
-      window.location.href = 'index.html';
-    }
-
-    function renderBalanceDisplay() {
-      const isUsd = displayCurrency === 'USD';
-      const val = isUsd ? (currentBalance / 74.67) : currentBalance;
-      const sym = isUsd ? '$' : '₽';
-      const valEl = document.getElementById('balVal');
-      const symEl = document.getElementById('balCurrSym');
-      if (valEl) valEl.textContent = Number(val || 0).toFixed(2);
-      if (symEl) symEl.textContent = sym;
-    }
-
-    function syncUserBalance(user) {
+    function syncLocalBalance(user) {
       if (!user) return;
-      currentBalance = Number(user.realBalance || 0) + Number(user.bonusBalance || 0);
-      renderBalanceDisplay();
+      const total = +(Number(user.realBalance || 0) + Number(user.bonusBalance || 0)).toFixed(2);
+      state.balance = total;
+      const balEl = document.getElementById('balanceVal');
+      if (balEl) balEl.textContent = total.toFixed(2) + ' ₽';
       try {
         const st = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
         st.realBalance = Number(user.realBalance || 0);
         st.bonusBalance = Number(user.bonusBalance || 0);
+        if (user.sessionToken) st.sessionToken = user.sessionToken;
+        st.loggedIn = true;
         localStorage.setItem('onex_state_v3', JSON.stringify(st));
-      } catch (e) {}
+        localStorage.setItem('eclipse_grimoire_balance', String(total));
+      } catch (_) {}
     }
 
-    try {
-      const cached = JSON.parse(localStorage.getItem('onex_state_v3') || '{}');
-      if (cached) {
-        if (cached.displayCurrency === 'USD') displayCurrency = 'USD';
-        if (cached.loggedIn) currentBalance = Number(cached.realBalance || 0) + Number(cached.bonusBalance || 0);
-      }
-    } catch (e) {}
-    renderBalanceDisplay();
+    function showToast(msg, type) {
+      const stack = document.getElementById('toastStack');
+      if (!stack) return;
+      const el = document.createElement('div');
+      el.className = 'onex-toast ' + (type === 'err' ? 'err' : (type === 'ok' ? 'ok' : ''));
+      el.textContent = msg;
+      stack.appendChild(el);
+      requestAnimationFrame(() => el.classList.add('show'));
+      setTimeout(() => {
+        el.classList.remove('show');
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
 
-    function updateScaleUI() {
-      const chance = mode === 'under' ? target : (100 - target);
-      const mult = Math.max(1.01, +(97 / Math.max(2, chance)).toFixed(2));
-      const bet = Math.max(1, Math.min(100, Number(document.getElementById('betInput').value || 10)));
+    let audioCtx = null;
+    function playTone(isWin) {
+      try {
+        if (localStorage.getItem('onex_sound_enabled') === '0') return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = isWin ? 'triangle' : 'sawtooth';
+        osc.frequency.setValueAtTime(isWin ? 540 : 210, now);
+        osc.frequency.exponentialRampToValueAtTime(isWin ? 880 : 120, now + 0.16);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      } catch (_) {}
+    }
 
+    function updateHud() {
+      const target = Math.max(2, Math.min(95, parseInt(document.getElementById('targetRange').value || 50, 10)));
+      state.target = target;
+      const chance = state.mode === 'under' ? target : (100 - target);
+      const mult = Math.max(1.01, +(95 / Math.max(2, chance)).toFixed(2));
+      const bet = Math.max(0, Number(document.getElementById('betInput').value || 0));
+
+      document.getElementById('underTargetLbl').textContent = String(target);
+      document.getElementById('overTargetLbl').textContent = String(target);
       document.getElementById('chanceVal').textContent = chance + '%';
       document.getElementById('multVal').textContent = 'x' + mult.toFixed(2);
-      document.getElementById('potWinVal').textContent = (bet * mult).toFixed(2) + ' ₽';
-      document.getElementById('underLbl').textContent = String(target);
-      document.getElementById('overLbl').textContent = String(target);
+      document.getElementById('winEstVal').textContent = (bet * mult).toFixed(2) + ' ₽';
 
       const barWin = document.getElementById('barWin');
       const barLoss = document.getElementById('barLoss');
-      if (mode === 'under') {
+      if (state.mode === 'under') {
         barWin.style.left = '0%';
         barWin.style.width = target + '%';
         barLoss.style.left = target + '%';
@@ -830,203 +707,180 @@
       }
     }
 
-    function onSliderChange() {
-      target = Math.max(2, Math.min(95, parseInt(document.getElementById('targetRange').value || '50', 10)));
-      playTone(420 + target * 3, 460 + target * 3, 0.03, 'sine', 0.03);
-      updateScaleUI();
-    }
-
-    function applyMultPreset(multTarget) {
-      if (rolling) return;
-      const desiredChance = Math.max(5, Math.min(95, Math.round(97 / multTarget)));
-      target = mode === 'under'
-        ? Math.max(2, Math.min(95, desiredChance))
-        : Math.max(2, Math.min(95, 100 - desiredChance));
-      document.getElementById('targetRange').value = target;
-      updateScaleUI();
-    }
-
     function setMode(m) {
-      if (rolling) return;
-      mode = m === 'over' ? 'over' : 'under';
-      document.getElementById('modeUnderBtn').classList.toggle('active', mode === 'under');
-      document.getElementById('modeOverBtn').classList.toggle('active', mode === 'over');
-      updateScaleUI();
+      state.mode = (m === 'over') ? 'over' : 'under';
+      document.getElementById('modeUnderBtn').classList.toggle('active', state.mode === 'under');
+      document.getElementById('modeOverBtn').classList.toggle('active', state.mode === 'over');
+      updateHud();
     }
 
-    function setBet(v) {
-      if (rolling) return;
-      document.getElementById('betInput').value = Math.max(1, Math.min(100, Math.floor(v)));
-      updateScaleUI();
+    function setChancePreset(pct) {
+      const p = Math.max(5, Math.min(95, Number(pct || 50)));
+      const target = state.mode === 'under' ? p : Math.max(2, Math.min(95, 100 - p));
+      document.getElementById('targetRange').value = String(target);
+      updateHud();
     }
-    function clampBetLive() {
+
+    function setBetQuick(action) {
       const inp = document.getElementById('betInput');
-      if (Number(inp.value || 0) > 100) inp.value = 100;
-      updateScaleUI();
+      let cur = Number(inp.value || 10);
+      if (action === 'min') cur = 1;
+      else if (action === 'half') cur = Math.max(1, +(cur / 2).toFixed(2));
+      else if (action === 'double') cur = Math.min(100, +(cur * 2).toFixed(2));
+      else if (action === 'max') cur = Math.max(1, Math.min(100, Math.floor(state.balance || 100)));
+      else cur = Math.max(1, Math.min(100, Number(action)));
+      inp.value = String(cur);
+      updateHud();
     }
-    function addBet(d) { if (!rolling) setBet(Number(document.getElementById('betInput').value || 0) + d); }
-    function mulBet(f) { if (!rolling) setBet(Math.round(Number(document.getElementById('betInput').value || 1) * f)); }
-    function setAllIn() {
-      if (rolling) return;
-      const raw = Math.max(0, Number(currentBalance || 0));
-      const val = Math.min(100, +raw.toFixed(2));
-      document.getElementById('betInput').value = val >= 1 ? val.toFixed(2) : '1.00';
-      updateScaleUI();
+
+    function renderMyRolls() {
+      const strip = document.getElementById('myRollsStrip');
+      if (!strip) return;
+      strip.innerHTML = state.myRolls.slice(0, 12).map(r =>
+        `<span class="roll-chip ${r.isWin ? 'win' : 'loss'}">${Number(r.roll).toFixed(2)}</span>`
+      ).join('');
+    }
+
+    async function loadMe() {
+      try {
+        const tok = getSessionToken();
+        const res = await fetch('/api/me', {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: tok ? { 'x-session-token': tok } : {}
+        });
+        const d = await res.json().catch(() => null);
+        if (d && d.ok && d.user) {
+          syncLocalBalance(d.user);
+        }
+      } catch (_) {}
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch('/api/dice/history', { cache: 'no-store' });
+        const d = await res.json().catch(() => null);
+        const box = document.getElementById('histList');
+        if (!box) return;
+        if (!d || !d.ok || !Array.isArray(d.history) || !d.history.length) {
+          box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">Бросков пока нет</div>';
+          return;
+        }
+        box.innerHTML = d.history.map(item => {
+          const rImg = (item.rank && item.rank.img) ? item.rank.img : '29';
+          const rName = (item.rank && item.rank.name) ? item.rank.name : 'Послушник';
+          const rColor = (item.rank && item.rank.color) ? item.rank.color : '#94a3b8';
+          return `
+            <div class="hist-row ${item.isWin ? 'win' : ''}">
+              <div class="h-user">
+                <div class="h-ava"><img src="19.jpg" alt=""></div>
+                <div class="h-user-meta">
+                  <span class="h-name">${item.maskedUser || '751****'}</span>
+                  <span class="h-rank-tag" style="color:${rColor};"><img class="h-rank-img" src="${rImg}.jpg" alt="">${rName}</span>
+                </div>
+              </div>
+              <div class="h-bet">${Number(item.bet || 0).toFixed(0)} ₽</div>
+              <div class="h-roll">${Number(item.roll || 0).toFixed(2)}</div>
+              <div class="h-coeff">${item.isWin ? ('x' + Number(item.coeff || 0).toFixed(2)) : '—'}</div>
+              <div class="h-win">${item.isWin ? ('+' + Number(item.win || 0).toFixed(2) + ' ₽') : ('-' + Number(item.bet || 0).toFixed(0) + ' ₽')}</div>
+            </div>
+          `;
+        }).join('');
+      } catch (_) {}
     }
 
     async function playDice() {
-      if (rolling) return;
-      const tok = getSessionToken();
-      if (!tok) { showToast('Сначала войдите в аккаунт на главной странице', 'err'); return; }
-
-      const amt = +Number(document.getElementById('betInput').value || 0).toFixed(2);
+      if (state.busy) return;
+      const amt = Number(document.getElementById('betInput').value || 0);
       if (!Number.isFinite(amt) || amt < 1 || amt > 100) {
-        showToast('Ставка в Весах Бездны от 1 ₽ до 100 ₽', 'err');
+        showToast('Ставка от 1 ₽ до 100 ₽', 'err');
         return;
       }
 
-      rolling = true;
-      document.getElementById('actBtn').disabled = true;
-      playTone(400, 620, 0.08, 'triangle', 0.07);
+      const btn = document.getElementById('playBtn');
+      const arena = document.getElementById('arenaCard');
+      const numEl = document.getElementById('rollNumber');
+      const lblEl = document.getElementById('rollLabel');
+      const pinEl = document.getElementById('rollPin');
+
+      state.busy = true;
+      btn.disabled = true;
+      btn.textContent = 'Бросок...';
+      arena.classList.remove('flash-win', 'flash-lose');
+      numEl.classList.remove('win', 'loss');
 
       try {
+        const tok = getSessionToken();
         const res = await fetch('/api/dice/play', {
           method: 'POST',
           credentials: 'same-origin',
           headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { 'x-session-token': tok } : {}),
-          body: JSON.stringify({ amount: amt, target, mode })
+          body: JSON.stringify({ amount: amt, target: state.target, mode: state.mode })
         });
-        const r = await res.json();
-        if (!r || !r.ok) {
-          rolling = false;
-          document.getElementById('actBtn').disabled = false;
-          showToast((r && r.error) || 'Ошибка игры', 'err');
+        const d = await res.json().catch(() => null);
+        if (!res.ok || !d || !d.ok) {
+          showToast((d && d.error) || 'Войдите в аккаунт на главной странице', 'err');
           return;
         }
 
-        if (r.revealedFair) {
-          lastRevealedFair = r.revealedFair;
-          updateFairFootUI();
+        const rollVal = Number(d.roll || 0);
+        const winAmt = Number(d.win || 0);
+        const isWin = winAmt > 0;
+
+        numEl.textContent = rollVal.toFixed(2);
+        numEl.classList.add(isWin ? 'win' : 'loss');
+        lblEl.textContent = isWin
+          ? ('ПОБЕДА! +' + winAmt.toFixed(2) + ' ₽ (x' + Number(d.mult || 0).toFixed(2) + ')')
+          : ('МИМО • ' + (state.mode === 'under' ? 'Нужно < ' : 'Нужно > ') + state.target);
+
+        pinEl.textContent = rollVal.toFixed(2);
+        pinEl.style.left = Math.max(4, Math.min(96, rollVal)) + '%';
+        pinEl.className = 'roll-pin show ' + (isWin ? 'win' : 'loss');
+
+        arena.classList.add(isWin ? 'flash-win' : 'flash-lose');
+        playTone(isWin);
+
+        state.myRolls.unshift({ roll: rollVal, isWin });
+        renderMyRolls();
+
+        if (d.revealedFair) {
+          state.lastFair = d.revealedFair;
+          document.getElementById('fairCodeBox').textContent =
+            'Seed: ' + d.revealedFair.seed + '\n' +
+            'Salt: ' + d.revealedFair.salt + '\n' +
+            'Roll: ' + d.revealedFair.roll + '\n' +
+            'Hash: ' + d.revealedFair.hash;
         }
 
-        const finalRoll = Number(r.roll || 0);
-        const isWin = Number(r.win || 0) > 0;
-        const numEl = document.getElementById('rollNum');
-        const pinEl = document.getElementById('rollPin');
-
-        let step = 0;
-        const animTimer = setInterval(() => {
-          step++;
-          numEl.className = 'roll-number';
-          numEl.textContent = (Math.random() * 100).toFixed(2);
-          playTone(280 + step * 35, 340 + step * 35, 0.03, 'triangle', 0.03);
-          if (step >= 7) {
-            clearInterval(animTimer);
-            numEl.textContent = finalRoll.toFixed(2);
-            numEl.className = 'roll-number ' + (isWin ? 'win' : 'loss');
-
-            pinEl.textContent = finalRoll.toFixed(2);
-            pinEl.style.left = Math.max(4, Math.min(96, finalRoll)) + '%';
-            pinEl.className = 'roll-pin show ' + (isWin ? 'win' : 'loss');
-
-            myRolls.unshift({ val: finalRoll, isWin });
-            if (myRolls.length > 12) myRolls.pop();
-            renderMyRolls();
-
-            if (r.user) syncUserBalance(r.user);
-            if (isWin) {
-              flashArena('win');
-              playTone(620, 980, 0.18, 'sine', 0.09);
-              showToast(`Победа! +${Number(r.win).toFixed(2)} ₽ (x${Number(r.mult).toFixed(2)})`, 'ok');
-            } else {
-              flashArena('lose');
-              playTone(150, 55, 0.22, 'sawtooth', 0.07);
-            }
-
-            rolling = false;
-            document.getElementById('actBtn').disabled = false;
-            loadDiceHistory();
-          }
-        }, 38);
-      } catch (e) {
-        rolling = false;
-        document.getElementById('actBtn').disabled = false;
-        showToast('Ошибка соединения с сервером', 'err');
+        if (d.user) syncLocalBalance(d.user);
+        showToast(isWin ? ('Выигрыш +' + winAmt.toFixed(2) + ' ₽!') : ('Выпало ' + rollVal.toFixed(2)), isWin ? 'ok' : 'err');
+        loadHistory();
+      } catch (_) {
+        showToast('Ошибка связи с сервером', 'err');
+      } finally {
+        state.busy = false;
+        btn.disabled = false;
+        btn.textContent = 'Бросить';
       }
     }
 
-    async function loadDiceHistory() {
-      try {
-        const res = await fetch('/api/dice/history?t=' + Date.now(), { cache: 'no-store' });
-        const d = await res.json();
-        const box = document.getElementById('diceHistoryList');
-        if (!box) return;
-        if (!d || !d.ok || !Array.isArray(d.history) || !d.history.length) {
-          if (lastHistSig !== 'empty') {
-            lastHistSig = 'empty';
-            box.innerHTML = '<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px 0;">История игр в Весах Бездны пока пуста</div>';
-          }
-          return;
-        }
-        const sig = d.history.map(x => `${x.id}_${x.win}`).join(',');
-        if (sig === lastHistSig) return;
-        lastHistSig = sig;
-        const prevScroll = box.scrollTop;
-
-        box.innerHTML = d.history.map(item => {
-          const r = item.rank || { name: 'Послушник', color: '#94a3b8' };
-          const rNameSafe = escapeHtml(r.name || 'Послушник');
-          const rColorSafe = /^#[0-9a-fA-F]{3,8}$/.test(String(r.color || '')) ? r.color : '#94a3b8';
-          const rImg = escapeHtml(r.img || RANK_IMG_MAP[r.name] || '29');
-          const userSafe = escapeHtml(item.maskedUser || '751****');
-          return `
-            <div class="hist-row ${item.isWin ? 'win' : ''}">
-              <div class="h-user">
-                <span class="h-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
-                <div class="h-user-meta">
-                  <span class="h-name">${userSafe}</span>
-                  <span class="h-rank-tag" style="color:${rColorSafe};border-color:${rColorSafe}55;">
-                    <img src="${rImg}.jpg" data-base="${rImg}" onerror="tryNextExt(this)" alt="" class="h-rank-img" />
-                    <span>${rNameSafe}</span>
-                  </span>
-                </div>
-              </div>
-              <div class="h-bet">${Number(item.bet).toFixed(2)} ₽</div>
-              <div class="h-roll">${Number(item.roll).toFixed(2)}</div>
-              <div class="h-coeff">${item.isWin ? 'x' + Number(item.coeff || 0).toFixed(2) : 'x0'}</div>
-              <div class="h-win">${item.isWin ? '+' : ''}${Number(item.win).toFixed(2)} ₽</div>
-            </div>
-          `;
-        }).join('');
-        box.scrollTop = prevScroll;
-      } catch (e) {}
+    function openFairModal() {
+      document.getElementById('fairModal').classList.add('open');
+    }
+    function closeModalById(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('open');
     }
 
-    async function loadMe() {
-      const tok = getSessionToken();
-      try {
-        const res = await fetch('/api/me', {
-          credentials: 'same-origin',
-          headers: tok ? { 'x-session-token': tok } : {}
-        });
-        const d = await res.json();
-        if (d && d.ok && d.user) syncUserBalance(d.user);
-      } catch (e) {}
-    }
-
-    window.addEventListener('keydown', (e) => {
-      const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.code === 'Space') { e.preventDefault(); playDice(); }
-      else if ((e.code === 'KeyQ' || e.code === 'ArrowLeft') && !rolling) { e.preventDefault(); setMode('under'); }
-      else if ((e.code === 'KeyE' || e.code === 'ArrowRight') && !rolling) { e.preventDefault(); setMode('over'); }
+    document.getElementById('rulesBtn').addEventListener('click', () => {
+      document.getElementById('rulesModal').classList.add('open');
     });
+    document.getElementById('targetRange').addEventListener('input', updateHud);
 
-    updateScaleUI();
+    updateHud();
     loadMe();
-    loadDiceHistory();
-    setInterval(loadDiceHistory, 4000);
-    setInterval(loadMe, 6000);
+    loadHistory();
+    setInterval(loadHistory, 8000);
   </script>
 </body>
 </html>
