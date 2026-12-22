@@ -4927,6 +4927,138 @@
   }
 </style>
 
+
+<style id="onexSlotCleanV3">
+  #slotStageOverlay .slot-stage-topbar { display: none !important; }
+  #slotStageOverlay .slot-stage-frame-wrap {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  #slotStageOverlay .slot-stage-box {
+    border-radius: 0 !important;
+    border: none !important;
+  }
+  .slot-corner-tag.new-slot {
+    background: linear-gradient(135deg, #06b6d4, #2563eb);
+    color: #fff;
+  }
+</style>
+
+
+<style id="onexResponsiveAllDevicesV4">
+  /* Base mobile-first guarantees */
+  html, body {
+    max-width: 100vw;
+    overflow-x: clip;
+  }
+  .app-shell {
+    width: 100% !important;
+    max-width: 460px !important;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding-top: calc(64px + var(--safe-top)) !important;
+    padding-bottom: calc(98px + var(--safe-bottom)) !important;
+  }
+  .top-hotbar {
+    width: 100% !important;
+    max-width: 460px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+  }
+  .bottom-hotbar {
+    width: 100% !important;
+    max-width: 460px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+  }
+  #view-home.page-view.active,
+  #view-bonuses.page-view.active,
+  #view-tournaments.page-view.active,
+  #view-profile.page-view.active,
+  #view-slots.page-view.active {
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+  .pc-main-col,
+  .section-box,
+  .dual-section,
+  .ny-tg-card,
+  .footer-area {
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+  .swipe-row {
+    display: flex !important;
+    flex-direction: row !important;
+    overflow-x: auto !important;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Tablet adaptation (600px - 959px) */
+  @media (min-width: 600px) and (max-width: 959px) {
+    .app-shell {
+      max-width: 820px !important;
+      border-left: 1px solid rgba(56, 189, 248, 0.28) !important;
+      border-right: 1px solid rgba(56, 189, 248, 0.28) !important;
+    }
+    .top-hotbar,
+    .bottom-hotbar {
+      max-width: 820px !important;
+    }
+    .hero-card-ny-first {
+      min-height: 410px !important;
+    }
+    .dual-section .swipe-row {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      overflow: visible !important;
+    }
+    .dual-card {
+      flex: unset !important;
+      width: 100% !important;
+    }
+    .all-slots-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    .footer-nav-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+  }
+
+  /* Desktop / PC adaptation (>= 960px) */
+  @media (min-width: 960px) {
+    .app-shell {
+      max-width: 100% !important;
+      padding-top: 0 !important;
+      padding-bottom: 108px !important;
+    }
+    .top-hotbar,
+    .bottom-hotbar {
+      left: 50% !important;
+      transform: translateX(-50%) !important;
+    }
+    .top-hotbar {
+      max-width: 100% !important;
+      transform: none !important;
+      left: 0 !important;
+    }
+    .bottom-hotbar {
+      max-width: 560px !important;
+      transform: translateX(-50%) !important;
+      left: 50% !important;
+    }
+    #view-bonuses.page-view.active {
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 18px !important;
+    }
+  }
+</style>
+
 </head>
 <body>
 <div class="ny-snow-layer" id="nySnowLayer"></div>
@@ -5223,6 +5355,22 @@
                 <div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Загрузка популярных слотов...</div>
               </div>
               <button class="track-arrow next" aria-label="Вправо" onclick="scrollTrackBy('hzuraSlotsTrack', 240)">›</button>
+            </div>
+          </section>
+
+          
+          <!-- НОВИНКИ (СЛОТЫ) -->
+          <section class="section-box" id="novinki-slots-sec">
+            <div class="section-header">
+              <div class="section-title">Новинки</div>
+              <button class="btn-all" onclick="switchTab('slots')">Открыть все</button>
+            </div>
+            <div class="track-outer">
+              <button class="track-arrow prev" aria-label="Влево" onclick="scrollTrackBy('novinkiSlotsTrack', -240)">‹</button>
+              <div class="swipe-row" id="novinkiSlotsTrack">
+                <div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Загрузка новинок...</div>
+              </div>
+              <button class="track-arrow next" aria-label="Вправо" onclick="scrollTrackBy('novinkiSlotsTrack', 240)">›</button>
             </div>
           </section>
 
@@ -11840,6 +11988,120 @@ for (let i = 0; i < 10; i++) {
       }
     }
   };
+})();
+</script>
+
+
+<script id="onexNovinkiAndCrashGuardV3">
+(function(){
+  function populateNovinkiTrack() {
+    const srcTrack = document.getElementById('hzuraSlotsTrack');
+    const dstTrack = document.getElementById('novinkiSlotsTrack');
+    if (!dstTrack) return;
+    if (srcTrack && srcTrack.querySelectorAll('.slot-card-rich').length > 0) {
+      const cards = Array.from(srcTrack.querySelectorAll('.slot-card-rich'));
+      const picked = cards.slice(-8).reverse();
+      if (picked.length) {
+        dstTrack.innerHTML = '';
+        picked.forEach(card => {
+          const clone = card.cloneNode(true);
+          if (!clone.querySelector('.slot-corner-tag')) {
+            const b = document.createElement('span');
+            b.className = 'slot-corner-tag new-slot';
+            b.textContent = 'NEW';
+            clone.appendChild(b);
+          }
+          dstTrack.appendChild(clone);
+        });
+      }
+    }
+  }
+  setInterval(populateNovinkiTrack, 1800);
+  setTimeout(populateNovinkiTrack, 700);
+
+  // Instant balance deduction guard for Crash / bets to prevent double-spend / bug abuse
+  const origApiCall = window.apiCall;
+  if (typeof origApiCall === 'function') {
+    window.apiCall = async function(url, payload) {
+      if (payload && /crash|bet|place/i.test(String(url)) && Number(payload.amount || payload.bet || 0) > 0) {
+        const amt = Number(payload.amount || payload.bet || 0);
+        if (window.appState) {
+          const cur = Number(appState.realBalance || 0);
+          if (cur < amt) {
+            if (typeof showTopRightToast === 'function') showTopRightToast('Недостаточно средств', 'Пополните баланс для ставки', true);
+            return { ok: false, error: 'insufficient_funds' };
+          }
+          appState.__prevRealBalance = cur;
+          appState.realBalance = +(cur - amt).toFixed(2);
+          if (typeof saveState === 'function') saveState();
+        }
+      }
+      const res = await origApiCall(url, payload);
+      if (res && res.ok === false && window.appState && appState.__prevRealBalance !== undefined) {
+        appState.realBalance = appState.__prevRealBalance;
+        delete appState.__prevRealBalance;
+        if (typeof saveState === 'function') saveState();
+      } else if (window.appState) {
+        delete appState.__prevRealBalance;
+      }
+      return res;
+    };
+  }
+})();
+</script>
+
+
+<script id="onexFallbackSlotsV4">
+(function(){
+  const FALLBACK_SLOTS = [
+    { id: 'sweet-bonanza', title: 'Sweet Bonanza', provider: 'Pragmatic Play', img: '4.jpg', tag: 'HOT' },
+    { id: 'gates-of-olympus', title: 'Gates of Olympus', provider: 'Pragmatic Play', img: '5.jpg', tag: 'HOT' },
+    { id: 'le-bandit', title: 'Le Bandit', provider: 'Hacksaw', img: '3.jpg', tag: 'HOT' },
+    { id: 'sugar-rush', title: 'Sugar Rush 1000', provider: 'Pragmatic Play', img: '6.jpg', tag: 'NEW' },
+    { id: 'wanted-dead', title: 'Wanted Dead or a Wild', provider: 'Hacksaw', img: '7.jpg', tag: 'HOT' },
+    { id: 'zeus-vs-hades', title: 'Zeus vs Hades', provider: 'Pragmatic Play', img: '9.jpg', tag: 'NEW' }
+  ];
+
+  function renderCardsInto(track, list) {
+    if (!track) return;
+    track.innerHTML = list.map(s => `
+      <div class="slot-card-rich" onclick="launchSlotGame('${s.id}', '${s.title}')">
+        <img src="${s.img}" alt="${s.title}" class="slot-art" onerror="this.src='4.jpg'">
+        <span class="slot-corner-tag ${s.tag === 'HOT' ? 'hot' : 'new'}">${s.tag}</span>
+        <div class="slot-card-meta">
+          <div class="slot-card-title">${s.title}</div>
+          <span class="slot-provider-pill">${s.provider}</span>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function ensureSlotsPopulated() {
+    const popTrack = document.getElementById('hzuraSlotsTrack');
+    if (popTrack && popTrack.querySelectorAll('.slot-card-rich').length === 0) {
+      renderCardsInto(popTrack, FALLBACK_SLOTS);
+    }
+    const novTrack = document.getElementById('novinkiSlotsTrack');
+    if (novTrack && novTrack.querySelectorAll('.slot-card-rich').length === 0) {
+      renderCardsInto(novTrack, FALLBACK_SLOTS.slice().reverse());
+    }
+    const allGrid = document.getElementById('allSlotsGrid');
+    if (allGrid && allGrid.querySelectorAll('.slot-card-rich').length === 0) {
+      renderCardsInto(allGrid, FALLBACK_SLOTS.concat(FALLBACK_SLOTS.slice().reverse()));
+    }
+    const cntBadge = document.getElementById('allSlotsCountBadge');
+    if (cntBadge && allGrid) {
+      const n = allGrid.querySelectorAll('.slot-card-rich').length;
+      if (n > 0) cntBadge.textContent = n + ' игр';
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(ensureSlotsPopulated, 400));
+  } else {
+    setTimeout(ensureSlotsPopulated, 400);
+  }
+  setTimeout(ensureSlotsPopulated, 2000);
 })();
 </script>
 
