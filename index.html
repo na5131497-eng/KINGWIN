@@ -5118,6 +5118,33 @@
   }
 </style>
 
+
+<style id="onexUpxStyleV7">
+  .section-box {
+    border-radius: 20px !important;
+    background: linear-gradient(180deg, rgba(14, 24, 46, 0.94) 0%, rgba(8, 14, 28, 0.98) 100%) !important;
+  }
+  .btn-all {
+    border-radius: 10px !important;
+    padding: 7px 13px !important;
+    font-size: 12px !important;
+  }
+  .chip-item {
+    border-radius: 14px !important;
+    padding: 10px 15px !important;
+  }
+  /* Tablet & PC clean rhythm */
+  @media (min-width: 600px) and (max-width: 959px) {
+    #homeGamesTrack { gap: 14px !important; }
+    .game-card, .slot-card-rich { flex: 0 0 185px !important; }
+  }
+  @media (min-width: 960px) {
+    #homeGamesTrack { gap: 16px !important; }
+    .game-card, .slot-card-rich { flex: 0 0 210px !important; }
+    .promo-strip { max-width: 100% !important; }
+  }
+</style>
+
 </head>
 <body>
 <div class="ny-snow-layer" id="nySnowLayer"></div>
@@ -5354,9 +5381,12 @@
 
           <section class="cat-chips">
             <div class="swipe-row">
-              <div class="chip-item active" onclick="scrollToEl('games-sec')">Игры</div>
+              <div class="chip-item active" onclick="scrollToEl('games-sec')">Все игры</div>
+              <div class="chip-item" onclick="filterHomeGames('crash'); scrollToEl('games-sec');">Краш</div>
+              <div class="chip-item" onclick="scrollToEl('slots-sec')">Слоты</div>
+              <div class="chip-item" onclick="scrollToEl('novinki-slots-sec')">Новинки</div>
               <div class="chip-item" onclick="scrollToEl('tourn-sec')">Турниры</div>
-                            <div class="chip-item" onclick="switchTab('bonuses')">Бонусы</div>
+              <div class="chip-item" onclick="switchTab('bonuses')">Бонусы</div>
             </div>
           </section>
 
@@ -5474,6 +5504,16 @@
               <button class="btn-all" onclick="switchTab('tournaments')">Все турниры</button>
             </div>
             <div class="swipe-row" id="homeTournTrack"></div>
+          </section>
+
+          <!-- ПРОМО-БЛОК КОЛЕСА / АЛТАРЯ РУН В СТИЛЕ РЕФЕРЕНСА -->
+          <section class="promo-strip" style="min-height:156px;margin-top:16px;" onclick="openModal('altar')">
+            <img src="12.jpg" data-base="12" onerror="tryNextExt(this)" alt="Алтарь Рун ONEX" class="strip-bg">
+            <div class="promo-strip-text">
+              <h3>Куй руны и забирай дары</h3>
+              <p>Осколки, 5 столбов стихий и награды каждый день — загляни в Алтарь Рун ONEX.</p>
+              <button class="btn-small-light" type="button">Открыть Алтарь</button>
+            </div>
           </section>
 
           <!-- ПОСЛЕДНИЕ ВЫИГРЫШИ -->
@@ -12195,6 +12235,41 @@ for (let i = 0; i < 10; i++) {
     setTimeout(ensureSlotsPopulated, 400);
   }
   setTimeout(ensureSlotsPopulated, 2000);
+})();
+</script>
+
+
+<script id="onexOriginalNovinkiV7">
+(function(){
+  const ONEX_NEW_SLOTS = [
+    { id: 'onex-eclipse-grimoire', title: 'Гримуар Затмения', provider: 'ONEX Originals', img: '4.jpg', tag: 'NEW' },
+    { id: 'onex-frost-spire', title: 'Морозный Шпиль', provider: 'ONEX Lab', img: '6.jpg', tag: 'NEW' },
+    { id: 'onex-rune-forge', title: 'Кузница Рун', provider: 'ONEX Originals', img: '12.jpg', tag: 'NEW' },
+    { id: 'onex-abyss-echo', title: 'Эхо Бездны', provider: 'ONEX Lab', img: '3.jpg', tag: 'NEW' },
+    { id: 'onex-winter-crown', title: 'Корона Зимы', provider: 'ONEX Originals', img: 'ny_chest.jpg', tag: 'NEW' },
+    { id: 'onex-astral-seal', title: 'Астральная Печать', provider: 'ONEX Lab', img: '5.jpg', tag: 'NEW' }
+  ];
+
+  function renderOnexNovinki() {
+    const track = document.getElementById('novinkiSlotsTrack');
+    if (!track) return;
+    track.innerHTML = ONEX_NEW_SLOTS.map(s => `
+      <div class="slot-card-rich" onclick="if(typeof launchSlotGame==='function'){launchSlotGame('${s.id}','${s.title}');}else{switchTab('slots');}">
+        <img src="${s.img}" alt="${s.title}" class="slot-art" onerror="this.src='4.jpg'">
+        <span class="slot-corner-tag new">${s.tag}</span>
+        <div class="slot-card-meta">
+          <div class="slot-card-title">${s.title}</div>
+          <span class="slot-provider-pill">${s.provider}</span>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderOnexNovinki);
+  } else {
+    renderOnexNovinki();
+  }
 })();
 </script>
 
