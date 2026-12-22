@@ -11583,5 +11583,68 @@ for (let i = 0; i < 10; i++) {
   })();
 </script>
 
+
+<script id="onexSlotsSelfHeal">
+(function(){
+  const FALLBACK_GAMES = [
+    { id: 'grimoire-eclipse', name: 'Гримуар Затмения', provider_name: 'ONEX', image: '4.jpg' },
+    { id: 'zeus-olympus', name: 'Gates of Olympus', provider_name: 'Pragmatic Play', image: '3.jpg' },
+    { id: 'sweet-bonanza', name: 'Sweet Bonanza', provider_name: 'Pragmatic Play', image: '5.jpg' },
+    { id: 'wanted-dead', name: 'Wanted Dead or a Wild', provider_name: 'Hacksaw Gaming', image: '6.jpg' },
+    { id: 'razor-returns', name: 'Razor Returns', provider_name: 'Push Gaming', image: '7.jpg' },
+    { id: 'san-quentin', name: 'San Quentin xWays', provider_name: 'Nolimit City', image: '8.jpg' },
+    { id: 'sugar-rush', name: 'Sugar Rush 1000', provider_name: 'Pragmatic Play', image: '9.jpg' },
+    { id: 'chaos-crew', name: 'Chaos Crew II', provider_name: 'Hacksaw Gaming', image: '10.jpg' }
+  ];
+
+  function cardHtml(g) {
+    const name = String((g && (g.name || g.title)) || 'Слот').replace(/[<>&"]/g, '');
+    const prov = String((g && (g.provider_name || g.provider)) || 'ONEX').replace(/[<>&"]/g, '');
+    const img = String((g && (g.image || g.thumb || g.cover)) || '4.jpg').replace(/[<>&"]/g, '');
+    const id = String((g && g.id) || name).replace(/'/g, '');
+    return (
+      '<div class="slot-card-rich" onclick="if(typeof launchSlotGame==='function'){launchSlotGame('' + id + '','' + name + '');}">' +
+        '<img src="' + img + '" onerror="this.onerror=null;this.src='4.jpg';" alt="' + name + '" class="slot-art" loading="lazy">' +
+        '<div class="slot-card-meta">' +
+          '<div class="slot-card-title">' + name + '</div>' +
+          '<span class="slot-provider-pill">' + prov + '</span>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function fillIfEmpty() {
+    const tracks = ['hzuraSlotsTrack', 'novinkaSlotsTrack'];
+    tracks.forEach((tid, idx) => {
+      const el = document.getElementById(tid);
+      if (!el) return;
+      const txt = (el.textContent || '').trim();
+      if (!el.querySelector('.slot-card-rich') && (txt.includes('Загрузка') || txt === '')) {
+        const list = idx === 0 ? FALLBACK_GAMES : FALLBACK_GAMES.slice().reverse();
+        el.innerHTML = list.map(cardHtml).join('');
+      }
+    });
+    const grid = document.getElementById('allSlotsGrid');
+    if (grid) {
+      const txt = (grid.textContent || '').trim();
+      if (!grid.querySelector('.slot-card-rich') && (txt.includes('Загрузка') || txt === '')) {
+        grid.innerHTML = FALLBACK_GAMES.map(cardHtml).join('');
+      }
+    }
+    const badge = document.getElementById('allSlotsCountBadge');
+    if (badge && (badge.textContent || '').trim() === '0 игр') {
+      badge.textContent = FALLBACK_GAMES.length + ' игр';
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(fillIfEmpty, 600));
+  } else {
+    setTimeout(fillIfEmpty, 600);
+  }
+  setTimeout(fillIfEmpty, 2500);
+})();
+</script>
+
 </body>
 </html>
