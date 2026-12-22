@@ -6711,7 +6711,8 @@ function isFromHzura(headers, rawBody, secret) {
 }
 
 app.get('/api/hzura/games', async (req, res) => {
-  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || '50', 10)));
+  const allMode = req.query.all === '1' || req.query.all === 'true';
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit || '100', 10)));
   const page = Math.max(1, parseInt(req.query.page || '1', 10));
   const category = req.query.category ? String(req.query.category) : '';
   const provider = req.query.provider ? String(req.query.provider) : '';
@@ -6721,10 +6722,10 @@ app.get('/api/hzura/games', async (req, res) => {
     return res.status(503).json({ ok: false, error: 'HZURA_API_KEY не задан в .env', games: [] });
   }
 
-  try {
+  const fetchPage = async (pg) => {
     const params = new URLSearchParams();
-    params.set('limit', String(limit));
-    params.set('page', String(page));
+    params.set('limit', '100');
+    params.set('page', String(pg));
     if (HZURA_CURRENCY) params.set('currency', HZURA_CURRENCY);
     if (category) params.set('category', category);
     if (provider) params.set('provider', provider);
@@ -6732,13 +6733,20 @@ app.get('/api/hzura/games', async (req, res) => {
 
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 12000);
-    const r = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games?${params.toString()}`, {
-      headers: { Authorization: `Bearer ${HZURA_API_KEY}` },
-      signal: ctrl.signal
-    });
-    clearTimeout(timer);
+    try {
+      const r = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${HZURA_API_KEY}` },
+        signal: ctrl.signal
+      });
+      const data = await r.json().catch(() => null);
+      return { r, data };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
-    const data = await r.json().catch(() => null);
+  try {
+    const { r, data } = await fetchPage(page);
     if (!r.ok) {
       console.error('[HZURA games error]', r.status, data);
       return res.status(r.status).json({
@@ -6748,23 +6756,42 @@ app.get('/api/hzura/games', async (req, res) => {
       });
     }
 
-    const rawList = Array.isArray(data && data.data)
-      ? data.data
-      : (Array.isArray(data && data.games) ? data.games : []);
+    const extractList = (d) =>
+      Array.isArray(d && d.data) ? d.data : (Array.isArray(d && d.games) ? d.games : []);
 
-    // Оставляем только слоты с реальной картинкой (без заглушек)
-    const games = rawList
-      .map(g => {
-        const img = g.image || g.thumbnail || g.icon || g.banner || g.img || '';
-        return Object.assign({}, g, { image: img });
-      })
-      .filter(g => typeof g.image === 'string' && /^https?:\/\//i.test(g.image));
+    let rawList = extractList(data);
+    let pagination = (data && data.pagination) || null;
+
+    if (allMode && pagination && Number(pagination.total_pages || 1) > 1) {
+      const totalPages = Math.min(Number(pagination.total_pages || 1), 150);
+      const concurrency = 8;
+      const pagesToFetch = [];
+      for (let p = 2; p <= totalPages; p++) pagesToFetch.push(p);
+
+      for (let i = 0; i < pagesToFetch.length; i += concurrency) {
+        const batch = pagesToFetch.slice(i, i + concurrency);
+        const results = await Promise.allSettled(batch.map(p => fetchPage(p)));
+        for (const resItem of results) {
+          if (resItem.status === 'fulfilled' && resItem.value && resItem.value.r && resItem.value.r.ok) {
+            rawList = rawList.concat(extractList(resItem.value.data));
+          }
+        }
+      }
+    } else if (!allMode && limit < 100) {
+      rawList = rawList.slice(0, limit);
+    }
+
+    const games = rawList.map(g => {
+      const img = g.image || g.thumbnail || g.icon || g.banner || g.img || '';
+      return Object.assign({}, g, { image: img });
+    });
 
     return res.json({
       ok: true,
       source: 'hzura',
+      totalLoaded: games.length,
       games,
-      pagination: (data && data.pagination) || null
+      pagination
     });
   } catch (err) {
     console.error('[HZURA games exception]', err && err.message);
