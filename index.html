@@ -6624,6 +6624,17 @@
 
           <div class="faq-item acc-item">
             <button class="faq-q" onclick="toggleAcc(this)">
+              <span>Сколько дают за крафт из 4 и 5 рун в Алтаре?</span>
+              <span class="acc-chev">▾</span>
+            </button>
+            <div class="acc-body"><div class="acc-inner">
+              <div class="faq-a-content">В Алтаре Рун награда за крафт из 4 рун составляет от <b>25 до 59.99 ₽</b>, а за крафт из 5 рун (включая Зимнюю руну) — от <b>60 до 180 ₽</b>. Награда начисляется на бонусный баланс с вейджером <b>x10</b>.</div>
+            </div></div>
+          </div>
+
+
+          <div class="faq-item acc-item">
+            <button class="faq-q" onclick="toggleAcc(this)">
               <span>Как работает кэшбэк до 7% с вейджером x15?</span>
               <span class="acc-chev">▾</span>
             </button>
@@ -8830,7 +8841,7 @@
         document.getElementById('modalBody').innerHTML = renderAltarHTML();
         showTopRightToast(
           ritualMode === '5' ? 'Великий Ритуал 5 рун!' : 'Ритуал 4 рун!',
-          `+${Number(r.reward || 0).toFixed(2)} ₽ на реальный баланс`
+          `+${Number(r.reward || 0).toFixed(2)} ₽ на бонусный баланс (вейджер x10)`
         );
         return;
       } else if (r && r.error) {
@@ -8838,16 +8849,24 @@
         return;
       }
     }
-    const prizeRub = ritualMode === '5' ? rollKopekPrize(10, 50) : rollKopekPrize(1, 10);
+    const prizeRub = ritualMode === '5' ? rollKopekPrize(60, 180) : rollKopekPrize(25, 59.99);
     rc.fire--; rc.shadow--; rc.blood--; rc.abyss--;
     if (ritualMode === '5') rc.winter--;
-    appState.realBalance = +(Number(appState.realBalance || 0) + prizeRub).toFixed(2);
-    appState.totalWon = +(Number(appState.totalWon || 0) + prizeRub).toFixed(2);
+    appState.bonusBalance = +(Number(appState.bonusBalance || 0) + prizeRub).toFixed(2);
+    appState.wagerRequired = +(Number(appState.wagerRequired || 0) + prizeRub * 10).toFixed(2);
+    appState.activeBonuses = appState.activeBonuses || [];
+    appState.activeBonuses.unshift({
+      uid: 'rit_' + Date.now(),
+      title: ritualMode === '5' ? 'Ритуал 5 рун' : 'Ритуал 4 рун',
+      amount: prizeRub,
+      wager: 'x10',
+      date: getDateNowStr()
+    });
     saveState();
     document.getElementById('modalBody').innerHTML = renderAltarHTML();
     showTopRightToast(
-      ritualMode === '5' ? 'Великий Ритуал 5 рун!' : 'Ритуал 4 рун!',
-      `+${prizeRub.toFixed(2)} ₽ на реальный баланс`
+      ritualMode === '5' ? 'Ритуал 5 рун!' : 'Ритуал 4 рун!',
+      `+${prizeRub.toFixed(2)} ₽ на бонусный баланс (вейджер x10)`
     );
   }
 
@@ -13253,6 +13272,105 @@ for (let i = 0; i < 10; i++) {
     new MutationObserver(hydrateBonusBuyTrack).observe(popTrackEl, { childList: true, subtree: true });
   }
   setInterval(hydrateBonusBuyTrack, 2500);
+})();
+</script>
+
+
+<script id="onexAltarBuyV14">
+(function() {
+  const RUNE_KEYS = ['fire', 'shadow', 'blood', 'abyss', 'winter'];
+  const RUNE_WEIGHTS = { fire: 38, shadow: 28, blood: 18, abyss: 11, winter: 5 };
+
+  function pickRandomRuneKey() {
+    const total = RUNE_KEYS.reduce((s, k) => s + (RUNE_WEIGHTS[k] || 1), 0);
+    let r = Math.random() * total;
+    for (const k of RUNE_KEYS) {
+      r -= (RUNE_WEIGHTS[k] || 1);
+      if (r <= 0) return k;
+    }
+    return 'fire';
+  }
+
+  window.buyRandomRunes = async function(count) {
+    const qty = count === 3 ? 3 : 1;
+    const price = qty === 3 ? 50 : 19.99;
+    if (typeof requireAuth === 'function' && !requireAuth('Покупка рун')) return;
+
+    const realBal = Number((window.appState && appState.realBalance) || 0);
+    if (realBal < price) {
+      if (typeof showTopRightToast === 'function') {
+        showTopRightToast('Недостаточно средств', `Нужно ${price.toFixed(2)} ₽ на основном балансе`, true);
+      }
+      return;
+    }
+
+    let grantedKeys = [];
+    if (appState.sessionToken && typeof apiCall === 'function') {
+      const resp = await apiCall('/api/runes/buy', { count: qty, price }).catch(() => null);
+      if (resp && resp.ok && resp.user) {
+        appState.realBalance = Number(resp.user.realBalance || 0);
+        if (resp.user.runeCounts) appState.runeCounts = resp.user.runeCounts;
+        grantedKeys = Array.isArray(resp.keys) ? resp.keys : [];
+      }
+    }
+
+    if (!grantedKeys.length) {
+      appState.realBalance = +(realBal - price).toFixed(2);
+      const rc = typeof getRuneCounts === 'function' ? getRuneCounts() : (appState.runeCounts = appState.runeCounts || {});
+      for (let i = 0; i < qty; i++) {
+        const k = pickRandomRuneKey();
+        rc[k] = (rc[k] || 0) + 1;
+        grantedKeys.push(k);
+      }
+    }
+
+    if (typeof saveState === 'function') saveState();
+    const bodyEl = document.getElementById('modalBody');
+    if (bodyEl && typeof renderAltarHTML === 'function') {
+      bodyEl.innerHTML = renderAltarHTML();
+    }
+
+    const catalog = window.RUNE_CATALOG || [];
+    const names = grantedKeys.map(k => {
+      const found = catalog.find(x => x.key === k);
+      return found ? found.fullName : k;
+    });
+    if (typeof showTopRightToast === 'function') {
+      showTopRightToast(
+        qty === 3 ? 'Куплено 3 руны' : 'Куплена 1 руна',
+        `Списано ${price.toFixed(2)} ₽ • ${names.join(', ')}`
+      );
+    }
+  };
+
+  const origRenderAltar = window.renderAltarHTML;
+  if (typeof origRenderAltar === 'function') {
+    window.renderAltarHTML = function() {
+      let out = origRenderAltar();
+      const buyBlock = `
+        <div style="margin-top:12px;padding:12px;border-radius:14px;background:linear-gradient(155deg,rgba(16,28,54,0.95),rgba(9,15,30,0.98));border:1.5px solid rgba(56,189,248,0.45);">
+          <div style="font-family:'Cinzel',serif;font-size:13.5px;font-weight:900;color:#fde68a;margin-bottom:8px;text-align:center;">
+            Купить случайную руну
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button type="button" class="hero-btn gold-btn" style="padding:11px 10px;font-size:12.5px;" onclick="buyRandomRunes(1)">
+              1 руна • 19.99 ₽
+            </button>
+            <button type="button" class="hero-btn green-btn" style="padding:11px 10px;font-size:12.5px;" onclick="buyRandomRunes(3)">
+              3 руны • 50 ₽
+            </button>
+          </div>
+        </div>
+      `;
+      if (out.includes('class="transmute-box"')) {
+        out = out.replace('<div class="transmute-box">', buyBlock + '
+      <div class="transmute-box">');
+      } else {
+        out += buyBlock;
+      }
+      return out;
+    };
+  }
 })();
 </script>
 
