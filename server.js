@@ -630,6 +630,14 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_chest_open_date TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_code TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_tier TEXT NOT NULL DEFAULT 'Новичок'`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS withdraw_blocked INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS slot_mode TEXT NOT NULL DEFAULT 'live'`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS test_note TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE transactions_log ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE bets_log ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE big_wins ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
+
 
   await sql`
     CREATE TABLE IF NOT EXISTS user_sessions (
@@ -913,6 +921,10 @@ function parseMissions(val) {
   };
 }
 
+function isTestUser(u) {
+  return Boolean(u && (Number(u.is_test || 0) === 1 || u.is_test === true));
+}
+
 function formatUserPayload(u, includeToken = true) {
   if (!u) return null;
   const payload = {
@@ -949,7 +961,11 @@ function formatUserPayload(u, includeToken = true) {
     missions: parseMissions(u.missions_state),
     purchasedChestKeys: Number(u.purchased_chest_keys || 0),
     lastChestOpenDate: String(u.last_chest_open_date || ''),
-    isBanned: Number(u.is_banned || 0) === 1
+    isBanned: Number(u.is_banned || 0) === 1,
+    isTest: isTestUser(u),
+    withdrawBlocked: Boolean(u.withdraw_blocked || isTestUser(u)),
+    slotMode: String(u.slot_mode || (isTestUser(u) ? 'demo' : 'live')),
+    testNote: String(u.test_note || '')
   };
   if (includeToken) payload.sessionToken = u.session_token || '';
   return payload;
@@ -1215,6 +1231,10 @@ app.post('/api/withdraw/cancel', requireUser, async (req, res) => {
 async function recordWinToFeed(username, gameName, winAmount, imgBase, userId = 1) {
   const amt = Number(winAmount || 0);
   if (amt > 0 && sql) {
+    if (userId) {
+      const chk = await sql`SELECT is_test FROM users WHERE id = ${Number(userId)} LIMIT 1`.catch(() => []);
+      if (chk[0] && Number(chk[0].is_test || 0) === 1) return;
+    }
     const code = userId ? maskNumericCode(makeDistinctPublicId(userId)) : maskUsername(username);
     await sql`
       INSERT INTO big_wins (masked_user, game_name, amount, img_base, created_at)
@@ -2179,8 +2199,8 @@ app.get('/api/big-wins', async (req, res) => {
     }
 
     const rows = filter === 'big'
-      ? await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins WHERE amount >= 50 ORDER BY id DESC LIMIT 30`
-      : await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins ORDER BY id DESC LIMIT 35`;
+      ? await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins WHERE COALESCE(is_test, 0) = 0 AND amount >= 50 ORDER BY id DESC LIMIT 30`
+      : await sql`SELECT id, masked_user, game_name, amount, img_base, created_at FROM big_wins WHERE COALESCE(is_test, 0) = 0 ORDER BY id DESC LIMIT 35`;
 
     let wins = rows.map(r => {
       const amt = Number(r.amount || 0);
@@ -2458,6 +2478,9 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
     const { method, amount, wallet, usdAmount, bankName } = req.body || {};
     const amt = Number(amount || 0);
     const mStr = String(method || 'VTB');
+    if (isTestUser(req.user) || Number(req.user.withdraw_blocked || 0) === 1) {
+      return res.status(403).json({ ok: false, error: 'Вывод средств заблокирован для тестового аккаунта (is_test)' });
+    }
     const cleanWallet = String(wallet || '').trim();
     const isCrypto = mStr.toLowerCase().includes('крипт') || mStr.toLowerCase().includes('usdt') || mStr.toLowerCase().includes('ton') || mStr.toLowerCase().includes('bsc');
     if (!cleanWallet) return res.status(400).json({ ok: false, error: 'Укажите реквизиты для вывода' });
@@ -3892,6 +3915,75 @@ app.post('/api/admin/tournaments/finish', requireAdmin, async (req, res) => {
     res.json({ ok: true, paidOut });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка завершения турнира' });
+  }
+});
+
+app.get('/api/admin/testers', requireAdmin, async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'DB not configured' });
+    const rows = await sql`
+      SELECT id, username, real_balance, bonus_balance, is_test, withdraw_blocked, slot_mode, test_note
+      FROM users WHERE COALESCE(is_test, 0) = 1 ORDER BY id DESC LIMIT 200
+    `;
+    return res.json({ ok: true, testers: rows });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка загрузки тестеров' });
+  }
+});
+
+app.post('/api/admin/testers', requireAdmin, async (req, res) => {
+  try {
+    if (!sql) return res.status(503).json({ ok: false, error: 'DB not configured' });
+    const { action, player } = req.body || {};
+    if (!player) return res.status(400).json({ ok: false, error: 'Missing player' });
+
+    const isTest = action === 'toggle' ? Boolean(player.is_test) : (action === 'disable' ? false : Boolean(player.is_test !== false));
+    const slotMode = isTest ? String(player.slot_mode || 'demo') : 'live';
+    const withdrawBlocked = isTest ? 1 : 0;
+    const note = String(player.note || '').trim();
+    const bal = Math.max(0, Number(player.balance || 0));
+
+    let targetUser = null;
+    const rawId = String(player.id || '').trim();
+    const numericId = parseInt(rawId.replace(/^TEST-/i, ''), 10);
+
+    if (rawId && !rawId.startsWith('TEST-') && Number.isFinite(numericId) && numericId > 0) {
+      const found = await sql`SELECT * FROM users WHERE id = ${numericId} LIMIT 1`;
+      targetUser = found[0] || null;
+    }
+    if (!targetUser && player.nick) {
+      const foundByNick = await sql`SELECT * FROM users WHERE LOWER(username) = LOWER(${String(player.nick).trim()}) LIMIT 1`;
+      targetUser = foundByNick[0] || null;
+    }
+
+    if (targetUser) {
+      const nextBal = action === 'reset' ? 0 : (action === 'promote' ? +(Number(targetUser.real_balance || 0) + bal).toFixed(2) : Number(targetUser.real_balance || 0));
+      const upd = await sql`
+        UPDATE users
+        SET is_test = ${isTest ? 1 : 0},
+            withdraw_blocked = ${withdrawBlocked},
+            slot_mode = ${slotMode},
+            test_note = ${note},
+            real_balance = ${nextBal}
+        WHERE id = ${targetUser.id} RETURNING *
+      `;
+      return res.json({ ok: true, action: action || 'update', user: formatUserPayload(upd[0], false) });
+    }
+
+    if (action === 'create') {
+      const baseNick = String(player.nick || ('tester_' + Date.now())).trim();
+      const uniqueNick = baseNick.includes('@') ? baseNick : `${baseNick}_${Math.floor(100 + Math.random() * 900)}@test.local`;
+      const created = await sql`
+        INSERT INTO users (username, password_hash, real_balance, is_test, withdraw_blocked, slot_mode, test_note, created_at)
+        VALUES (${uniqueNick}, ${hashPassword(crypto.randomBytes(12).toString('hex'))}, ${bal}, 1, 1, ${slotMode}, ${note}, ${nowFormatted()})
+        RETURNING *
+      `;
+      return res.json({ ok: true, action: 'create', user: formatUserPayload(created[0], false) });
+    }
+
+    return res.status(404).json({ ok: false, error: 'Игрок не найден в БД' });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка синхронизации тестера' });
   }
 });
 
@@ -6805,7 +6897,7 @@ app.post('/api/hzura/launch', requireUser, async (req, res) => {
     const gameId = String((req.body && req.body.gameId) || '').trim();
     if (!gameId) return res.status(400).json({ ok: false, error: 'Не указан gameId' });
 
-    const mode = req.body && req.body.mode === 'demo' ? 'demo' : 'real';
+    const mode = (isTestUser(req.user) || (req.body && req.body.mode === 'demo')) ? 'demo' : 'real';
     const device = req.body && req.body.device === 'mobile' ? 'mobile' : 'desktop';
 
     const tryLaunchWithCurrency = async (curr) => {
@@ -6899,6 +6991,24 @@ app.post('/api/hzura/callback', async (req, res) => {
     const amtNum = Number(amount || 0);
     const amtRub = hzuraToRub(amtNum, cur);
 
+    if (operation === 'DEBIT' && isTestUser(u)) {
+      const balStr = getTotalBalStr(u);
+      await sql`
+        INSERT INTO hzura_transactions (tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
+        VALUES (${txId}, ${userId}, 'DEBIT_TEST', ${amtRub}, ${cur}, ${balStr}, 'isolated_test', ${nowFormatted()})
+        ON CONFLICT (tx_id) DO NOTHING
+      `.catch(() => {});
+      return res.status(200).json({ balance: balStr, transaction_id: txId, isolated: true });
+    }
+    if (operation === 'CREDIT' && isTestUser(u)) {
+      const balStr = getTotalBalStr(u);
+      await sql`
+        INSERT INTO hzura_transactions (tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
+        VALUES (${txId}, ${userId}, 'CREDIT_TEST', ${amtRub}, ${cur}, ${balStr}, 'isolated_test', ${nowFormatted()})
+        ON CONFLICT (tx_id) DO NOTHING
+      `.catch(() => {});
+      return res.status(200).json({ balance: balStr, transaction_id: txId, isolated: true });
+    }
     if (operation === 'DEBIT') {
       if (Number(u.is_banned || 0) === 1) {
         return res.status(403).json({ error: 'player_blocked', message: 'Account is blocked' });
