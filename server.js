@@ -29,17 +29,7 @@ const crypto = require('crypto');
 })();
 
 const { neon } = require('@neondatabase/serverless');
-let depositBotMod = null;
-try {
-  depositBotMod = require('./deposit-bot');
-} catch (e) {
-  console.warn('Warning: ./deposit-bot not found, using no-op fallback:', e && e.message);
-}
-const sendDepositAlertToBot = (depositBotMod && depositBotMod.sendDepositAlertToBot) || (async () => false);
-const sendTxAlertToBot = (depositBotMod && depositBotMod.sendTxAlertToBot) || (async () => false);
-const sendSupportAlertToBot = (depositBotMod && depositBotMod.sendSupportAlertToBot) || (async () => false);
-const sendAdminHtmlAlert = (depositBotMod && depositBotMod.sendAdminHtmlAlert) || (async () => false);
-const startDepositBotPolling = (depositBotMod && depositBotMod.startDepositBotPolling) || (() => {});
+const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, sendAdminHtmlAlert, startDepositBotPolling } = require('./deposit-bot');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -4731,11 +4721,33 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
 
 app.post('/api/crash/global-cashout', requireUser, async (req, res) => {
   try {
-    if (GLOBAL_CRASH.phase !== 'flying') return res.status(400).json({ ok: false, error: 'Дракон не в полёте' });
+    const now = Date.now();
     const b = GLOBAL_CRASH.bets.get(req.user.id);
-    if (!b || b.cashedOut) return res.status(400).json({ ok: false, error: 'Нет активной ставки для забора' });
+    if (!b || b.cashedOut) {
+      return res.status(400).json({ ok: false, error: 'Нет активной ставки для забора' });
+    }
 
-    const coeff = GLOBAL_CRASH.mult;
+    // Вычисляем точный множитель на момент запроса (с учётом лага до 450мс при коротком краше)
+    let coeff = Number(GLOBAL_CRASH.mult || 1.0);
+    if (GLOBAL_CRASH.phase === 'flying') {
+      const flySec = Math.max(0, (now - GLOBAL_CRASH.phaseStartMs) / 1000);
+      const exactMult = Math.min(99.99, +(Math.pow(Math.E, CRASH_EXP_RATE * flySec)).toFixed(2));
+      coeff = Math.min(GLOBAL_CRASH.crashPoint, Math.max(coeff, exactMult));
+    } else if (GLOBAL_CRASH.phase === 'crashed' && (now - GLOBAL_CRASH.phaseStartMs) <= 450) {
+      coeff = Math.max(1.01, Number(GLOBAL_CRASH.crashPoint || 1.01));
+    } else {
+      return res.status(400).json({ ok: false, error: 'Дракон не в полёте' });
+    }
+
+    // Если клиент прислал свой множитель в пределах допустимого пинга (<= 0.12x от серверного и не выше crashPoint),
+    // не занижаем его выплату из-за тика цикла 100мс
+    const rawClientMult = Number((req.body && (req.body.clientMult ?? req.body.mult ?? req.body.coeff)) || 0);
+    if (Number.isFinite(rawClientMult) && rawClientMult >= 1.01 && rawClientMult <= GLOBAL_CRASH.crashPoint) {
+      if (rawClientMult > coeff && (rawClientMult - coeff) <= 0.12) {
+        coeff = +rawClientMult.toFixed(2);
+      }
+    }
+
     if (coeff < 1.0) return res.status(400).json({ ok: false, error: 'Слишком рано' });
     const updatedUser = await settleBetCashout(b, coeff);
     await saveGlobalCrashToDb();
@@ -4763,11 +4775,11 @@ async function getSlotRtpSetting() {
 app.get('/api/grimoire/config', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
-    const rtpVal = await getSlotRtpSetting();
+    const отдача = await getSlotRtpSetting();
     const cashboxBalance = await getCashboxBalance();
-    res.json({ ok: true, rtp: rtpVal, cashboxBalance, maxWinMult: 100 });
+    res.json({ ok: true, rtp: отдача, отдача, cashboxBalance, maxWinMult: 100 });
   } catch (err) {
-    res.json({ ok: true, rtp: 92, cashboxBalance: 1000, maxWinMult: 100 });
+    res.json({ ok: true, rtp: 92, отдача: 92, cashboxBalance: 1000, maxWinMult: 100 });
   }
 });
 
@@ -6627,7 +6639,7 @@ function unlockOnexTimeInIndexHtml(html) {
   out = out.replace(/(ONEX\s*TIME[\s\S]{0,600}?)<[^>]*>\s*СКОРО\s*<\/[^>]+>/gi, '$1');
   out = out.replace(/<[^>]*>\s*СКОРО\s*<\/[^>]+>([\s\S]{0,600}?ONEX\s*TIME)/gi, '$1');
   // 3. Ensure a visible LIVE badge if needed and remove disabled/coming-soon classes on that card
-  out = out.replace(/(ONEX\s*TIME[^>]*?)coming-soon/gi, '$1');
+  out = out.replace(/coming-soon(?=[^>]*ONEX\s*TIME)/gi, '');
   return out;
 }
 
@@ -6935,16 +6947,6 @@ app.get('/', sendSafeIndexHtml);
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, db: Boolean(sql), ts: Date.now() });
-});
-
-
-app.use((err, req, res, next) => {
-  console.error('[Express error]', err && err.stack ? err.stack : err);
-  if (res.headersSent) return next(err);
-  if (req.path && req.path.startsWith('/api/')) {
-    return res.status(500).json({ ok: false, error: 'Внутренняя ошибка сервера' });
-  }
-  return res.status(500).send('Internal Server Error');
 });
 
 const PORT = process.env.PORT || 3000;
