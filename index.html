@@ -13892,5 +13892,272 @@ for (let i = 0; i < 10; i++) {
 })();
 </script>
 
+
+<script id="onexFullCatalog13kPatch">
+(function() {
+  var ALL_STATE = {
+    games: [],
+    totalApiCount: 0,
+    loadingAll: false,
+    loadedAll: false,
+    page: 1,
+    totalPages: 138,
+    provider: '',
+    search: '',
+    shown: 60,
+    timer: null
+  };
+
+  function normProv(g) {
+    return String((g && (g.provider_name || g.provider || g.studio || g.vendor || (g.provider_info && g.provider_info.name))) || 'ONEX')
+      .replace(/\s*casino\s*$/i, '').trim() || 'ONEX';
+  }
+
+  function normImg(g) {
+    var raw = (g && (g.image || g.thumb || g.thumbnail || g.cover || g.icon || g.banner || g.img)) || '';
+    if (!raw && Array.isArray(g && g.images) && g.images[0] && g.images[0].url) raw = g.images[0].url;
+    raw = String(raw || '').trim();
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return '4.jpg';
+  }
+
+  function updateBadge() {
+    var badge = document.getElementById('allSlotsCountBadge');
+    if (!badge) return;
+    var q = ALL_STATE.search.trim().toLowerCase();
+    var p = ALL_STATE.provider.trim().toLowerCase();
+    var list = ALL_STATE.games;
+    if (q || p) {
+      list = list.filter(function(g) {
+        var name = String((g && (g.name || g.title || g.id)) || '').toLowerCase();
+        var prov = normProv(g).toLowerCase();
+        var okP = !p || prov === p;
+        var okQ = !q || name.indexOf(q) !== -1 || prov.indexOf(q) !== -1;
+        return okP && okQ;
+      });
+      badge.textContent = list.length + ' из ' + (ALL_STATE.totalApiCount || ALL_STATE.games.length);
+      return;
+    }
+    var total = Math.max(ALL_STATE.totalApiCount || 0, ALL_STATE.games.length || 0);
+    badge.textContent = total ? (total.toLocaleString('ru-RU') + ' игр') : '0 игр';
+  }
+
+  function rebuildProviders() {
+    var bar = document.getElementById('allSlotsProviderBar');
+    if (!bar) return;
+    var map = new Map();
+    for (var i = 0; i < ALL_STATE.games.length; i++) {
+      var prov = normProv(ALL_STATE.games[i]);
+      map.set(prov, (map.get(prov) || 0) + 1);
+    }
+    var sorted = Array.from(map.entries()).sort(function(a, b) { return b[1] - a[1]; });
+    var html = [
+      '<button type="button" class="prov-chip-laminated ' + (!ALL_STATE.provider ? 'active' : '') + '" data-prov="" onclick="selectSlotsProvider(\'\', this)">Все провайдеры (' + (ALL_STATE.totalApiCount || ALL_STATE.games.length) + ')</button>'
+    ];
+    for (var j = 0; j < sorted.length; j++) {
+      var name = sorted[j][0];
+      var cnt = sorted[j][1];
+      var safe = name.replace(/'/g, '');
+      var act = ALL_STATE.provider.toLowerCase() === name.toLowerCase() ? 'active' : '';
+      html.push('<button type="button" class="prov-chip-laminated ' + act + '" data-prov="' + safe + '" onclick="selectSlotsProvider(\'' + safe + '\', this)">' + name + ' (' + cnt + ')</button>');
+    }
+    bar.innerHTML = html.join('');
+  }
+
+  function cardHtml(g) {
+    var id = String((g && (g.id || g.game_id || g.slug || g.name)) || 'slot').replace(/'/g, '');
+    var name = String((g && (g.name || g.title || g.id)) || 'Slot').replace(/["<>]/g, '');
+    var safeName = name.replace(/'/g, '');
+    var prov = normProv(g).replace(/["<>]/g, '');
+    var img = normImg(g).replace(/["<>]/g, '');
+    return (
+      '<div class="slot-card-rich" onclick="launchHzuraSlot(\'' + id + '\',\'' + safeName + '\')">' +
+        '<img src="' + img + '" onerror="this.onerror=null;this.src=\'4.jpg\';" alt="' + name + '" class="slot-art" loading="lazy" decoding="async">' +
+        '<div class="slot-card-meta">' +
+          '<div class="slot-card-title">' + name + '</div>' +
+          '<span class="slot-provider-pill">' + prov + '</span>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderGrid() {
+    var grid = document.getElementById('allSlotsGrid');
+    var moreBtn = document.getElementById('loadMoreAllSlotsBtn');
+    if (!grid) return;
+
+    var q = ALL_STATE.search.trim().toLowerCase();
+    var p = ALL_STATE.provider.trim().toLowerCase();
+    var filtered = ALL_STATE.games.filter(function(g) {
+      var name = String((g && (g.name || g.title || g.id)) || '').toLowerCase();
+      var prov = normProv(g).toLowerCase();
+      var okP = !p || prov === p;
+      var okQ = !q || name.indexOf(q) !== -1 || prov.indexOf(q) !== -1;
+      return okP && okQ;
+    });
+
+    updateBadge();
+
+    if (!filtered.length) {
+      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;font-size:12.5px;color:var(--text-muted);padding:20px 0;">' +
+        (ALL_STATE.loadingAll ? 'Загружаем весь каталог 13 775+ игр...' : 'Слоты по запросу не найдены') + '</div>';
+      if (moreBtn) moreBtn.style.display = 'none';
+      return;
+    }
+
+    var slice = filtered.slice(0, ALL_STATE.shown);
+    var frag = document.createDocumentFragment();
+    var wrap = document.createElement('div');
+    wrap.innerHTML = slice.map(cardHtml).join('');
+    while (wrap.firstChild) frag.appendChild(wrap.firstChild);
+    grid.innerHTML = '';
+    grid.appendChild(frag);
+
+    if (moreBtn) {
+      var hasMoreLocal = filtered.length > ALL_STATE.shown;
+      var hasMoreRemote = !ALL_STATE.loadedAll && !q && !p;
+      if (hasMoreLocal || hasMoreRemote) {
+        moreBtn.style.display = 'inline-block';
+        moreBtn.textContent = ALL_STATE.loadingAll
+          ? ('Загрузка каталога... (' + ALL_STATE.games.length + ')')
+          : ('Показать ещё (' + slice.length + ' / ' + (ALL_STATE.totalApiCount || filtered.length) + ')');
+      } else {
+        moreBtn.style.display = 'none';
+      }
+    }
+  }
+
+  async function fetchJson(url) {
+    try {
+      var headers = {};
+      if (window.appState && appState.sessionToken) headers['x-session-token'] = appState.sessionToken;
+      var r = await fetch(url, { headers: headers, credentials: 'same-origin' });
+      return await r.json();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function mergeGames(arr) {
+    if (!Array.isArray(arr) || !arr.length) return;
+    var seen = new Set();
+    var out = [];
+    for (var i = 0; i < ALL_STATE.games.length; i++) {
+      var g0 = ALL_STATE.games[i];
+      var k0 = String((g0 && (g0.id || g0.game_id || g0.slug || g0.name)) || i);
+      if (!seen.has(k0)) { seen.add(k0); out.push(g0); }
+    }
+    for (var j = 0; j < arr.length; j++) {
+      var g1 = arr[j];
+      var k1 = String((g1 && (g1.id || g1.game_id || g1.slug || g1.name)) || ('n_' + j));
+      if (!seen.has(k1)) { seen.add(k1); out.push(g1); }
+    }
+    ALL_STATE.games = out;
+  }
+
+  async function loadAllPagesInBackground() {
+    if (ALL_STATE.loadingAll || ALL_STATE.loadedAll) return;
+    ALL_STATE.loadingAll = true;
+    try {
+      var first = await fetchJson('/api/hzura/games?limit=100&page=1');
+      if (first && first.ok) {
+        var pg = first.pagination || {};
+        ALL_STATE.totalApiCount = Number(pg.total || first.totalLoaded || 0);
+        ALL_STATE.totalPages = Math.min(Number(pg.total_pages || 1) || 1, 200);
+        mergeGames(first.games || []);
+        rebuildProviders();
+        renderGrid();
+      }
+      var concurrency = 6;
+      for (var p = 2; p <= ALL_STATE.totalPages; p += concurrency) {
+        var batch = [];
+        for (var k = p; k < p + concurrency && k <= ALL_STATE.totalPages; k++) {
+          batch.push(fetchJson('/api/hzura/games?limit=100&page=' + k));
+        }
+        var results = await Promise.all(batch);
+        var added = 0;
+        for (var rIdx = 0; rIdx < results.length; rIdx++) {
+          var d = results[rIdx];
+          if (d && d.ok && Array.isArray(d.games) && d.games.length) {
+            mergeGames(d.games);
+            added += d.games.length;
+          }
+        }
+        if (added > 0) {
+          rebuildProviders();
+          renderGrid();
+        }
+      }
+      ALL_STATE.loadedAll = true;
+    } finally {
+      ALL_STATE.loadingAll = false;
+      rebuildProviders();
+      renderGrid();
+    }
+  }
+
+  window.selectSlotsProvider = function(prov, btn) {
+    ALL_STATE.provider = String(prov || '').trim();
+    ALL_STATE.shown = 60;
+    var label = document.getElementById('allSlotsProvCurrentLabel');
+    if (label) label.textContent = ALL_STATE.provider || 'Все провайдеры';
+    var menu = document.getElementById('allSlotsProviderBar');
+    if (menu) menu.style.display = 'none';
+    renderGrid();
+  };
+
+  window.debounceAllSlotsSearch = function(val) {
+    clearTimeout(ALL_STATE.timer);
+    ALL_STATE.timer = setTimeout(function() {
+      ALL_STATE.search = String(val || '');
+      ALL_STATE.shown = 60;
+      renderGrid();
+    }, 150);
+  };
+
+  window.loadMoreAllSlots = function() {
+    ALL_STATE.shown += 60;
+    renderGrid();
+    if (!ALL_STATE.loadedAll && !ALL_STATE.loadingAll) {
+      loadAllPagesInBackground();
+    }
+  };
+
+  var prevSwitch = window.switchTab;
+  window.switchTab = function(tabName) {
+    if (typeof prevSwitch === 'function') prevSwitch(tabName);
+    if (tabName === 'slots') {
+      renderGrid();
+      loadAllPagesInBackground();
+    }
+  };
+
+  var gridEl = document.getElementById('allSlotsGrid');
+  if (gridEl) {
+    gridEl.addEventListener('scroll', function() {
+      if (gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 400) {
+        if (ALL_STATE.shown < ALL_STATE.games.length) {
+          ALL_STATE.shown += 60;
+          renderGrid();
+        }
+      }
+    }, { passive: true });
+  }
+
+  window.addEventListener('scroll', function() {
+    var viewSlots = document.getElementById('view-slots');
+    if (!viewSlots || !viewSlots.classList.contains('active')) return;
+    if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 600) {
+      if (ALL_STATE.shown < ALL_STATE.games.length) {
+        ALL_STATE.shown += 60;
+        renderGrid();
+      }
+    }
+  }, { passive: true });
+
+  setTimeout(loadAllPagesInBackground, 1200);
+})();
+</script>
+
 </body>
 </html>
