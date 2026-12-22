@@ -7185,4 +7185,4 @@ initDb()
   .catch((err) => {
     console.error('Failed to initialize server:', err);
     process.exit(1);
-  });ф
+  });
