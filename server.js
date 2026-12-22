@@ -634,6 +634,7 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS withdraw_blocked INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS slot_mode TEXT NOT NULL DEFAULT 'live'`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS test_note TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS test_balance NUMERIC(12, 2) NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE transactions_log ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE bets_log ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
   await sql`ALTER TABLE big_wins ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
@@ -925,6 +926,12 @@ function isTestUser(u) {
   return Boolean(u && (Number(u.is_test || 0) === 1 || u.is_test === true));
 }
 
+function getEffectiveBalanceRub(u) {
+  if (!u) return 0;
+  if (isTestUser(u)) return Math.max(0, Number(u.test_balance || 0));
+  return +(Number(u.real_balance || 0) + Number(u.bonus_balance || 0)).toFixed(2);
+}
+
 function formatUserPayload(u, includeToken = true) {
   if (!u) return null;
   const payload = {
@@ -963,6 +970,7 @@ function formatUserPayload(u, includeToken = true) {
     lastChestOpenDate: String(u.last_chest_open_date || ''),
     isBanned: Number(u.is_banned || 0) === 1,
     isTest: isTestUser(u),
+    testBalance: Number(u.test_balance || 0),
     withdrawBlocked: Boolean(u.withdraw_blocked || isTestUser(u)),
     slotMode: String(u.slot_mode || (isTestUser(u) ? 'demo' : 'live')),
     testNote: String(u.test_note || '')
@@ -3922,7 +3930,7 @@ app.get('/api/admin/testers', requireAdmin, async (req, res) => {
   try {
     if (!sql) return res.status(503).json({ ok: false, error: 'DB not configured' });
     const rows = await sql`
-      SELECT id, username, real_balance, bonus_balance, is_test, withdraw_blocked, slot_mode, test_note
+      SELECT id, username, real_balance, bonus_balance, test_balance, is_test, withdraw_blocked, slot_mode, test_note
       FROM users WHERE COALESCE(is_test, 0) = 1 ORDER BY id DESC LIMIT 200
     `;
     return res.json({ ok: true, testers: rows });
@@ -3937,7 +3945,7 @@ app.post('/api/admin/testers', requireAdmin, async (req, res) => {
     const { action, player } = req.body || {};
     if (!player) return res.status(400).json({ ok: false, error: 'Missing player' });
 
-    const isTest = action === 'toggle' ? Boolean(player.is_test) : (action === 'disable' ? false : Boolean(player.is_test !== false));
+    const isTest = action === 'disable' ? false : Boolean(player.is_test !== false);
     const slotMode = isTest ? String(player.slot_mode || 'demo') : 'live';
     const withdrawBlocked = isTest ? 1 : 0;
     const note = String(player.note || '').trim();
@@ -3957,28 +3965,41 @@ app.post('/api/admin/testers', requireAdmin, async (req, res) => {
     }
 
     if (targetUser) {
-      const nextBal = action === 'reset' ? 0 : (action === 'promote' ? +(Number(targetUser.real_balance || 0) + bal).toFixed(2) : Number(targetUser.real_balance || 0));
+      const nextTestBal = action === 'reset'
+        ? 0
+        : (isTest ? (bal > 0 ? bal : Math.max(Number(targetUser.test_balance || 0), 5000)) : 0);
       const upd = await sql`
         UPDATE users
         SET is_test = ${isTest ? 1 : 0},
             withdraw_blocked = ${withdrawBlocked},
             slot_mode = ${slotMode},
             test_note = ${note},
-            real_balance = ${nextBal}
+            test_balance = ${nextTestBal}
         WHERE id = ${targetUser.id} RETURNING *
       `;
+      await pushUserNotification(
+        targetUser.id,
+        isTest ? 'Выдан статус тестера' : 'Статус тестера снят',
+        isTest ? `Выдан тест-баланс ${nextTestBal.toFixed(2)} ₽ для слотов. Вывод заблокирован, ставки в оборот кассы не идут.` : 'Аккаунт возвращён в обычный режим.'
+      ).catch(() => {});
       return res.json({ ok: true, action: action || 'update', user: formatUserPayload(upd[0], false) });
     }
 
     if (action === 'create') {
       const baseNick = String(player.nick || ('tester_' + Date.now())).trim();
       const uniqueNick = baseNick.includes('@') ? baseNick : `${baseNick}_${Math.floor(100 + Math.random() * 900)}@test.local`;
+      const tempPassword = crypto.randomBytes(6).toString('hex');
       const created = await sql`
-        INSERT INTO users (username, password_hash, real_balance, is_test, withdraw_blocked, slot_mode, test_note, created_at)
-        VALUES (${uniqueNick}, ${hashPassword(crypto.randomBytes(12).toString('hex'))}, ${bal}, 1, 1, ${slotMode}, ${note}, ${nowFormatted()})
+        INSERT INTO users (username, password_hash, real_balance, test_balance, is_test, withdraw_blocked, slot_mode, test_note, created_at)
+        VALUES (${uniqueNick}, ${hashPassword(tempPassword)}, 0, ${bal}, 1, 1, ${slotMode}, ${note}, ${nowFormatted()})
         RETURNING *
       `;
-      return res.json({ ok: true, action: 'create', user: formatUserPayload(created[0], false) });
+      return res.json({
+        ok: true,
+        action: 'create',
+        credentials: { email: uniqueNick, password: tempPassword },
+        user: formatUserPayload(created[0], false)
+      });
     }
 
     return res.status(404).json({ ok: false, error: 'Игрок не найден в БД' });
@@ -6967,7 +6988,7 @@ app.post('/api/hzura/callback', async (req, res) => {
 
     const cur = String(currency || HZURA_CURRENCY).toUpperCase();
     const getTotalBalStr = (userRow) => {
-      const totalRub = Number(userRow.real_balance || 0) + Number(userRow.bonus_balance || 0);
+      const totalRub = getEffectiveBalanceRub(userRow);
       return rubToHzura(totalRub, cur).toFixed(2);
     };
 
@@ -6992,22 +7013,70 @@ app.post('/api/hzura/callback', async (req, res) => {
     const amtRub = hzuraToRub(amtNum, cur);
 
     if (operation === 'DEBIT' && isTestUser(u)) {
-      const balStr = getTotalBalStr(u);
+      if (Number(u.is_banned || 0) === 1) {
+        return res.status(403).json({ error: 'player_blocked', message: 'Account is blocked' });
+      }
+      const curTestBal = Math.max(0, Number(u.test_balance || 0));
+      if (amtRub > curTestBal) {
+        return res.status(409).json({ error: 'insufficient_balance', message: 'Test balance is too low' });
+      }
+      const upd = await sql`
+        UPDATE users
+        SET test_balance = ROUND((test_balance - ${amtRub})::numeric, 2)
+        WHERE id = ${userId} AND test_balance >= ${amtRub}
+        RETURNING *
+      `;
+      if (!upd[0]) {
+        return res.status(409).json({ error: 'insufficient_balance', message: 'Test balance is too low' });
+      }
+      const balStr = getTotalBalStr(upd[0]);
       await sql`
         INSERT INTO hzura_transactions (tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
-        VALUES (${txId}, ${userId}, 'DEBIT_TEST', ${amtRub}, ${cur}, ${balStr}, 'isolated_test', ${nowFormatted()})
+        VALUES (${txId}, ${userId}, 'DEBIT_TEST', ${amtRub}, ${cur}, ${balStr}, 'test_sandbox', ${nowFormatted()})
         ON CONFLICT (tx_id) DO NOTHING
       `.catch(() => {});
-      return res.status(200).json({ balance: balStr, transaction_id: txId, isolated: true });
+      return res.status(200).json({ balance: balStr, transaction_id: txId, test_sandbox: true });
     }
     if (operation === 'CREDIT' && isTestUser(u)) {
-      const balStr = getTotalBalStr(u);
+      const upd = amtRub > 0
+        ? await sql`
+            UPDATE users
+            SET test_balance = ROUND((test_balance + ${amtRub})::numeric, 2)
+            WHERE id = ${userId}
+            RETURNING *
+          `
+        : [u];
+      const nextU = upd[0] || u;
+      const balStr = getTotalBalStr(nextU);
       await sql`
         INSERT INTO hzura_transactions (tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
-        VALUES (${txId}, ${userId}, 'CREDIT_TEST', ${amtRub}, ${cur}, ${balStr}, 'isolated_test', ${nowFormatted()})
+        VALUES (${txId}, ${userId}, 'CREDIT_TEST', ${amtRub}, ${cur}, ${balStr}, 'test_sandbox', ${nowFormatted()})
         ON CONFLICT (tx_id) DO NOTHING
       `.catch(() => {});
-      return res.status(200).json({ balance: balStr, transaction_id: txId, isolated: true });
+      return res.status(200).json({ balance: balStr, transaction_id: txId, test_sandbox: true });
+    }
+    if (operation === 'ROLLBACK' && isTestUser(u)) {
+      const refId = String(reference_transaction_id || '').trim();
+      const refRows = refId ? await sql`SELECT * FROM hzura_transactions WHERE tx_id = ${refId} LIMIT 1` : [];
+      const refTx = refRows[0];
+      let nextU = u;
+      if (refTx && refTx.operation === 'DEBIT_TEST' && refTx.status === 'test_sandbox') {
+        const refundRub = Number(refTx.amount_rub || 0);
+        if (refundRub > 0) {
+          const upd = await sql`
+            UPDATE users SET test_balance = ROUND((test_balance + ${refundRub})::numeric, 2) WHERE id = ${userId} RETURNING *
+          `;
+          nextU = upd[0] || u;
+        }
+        await sql`UPDATE hzura_transactions SET status = 'rolled_back' WHERE tx_id = ${refId}`.catch(() => {});
+      }
+      const balStr = getTotalBalStr(nextU);
+      await sql`
+        INSERT INTO hzura_transactions (tx_id, ref_tx_id, user_id, operation, amount_rub, currency, balance_after, status, created_at)
+        VALUES (${txId}, ${refId}, ${userId}, 'ROLLBACK_TEST', ${amtRub}, ${cur}, ${balStr}, 'test_sandbox', ${nowFormatted()})
+        ON CONFLICT (tx_id) DO NOTHING
+      `.catch(() => {});
+      return res.status(200).json({ balance: balStr, transaction_id: txId, test_sandbox: true });
     }
     if (operation === 'DEBIT') {
       if (Number(u.is_banned || 0) === 1) {
@@ -7116,4 +7185,4 @@ initDb()
   .catch((err) => {
     console.error('Failed to initialize server:', err);
     process.exit(1);
-  });
+  });ф
