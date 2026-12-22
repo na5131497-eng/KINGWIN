@@ -14280,7 +14280,7 @@ for (let i = 0; i < 10; i++) {
     { id: 'the-dog-house', name: 'The Dog House Megaways', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20doghouse.png', bonusBal: false },
     { id: 'starlight-princess', name: 'Starlight Princess 1000', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20starlightx.png', bonusBal: true },
     { id: 'book-of-dead', name: 'Book of Dead', provider_name: 'Play n GO', image: 'https://cdn.softswiss.net/i/s3/playngo/bookofdead.png', bonusBal: false },
-    { id: 'zeus-vs-hades', name: 'Zeus vs Hades', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20zeusvs Hades.png', bonusBal: true },
+    { id: 'zeus-vs-hades', name: 'Zeus vs Hades', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20zeusvs.png', bonusBal: true },
     { id: 'san-quentin', name: 'San Quentin xWays', provider_name: 'Nolimit City', image: 'https://cdn.softswiss.net/i/s3/nolimit/sanquentinxways.png', bonusBal: false }
   ];
 
@@ -14559,6 +14559,60 @@ for (let i = 0; i < 10; i++) {
     } catch (_) {}
   });
   setInterval(pinWinsGrid, 2500);
+})();
+</script>
+
+
+<script id="onexBonusBuyTopSlotsPatch">
+(function() {
+  var TOP_BONUS_BUY_SLOTS = [
+    { id: 'sweet-bonanza-1000', name: 'Sweet Bonanza 1000', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20fruitsw.png', bonusBal: true, tag: 'BONUS BUY' },
+    { id: 'gates-of-olympus-1000', name: 'Gates of Olympus 1000', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20olympgate.png', bonusBal: true, tag: 'BONUS BUY' },
+    { id: 'sugar-rush-1000', name: 'Sugar Rush 1000', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20sugarrushx.png', bonusBal: true, tag: 'BONUS BUY' },
+    { id: 'wanted-dead-or-a-wild', name: 'Wanted Dead or a Wild', provider_name: 'Hacksaw Gaming', image: 'https://cdn.softswiss.net/i/s3/hacksaw/wanteddeadorawild.png', bonusBal: false, tag: 'BONUS BUY' },
+    { id: 'le-bandit', name: 'Le Bandit', provider_name: 'Hacksaw Gaming', image: 'https://cdn.softswiss.net/i/s3/hacksaw/lebandit.png', bonusBal: true, tag: 'BONUS BUY' },
+    { id: 'chaos-crew-2', name: 'Chaos Crew II', provider_name: 'Hacksaw Gaming', image: 'https://cdn.softswiss.net/i/s3/hacksaw/chaoscrew2.png', bonusBal: false, tag: 'BONUS BUY' },
+    { id: 'razor-returns', name: 'Razor Returns', provider_name: 'Push Gaming', image: 'https://cdn.softswiss.net/i/s3/pushgaming/razorreturns.png', bonusBal: true, tag: 'BONUS BUY' },
+    { id: 'starlight-princess-1000', name: 'Starlight Princess 1000', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20starlightx.png', bonusBal: true, tag: 'BONUS BUY' },
+    { id: 'zeus-vs-hades', name: 'Zeus vs Hades', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20zeusvs.png', bonusBal: true, tag: 'BONUS BUY' },
+    { id: 'san-quentin-xways', name: 'San Quentin xWays', provider_name: 'Nolimit City', image: 'https://cdn.softswiss.net/i/s3/nolimit/sanquentinxways.png', bonusBal: false, tag: 'BONUS BUY' },
+    { id: 'the-dog-house-megaways', name: 'The Dog House Megaways', provider_name: 'Pragmatic Play', image: 'https://cdn.softswiss.net/i/s3/pragmaticexternal/vs20doghouse.png', bonusBal: false, tag: 'BONUS BUY' },
+    { id: 'book-of-dead', name: 'Book of Dead', provider_name: 'Play n GO', image: 'https://cdn.softswiss.net/i/s3/playngo/bookofdead.png', bonusBal: false, tag: 'BONUS BUY' }
+  ];
+
+  function buildBonusBuyCard(g) {
+    var id = String(g.id || g.name).replace(/'/g, '');
+    var name = String(g.name).replace(/["<>]/g, '');
+    var safeName = name.replace(/'/g, '');
+    var prov = String(g.provider_name || 'ONEX').replace(/["<>]/g, '');
+    var img = String(g.image || '4.jpg').replace(/["<>]/g, '');
+    var bonusBadge = g.bonusBal ? '<span class="slot-bonus-bal-badge">БОНУС-БАЛАНС</span>' : '';
+    return (
+      '<div class="slot-card-rich" onclick="launchHzuraSlot(\'' + id + '\',\'' + safeName + '\')">' +
+        bonusBadge +
+        '<span class="slot-corner-tag hot">BUY</span>' +
+        '<img src="' + img + '" onerror="this.onerror=null;this.src=\'4.jpg\';" alt="' + name + '" class="slot-art" loading="lazy" decoding="async">' +
+        '<div class="slot-card-meta">' +
+          '<div class="slot-card-title">' + name + '</div>' +
+          '<span class="slot-provider-pill">' + prov + '</span>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function hydrateBonusBuyTrack492() {
+    var track = document.getElementById('bonusBuySlotsTrack');
+    if (!track) return;
+    track.innerHTML = TOP_BONUS_BUY_SLOTS.map(buildBonusBuyCard).join('');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', hydrateBonusBuyTrack492);
+  } else {
+    hydrateBonusBuyTrack492();
+  }
+  setTimeout(hydrateBonusBuyTrack492, 900);
+  setTimeout(hydrateBonusBuyTrack492, 2600);
 })();
 </script>
 
