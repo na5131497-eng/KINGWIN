@@ -29,7 +29,17 @@ const crypto = require('crypto');
 })();
 
 const { neon } = require('@neondatabase/serverless');
-const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, sendAdminHtmlAlert, startDepositBotPolling } = require('./deposit-bot');
+let depositBotMod = null;
+try {
+  depositBotMod = require('./deposit-bot');
+} catch (e) {
+  console.warn('Warning: ./deposit-bot not found, using no-op fallback:', e && e.message);
+}
+const sendDepositAlertToBot = (depositBotMod && depositBotMod.sendDepositAlertToBot) || (async () => false);
+const sendTxAlertToBot = (depositBotMod && depositBotMod.sendTxAlertToBot) || (async () => false);
+const sendSupportAlertToBot = (depositBotMod && depositBotMod.sendSupportAlertToBot) || (async () => false);
+const sendAdminHtmlAlert = (depositBotMod && depositBotMod.sendAdminHtmlAlert) || (async () => false);
+const startDepositBotPolling = (depositBotMod && depositBotMod.startDepositBotPolling) || (() => {});
 
 const app = express();
 app.set('trust proxy', 1);
@@ -4753,11 +4763,11 @@ async function getSlotRtpSetting() {
 app.get('/api/grimoire/config', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
-    const отдача = await getSlotRtpSetting();
+    const rtpVal = await getSlotRtpSetting();
     const cashboxBalance = await getCashboxBalance();
-    res.json({ ok: true, rtp: отдача, отдача, cashboxBalance, maxWinMult: 100 });
+    res.json({ ok: true, rtp: rtpVal, cashboxBalance, maxWinMult: 100 });
   } catch (err) {
-    res.json({ ok: true, rtp: 92, отдача: 92, cashboxBalance: 1000, maxWinMult: 100 });
+    res.json({ ok: true, rtp: 92, cashboxBalance: 1000, maxWinMult: 100 });
   }
 });
 
@@ -6617,7 +6627,7 @@ function unlockOnexTimeInIndexHtml(html) {
   out = out.replace(/(ONEX\s*TIME[\s\S]{0,600}?)<[^>]*>\s*СКОРО\s*<\/[^>]+>/gi, '$1');
   out = out.replace(/<[^>]*>\s*СКОРО\s*<\/[^>]+>([\s\S]{0,600}?ONEX\s*TIME)/gi, '$1');
   // 3. Ensure a visible LIVE badge if needed and remove disabled/coming-soon classes on that card
-  out = out.replace(/coming-soon(?=[^>]*ONEX\s*TIME)/gi, '');
+  out = out.replace(/(ONEX\s*TIME[^>]*?)coming-soon/gi, '$1');
   return out;
 }
 
@@ -6925,6 +6935,16 @@ app.get('/', sendSafeIndexHtml);
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, db: Boolean(sql), ts: Date.now() });
+});
+
+
+app.use((err, req, res, next) => {
+  console.error('[Express error]', err && err.stack ? err.stack : err);
+  if (res.headersSent) return next(err);
+  if (req.path && req.path.startsWith('/api/')) {
+    return res.status(500).json({ ok: false, error: 'Внутренняя ошибка сервера' });
+  }
+  return res.status(500).send('Internal Server Error');
 });
 
 const PORT = process.env.PORT || 3000;
