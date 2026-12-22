@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-// ===== АВТОЗАГРУЗКА .env БЕЗ ДОП. ПАКЕТОВ (ДЛЯ VPS / PM2) =====
+// ===== АВТОЗАГРУЗКА .env БЕЗ ДОП.ПАКЕТОВ (ДЛЯ VPS / PM2) =====
 (function loadEnvFile() {
   try {
     const envPath = path.join(__dirname, '.env');
