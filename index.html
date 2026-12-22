@@ -6685,7 +6685,7 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                 <span>Популярные</span>
               </div>
-              <button class="btn-all" onclick="switchTab(\'slots\')">Все</button>
+              <button class="btn-all" onclick="switchTab('slots')">Все</button>
             </div>
             <div class="track-outer">
               <div class="swipe-row" id="hzuraSlotsTrack">
@@ -6711,7 +6711,7 @@
                 <span class="live-pill-dot"></span>
                 <span>Крупные выигрыши</span>
               </div>
-              <span class="live-pill-badge" style="margin-right:14px;">LIVE</span>
+              
             </div>
             <div class="pinned-wins-grid" id="liveBigWinsRow"></div>
           </section>
@@ -6723,7 +6723,7 @@
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>
                 <span>Новинки ONEX</span>
               </div>
-              <button class="btn-all" onclick="switchTab(\'slots\')">Все</button>
+              <button class="btn-all" onclick="switchTab('slots')">Все</button>
             </div>
             <div class="track-outer">
               <div class="swipe-row" id="novinkiSlotsTrack">
@@ -6741,22 +6741,7 @@
             </div>
           </section>
 
-          <section class="section-box onex-tabbed-sec" id="bonus-buy-sec">
-            <div class="onex-sec-head-row">
-              <div class="onex-sec-tab">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-                <span>Bonus Buy</span>
-              </div>
-              <button class="btn-all" onclick="switchTab(\'slots\')">Все</button>
-            </div>
-            <div class="track-outer">
-              <div class="swipe-row" id="bonusBuySlotsTrack">
-                <div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Загрузка Bonus Buy слотов...</div>
-              </div>
-            </div>
-          </section>
-
-<!-- 11. ФИНАЛЬНЫЙ БАННЕР ПЕРЕД ФУТЕРОМ -->
+          <!-- 11. ФИНАЛЬНЫЙ БАННЕР ПЕРЕД ФУТЕРОМ -->
           <section class="onex-finale-banner">
             <div class="finale-text">
               <h3>Покори вершины<br>Ордена ONEX</h3>
@@ -6771,9 +6756,9 @@
           <section class="section-box onex-tabbed-sec" id="high-wins-sec">
             <div class="onex-sec-head-row">
               <div class="onex-sec-tab">
-                <span>Большие множители</span>
+                <span>Последние выигрыши</span>
               </div>
-              <span class="live-pill-badge" style="margin-right:14px;">x100+</span>
+              
             </div>
             <div class="track-outer">
               <div class="swipe-row" id="liveHighWinsRow"></div>
@@ -14737,6 +14722,98 @@ for (let i = 0; i < 10; i++) {
     renderHighWins();
     patchProviderLabels();
   }, 3000);
+})();
+</script>
+
+
+<script id="onexSlotsCleanAndRealBalancePatch">
+(function() {
+  function cleanBonusLabelsOnCards() {
+    var nodes = document.querySelectorAll('.slot-card-rich, .game-card, .slot-bonus-pill-tl, .slot-corner-tag');
+    nodes.forEach(function(el) {
+      if (el.classList && (el.classList.contains('slot-bonus-pill-tl') || /бонус/i.test(el.textContent || ''))) {
+        if (el.classList.contains('slot-card-rich') || el.classList.contains('game-card')) {
+          el.querySelectorAll('.slot-bonus-pill-tl, .badge-bonus, [data-bonus-badge]').forEach(function(b) { b.remove(); });
+        } else {
+          el.remove();
+        }
+      }
+    });
+  }
+
+  function wireAllSlotsButtons() {
+    var secs = ['slots-sec', 'novinki-slots-sec'];
+    secs.forEach(function(id) {
+      var sec = document.getElementById(id);
+      if (!sec) return;
+      var btn = sec.querySelector('.btn-all');
+      if (btn) {
+        btn.setAttribute('onclick', "event.preventDefault(); if (typeof switchTab === 'function') switchTab('slots');");
+      }
+    });
+  }
+
+  function removeImagePlaceholders() {
+    document.querySelectorAll('img.slot-art, .slot-card-rich img').forEach(function(img) {
+      img.removeAttribute('onerror');
+      img.addEventListener('error', function() {
+        this.style.opacity = '0';
+      }, { once: true });
+    });
+  }
+
+  function enforceRealBalanceOnlyForSlots() {
+    var isTester = Boolean(
+      window.appState && (
+        window.appState.isTest === true ||
+        window.appState.is_test === true ||
+        Number(window.appState.is_test) === 1
+      )
+    );
+    if (isTester) return;
+
+    var origFetch = window.fetch ? window.fetch.bind(window) : null;
+    if (origFetch && !window.__onexSlotRealOnlyPatched) {
+      window.__onexSlotRealOnlyPatched = true;
+      window.fetch = function(input, init) {
+        try {
+          var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+          if (/\/api\/(hzura\/launch|slot\/spin|grimoire\/bet)/i.test(url) && init && init.body) {
+            var bodyObj = JSON.parse(init.body);
+            if (bodyObj && bodyObj.useBonusBalance) {
+              bodyObj.useBonusBalance = false;
+              init = Object.assign({}, init, { body: JSON.stringify(bodyObj) });
+            }
+            var realBal = Number((window.appState && window.appState.realBalance) || 0);
+            if (realBal <= 0 && !/\/launch$/i.test(url)) {
+              if (typeof showTopRightToast === 'function') {
+                showTopRightToast('Только реальный баланс', 'В слотах доступен только реальный баланс (кроме тестеров)', true);
+              }
+              return Promise.resolve(new Response(JSON.stringify({ ok: false, error: 'В слотах доступен только реальный баланс' }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' }
+              }));
+            }
+          }
+        } catch (_) {}
+        return origFetch(input, init);
+      };
+    }
+  }
+
+  function runAll() {
+    cleanBonusLabelsOnCards();
+    wireAllSlotsButtons();
+    removeImagePlaceholders();
+    enforceRealBalanceOnlyForSlots();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', runAll);
+  } else {
+    runAll();
+  }
+  setInterval(runAll, 1500);
 })();
 </script>
 
