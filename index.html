@@ -4817,8 +4817,6 @@
     text-overflow: ellipsis;
   }
 
-
-  html, body, .app-shell { max-width: 100vw; overflow-x: hidden !important; }
 </style>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ONEX">
@@ -10783,23 +10781,47 @@
     }, 9500);
   })();
 
-function seedInitialLiveWins() {
-    if (typeof LIVE_RECENT_WINS !== 'undefined' && Array.isArray(LIVE_RECENT_WINS)) {
-      if (LIVE_RECENT_WINS.length === 0) {
-        for (let i = 0; i < 8; i++) {
-          LIVE_RECENT_WINS.push({
-            id: 'init_' + i,
-            masked_user: (700 + i * 19) + '****',
-            game_name: i % 2 === 0 ? 'Гримуар Затмения' : 'Бездна (Краш)',
-            img_base: i % 2 === 0 ? '4' : '3',
-            coeff: +(1.4 + (i % 5) * 0.65).toFixed(2),
-            amount: +(120 + i * 85).toFixed(1)
-          });
-        }
-      }
-      if (typeof renderFullLiveWinsRows === 'function') {
-        try { renderFullLiveWinsRows(); } catch (_) {}
-      }
+</script>
+
+<!-- IN-PAGE SLOT STAGE OVERLAY -->
+<div class="slot-stage-overlay" id="slotStageOverlay" role="dialog" aria-modal="true">
+  <div class="slot-stage-topbar">
+    <button type="button" class="slot-stage-back" onclick="closeSlotStage()">‹ Назад к слотам</button>
+    <div class="slot-stage-brand">
+      <span class="brand-name">ONEX</span>
+      <span class="slot-stage-title" id="slotStageTitle">Загрузка слота...</span>
+    </div>
+    <div class="slot-stage-actions">
+      <button type="button" class="slot-stage-fs-btn" id="slotStageFsBtn" onclick="toggleSlotStageFullscreen()">На весь экран</button>
+    </div>
+  </div>
+  <div class="slot-stage-frame-wrap">
+    <div class="slot-stage-box">
+      <div class="slot-stage-loader" id="slotStageLoader">
+        <div class="rune-spinner"></div>
+        <div style="font-family:'Cinzel',serif;font-size:18px;font-weight:900;color:var(--gold-bright);">ONEX CASINO</div>
+        <div style="font-size:13px;color:#e2e8f0;" id="slotStageStatusText">Загружаем этот слот...</div>
+      </div>
+      <iframe class="slot-stage-iframe" id="slotStageIframe" allow="fullscreen; autoplay" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
+    for (let i = 0; i < 10; i++) {
+      const wReg = {
+        id: 'reg_' + i,
+        masked_user: (700 + i * 17) + '****',
+        game_name: i % 2 === 0 ? 'Гримуар Затмения' : 'Бездна (Краш)',
+        img_base: i % 2 === 0 ? '4' : '3',
+        coeff: +(1.35 + (i % 4) * 0.55).toFixed(2),
+        amount: +(85 + i * 42).toFixed(1)
+      };
+      if (typeof LIVE_RECENT_WINS !== 'undefined') LIVE_RECENT_WINS.push(wReg);
+    }
+    if (typeof renderFullLiveWinsRows === 'function') {
+      try { renderFullLiveWinsRows(); } catch (_) {}
     }
   }
 
@@ -10810,14 +10832,12 @@ function seedInitialLiveWins() {
     if (bd) bd.classList.add('open');
     if (dr) dr.classList.add('open');
   };
-
   window.closeSideDrawer = function closeSideDrawer() {
     const bd = document.getElementById('sideDrawerBackdrop');
     const dr = document.getElementById('sideDrawer');
     if (bd) bd.classList.remove('open');
     if (dr) dr.classList.remove('open');
   };
-
   window.toggleSdOnexGames = function toggleSdOnexGames() {
     const acc = document.getElementById('sdOnexGamesAcc');
     const chev = document.getElementById('sdOnexGamesChev');
@@ -10825,7 +10845,6 @@ function seedInitialLiveWins() {
     const isOpen = acc.classList.toggle('open');
     if (chev) chev.style.transform = isOpen ? 'rotate(180deg)' : 'rotate(0deg)';
   };
-
   window.goToCashbackSection = function goToCashbackSection() {
     if (typeof switchTab === 'function') switchTab('bonuses');
     setTimeout(() => {
@@ -10833,19 +10852,16 @@ function seedInitialLiveWins() {
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 120);
   };
-
   window.goToPartnerSection = function goToPartnerSection() {
     if (typeof switchTab === 'function') switchTab('profile');
     setTimeout(() => {
       if (typeof switchProfTab === 'function') switchProfTab('partners');
     }, 120);
   };
-
   window.openTelegramChannel = function openTelegramChannel(ev) {
     if (ev && ev.stopPropagation) ev.stopPropagation();
     window.open('https://t.me/onex_casino001', '_blank', 'noopener,noreferrer');
   };
-
   window.filterHomeGames = function filterHomeGames(cat) {
     ['all', 'crash', 'fast'].forEach(k => {
       const b = document.getElementById('gf-' + k);
@@ -10856,14 +10872,22 @@ function seedInitialLiveWins() {
       card.style.display = (cat === 'all' || c === cat) ? '' : 'none';
     });
   };
-
   window.openWinterChestModal = function openWinterChestModal() {
     if (typeof requireAuth === 'function' && !requireAuth('Зимний сундук')) return;
     if (typeof openModal === 'function') openModal('altar');
   };
 
-  // ===== SLOTS CATALOG & IN-PAGE LAUNCHER =====
-  let allSlotsCache = [];
+  // ===== ORIGINAL SLOTS WITH LABELS + FALLBACK =====
+  const DEFAULT_SLOTS = [
+    { id: 'sweet-bonanza', name: 'Sweet Bonanza', provider_name: 'Pragmatic Play', image: '4.jpg' },
+    { id: 'gates-of-olympus', name: 'Gates of Olympus', provider_name: 'Pragmatic Play', image: '3.jpg' },
+    { id: 'le-bandit', name: 'Le Bandit', provider_name: 'Hacksaw', image: '5.jpg' },
+    { id: 'sugar-rush', name: 'Sugar Rush', provider_name: 'Pragmatic Play', image: '4.jpg' },
+    { id: 'wanted-dead', name: 'Wanted Dead or a Wild', provider_name: 'Hacksaw', image: '5.jpg' },
+    { id: 'the-dog-house', name: 'The Dog House Megaways', provider_name: 'Pragmatic Play', image: '3.jpg' }
+  ];
+
+  let allSlotsCache = DEFAULT_SLOTS.slice();
   let allSlotsShown = 24;
   let allSlotsProvider = '';
   let allSlotsSearch = '';
@@ -11021,46 +11045,34 @@ function seedInitialLiveWins() {
     if (stage) stage.classList.toggle('fullscreen');
   };
 
-  async function ensureSlotsTracksLoaded(force) {
+  function renderSlotsIntoTracks(games) {
     const popTrack = document.getElementById('hzuraSlotsTrack');
     const bonusTrack = document.getElementById('bonusBuyTrack');
     const newTrack = document.getElementById('newSlotsTrack');
-
-    if (!allSlotsCache.length || force) {
-      const d = await apiCall('/api/hzura/games?category=SLOT&limit=120');
-      if (d && d.ok && Array.isArray(d.games) && d.games.length) {
-        allSlotsCache = d.games;
-        buildProviderChips();
-      }
+    const list = (Array.isArray(games) && games.length) ? games : DEFAULT_SLOTS;
+    if (popTrack) popTrack.innerHTML = list.slice(0, 14).map(buildRichSlotCard).join('');
+    if (bonusTrack) {
+      const bCand = list.filter(g => /bonus|buy|max|super|megaways|hold|spin|zeus|olympus|sugar|bandit|dog|forge/i.test(String(g.name || '')));
+      const bList = bCand.length >= 3 ? bCand : list;
+      bonusTrack.innerHTML = bList.slice(0, 14).map(buildRichSlotCard).join('');
     }
-
-    if (!allSlotsCache.length) {
-      const emptyMsg = '<div style="font-size:12px;color:var(--text-muted);padding:12px 0;">Слоты временно недоступны</div>';
-      if (popTrack) popTrack.innerHTML = emptyMsg;
-      if (bonusTrack) bonusTrack.innerHTML = emptyMsg;
-      if (newTrack) newTrack.innerHTML = emptyMsg;
-      renderAllSlotsGrid();
-      return;
-    }
-
-    const popGames = allSlotsCache.slice(0, 14);
-    const bonusCandidates = allSlotsCache.filter(g => /bonus|buy|max|super|megaways|hold|spin|zeus|olympus|sugar|bandit|dog|forge/i.test(String(g.name || '')));
-    const bonusGames = (bonusCandidates.length >= 4 ? bonusCandidates : allSlotsCache).slice(0, 14);
-    const newGames = allSlotsCache.slice().reverse().slice(0, 14);
-
-    if (popTrack) popTrack.innerHTML = popGames.map(buildRichSlotCard).join('');
-    if (bonusTrack) bonusTrack.innerHTML = bonusGames.map(buildRichSlotCard).join('');
-    if (newTrack) newTrack.innerHTML = newGames.map(buildRichSlotCard).join('');
+    if (newTrack) newTrack.innerHTML = list.slice().reverse().slice(0, 14).map(buildRichSlotCard).join('');
+    buildProviderChips();
     renderAllSlotsGrid();
   }
 
-  window.loadPopularHomeSlots = function loadPopularHomeSlots() { return ensureSlotsTracksLoaded(true); };
-
-  function mirrorMyWinsTrack() {
-    const src = document.getElementById('myLiveWinsRow');
-    const dst = document.getElementById('midMyWinsRow');
-    if (src && dst && src.innerHTML.trim()) dst.innerHTML = src.innerHTML;
+  async function ensureSlotsTracksLoaded(force) {
+    renderSlotsIntoTracks(allSlotsCache);
+    if (typeof apiCall === 'function') {
+      const d = await apiCall('/api/hzura/games?category=SLOT&limit=120');
+      if (d && d.ok && Array.isArray(d.games) && d.games.length) {
+        allSlotsCache = d.games;
+        renderSlotsIntoTracks(allSlotsCache);
+      }
+    }
   }
+
+  window.loadPopularHomeSlots = function loadPopularHomeSlots() { return ensureSlotsTracksLoaded(true); };
 
   document.addEventListener('DOMContentLoaded', () => {
     const burger = document.querySelector('.burger-btn');
@@ -11072,18 +11084,19 @@ function seedInitialLiveWins() {
         window.openSideDrawer();
       });
     }
+    renderSlotsIntoTracks(allSlotsCache);
   });
 
   (async function bootPage() {
     seedInitialLiveWins();
+    renderSlotsIntoTracks(allSlotsCache);
     if (typeof syncAuthHeader === 'function') syncAuthHeader();
     if (typeof syncUI === 'function') syncUI();
     if (typeof refreshUserFromServer === 'function') await refreshUserFromServer();
     if (typeof syncAuthHeader === 'function') syncAuthHeader();
     if (typeof syncUI === 'function') syncUI();
     await ensureSlotsTracksLoaded(true);
-    setInterval(mirrorMyWinsTrack, 2500);
   })();
-</script>
+
 </body>
 </html>
