@@ -10739,29 +10739,7 @@
 
 </script>
 <script>
-<!-- IN-PAGE SLOT STAGE OVERLAY -->
-<div class="slot-stage-overlay" id="slotStageOverlay" role="dialog" aria-modal="true">
-  <div class="slot-stage-topbar">
-    <button type="button" class="slot-stage-back" onclick="closeSlotStage()">‹ Назад к слотам</button>
-    <div class="slot-stage-brand">
-      <span class="brand-name">ONEX</span>
-      <span class="slot-stage-title" id="slotStageTitle">Загрузка слота...</span>
-    </div>
-    <div class="slot-stage-actions">
-      <button type="button" class="slot-stage-fs-btn" id="slotStageFsBtn" onclick="toggleSlotStageFullscreen()">На весь экран</button>
-    </div>
-  </div>
-  <div class="slot-stage-frame-wrap">
-    <div class="slot-stage-box">
-      <div class="slot-stage-loader" id="slotStageLoader">
-        <div class="rune-spinner"></div>
-        <div style="font-family:'Cinzel',serif;font-size:18px;font-weight:900;color:var(--gold-bright);">ONEX CASINO</div>
-        <div style="font-size:13px;color:#e2e8f0;" id="slotStageStatusText">Загружаем этот слот...</div>
-      </div>
-      <iframe class="slot-stage-iframe" id="slotStageIframe" allow="fullscreen; autoplay" referrerpolicy="no-referrer-when-downgrade"></iframe>
-    </div>
-  </div>
-</div>
+
 
 for (let i = 0; i < 10; i++) {
       const wReg = {
@@ -11625,6 +11603,30 @@ for (let i = 0; i < 10; i++) {
 </script>
 
 
+<!-- IN-PAGE SLOT STAGE OVERLAY -->
+<div class="slot-stage-overlay" id="slotStageOverlay" role="dialog" aria-modal="true">
+  <div class="slot-stage-topbar">
+    <button type="button" class="slot-stage-back" onclick="closeSlotStage()">‹ Назад к слотам</button>
+    <div class="slot-stage-brand">
+      <span class="brand-name">ONEX</span>
+      <span class="slot-stage-title" id="slotStageTitle">Загрузка слота...</span>
+    </div>
+    <div class="slot-stage-actions">
+      <button type="button" class="slot-stage-fs-btn" id="slotStageFsBtn" onclick="toggleSlotStageFullscreen()">На весь экран</button>
+    </div>
+  </div>
+  <div class="slot-stage-frame-wrap">
+    <div class="slot-stage-box">
+      <div class="slot-stage-loader" id="slotStageLoader">
+        <div class="rune-spinner"></div>
+        <div style="font-family:'Cinzel',serif;font-size:18px;font-weight:900;color:var(--gold-bright);">ONEX CASINO</div>
+        <div style="font-size:13px;color:#e2e8f0;" id="slotStageStatusText">Загружаем этот слот...</div>
+      </div>
+      <iframe class="slot-stage-iframe" id="slotStageIframe" allow="fullscreen; autoplay" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </div>
+  </div>
+</div>
+
 <script id="onexSlotsSelfHeal">
 (function(){
   const FALLBACK_GAMES = [
@@ -11684,6 +11686,57 @@ for (let i = 0; i < 10; i++) {
     setTimeout(fillIfEmpty, 600);
   }
   setTimeout(fillIfEmpty, 2500);
+})();
+</script>
+
+
+<script id="onexSlotLauncherFix">
+(function(){
+  window.closeSlotStage = window.closeSlotStage || function(){
+    const stage = document.getElementById('slotStageOverlay');
+    const frame = document.getElementById('slotStageFrame');
+    if (stage) stage.classList.remove('open', 'fullscreen');
+    if (frame) frame.src = 'about:blank';
+  };
+  window.toggleSlotStageFullscreen = window.toggleSlotStageFullscreen || function(){
+    const stage = document.getElementById('slotStageOverlay');
+    if (stage) stage.classList.toggle('fullscreen');
+  };
+  window.launchSlotGame = async function(gameId, title){
+    if (typeof requireAuth === 'function' && !requireAuth(title || 'Слот')) return;
+    const stage = document.getElementById('slotStageOverlay');
+    const frame = document.getElementById('slotStageFrame');
+    const titleEl = document.getElementById('slotStageTitle');
+    const loaderEl = document.getElementById('slotStageLoader');
+    const statusEl = document.getElementById('slotStageStatus');
+    if (titleEl) titleEl.textContent = title || 'Слот';
+    if (statusEl) statusEl.textContent = 'Запускаем «' + (title || 'Слот') + '»...';
+    if (loaderEl) loaderEl.classList.remove('hidden');
+    if (stage) stage.classList.add('open');
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (window.appState && appState.sessionToken) headers['x-session-token'] = appState.sessionToken;
+      const resp = await fetch('/api/hzura/launch', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        body: JSON.stringify({ gameId, gameName: title || '', device: window.innerWidth < 768 ? 'mobile' : 'desktop' })
+      });
+      const data = await resp.json().catch(() => null);
+      const url = data && (data.url || data.launchUrl || data.gameUrl || (data.data && data.data.url));
+      if (url && frame) {
+        frame.onload = () => { if (loaderEl) loaderEl.classList.add('hidden'); };
+        frame.src = url;
+        setTimeout(() => { if (loaderEl) loaderEl.classList.add('hidden'); }, 2500);
+        return;
+      }
+      if (statusEl) statusEl.textContent = (data && (data.error || data.message)) || 'Не удалось получить ссылку запуска';
+      if (typeof showTopRightToast === 'function') showTopRightToast('Слот', (data && (data.error || data.message)) || 'Провайдер временно недоступен', true);
+    } catch (e) {
+      if (statusEl) statusEl.textContent = 'Ошибка сети при запуске слота';
+      if (typeof showTopRightToast === 'function') showTopRightToast('Слот', 'Ошибка сети при запуске слота', true);
+    }
+  };
 })();
 </script>
 
