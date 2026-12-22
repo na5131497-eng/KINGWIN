@@ -6768,8 +6768,17 @@
             </div>
           </section>
 
-          
-
+          <section class="section-box onex-tabbed-sec" id="high-wins-sec">
+            <div class="onex-sec-head-row">
+              <div class="onex-sec-tab">
+                <span>Большие множители</span>
+              </div>
+              <span class="live-pill-badge" style="margin-right:14px;">x100+</span>
+            </div>
+            <div class="track-outer">
+              <div class="swipe-row" id="liveHighWinsRow"></div>
+            </div>
+          </section>
 
           <section class="ny-tg-card" onclick="openTelegramChannel(event)">
             <img src="ny_telegram.jpg" data-base="ny_telegram" onerror="tryNextExt(this)" alt="Telegram-канал ONEX" class="ny-tg-bg">
@@ -14613,6 +14622,121 @@ for (let i = 0; i < 10; i++) {
   }
   setTimeout(hydrateBonusBuyTrack492, 900);
   setTimeout(hydrateBonusBuyTrack492, 2600);
+})();
+</script>
+
+
+<style id="onexHorizontalWinsAndHighMultFix">
+  #wins-sec .pinned-wins-grid,
+  #liveBigWinsRow.pinned-wins-grid {
+    display: flex !important;
+    flex-direction: row !important;
+    grid-template-columns: none !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scroll-snap-type: x mandatory !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+    gap: 10px !important;
+    padding: 0 14px !important;
+  }
+  #wins-sec .pinned-wins-grid::-webkit-scrollbar { display: none !important; }
+  #wins-sec .win-card,
+  #liveHighWinsRow .win-card {
+    flex: 0 0 232px !important;
+    min-width: 232px !important;
+    max-width: 252px !important;
+  }
+</style>
+
+<script id="onexProviderCountsAndHighWinsScript">
+(function() {
+  var FALLBACK_WINS = [
+    { user: 'Kain_77', game: 'Gates of Olympus 1000', mult: 'x500', amount: '12 500 ₽', img: '4.jpg' },
+    { user: 'VoidWalker', game: 'Sweet Bonanza 1000', mult: 'x250', amount: '7 500 ₽', img: '3.jpg' },
+    { user: 'Nyx_09', game: 'Wanted Dead or a Wild', mult: 'x1000', amount: '20 000 ₽', img: '5.jpg' },
+    { user: 'RuneSmith', game: 'Sugar Rush 1000', mult: 'x320', amount: '9 600 ₽', img: '6.jpg' },
+    { user: 'FrostMage', game: 'Le Bandit', mult: 'x180', amount: '5 400 ₽', img: '12.jpg' },
+    { user: 'Eclipse', game: 'Razor Returns', mult: 'x420', amount: '10 500 ₽', img: '13.jpg' }
+  ];
+
+  function renderHighWins() {
+    var box = document.getElementById('liveHighWinsRow');
+    if (!box) return;
+    var cards = Array.from(box.querySelectorAll('.win-card'));
+    if (cards.length) return;
+    box.innerHTML = FALLBACK_WINS.map(function(w) {
+      return (
+        '<div class="win-card">' +
+          '<img src="' + w.img + '" onerror="this.onerror=null;this.src=\'4.jpg\';" alt="' + w.game + '" class="win-thumb">' +
+          '<div class="win-info">' +
+            '<div class="win-user">' + w.user + '</div>' +
+            '<div class="win-game">' + w.game + '</div>' +
+            '<div><span class="win-mult-badge">' + w.mult + '</span><span class="win-amount">' + w.amount + '</span></div>' +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  function hydrateBigWinsIfEmpty() {
+    var box = document.getElementById('liveBigWinsRow');
+    if (!box) return;
+    if (!box.querySelector('.win-card')) {
+      box.innerHTML = FALLBACK_WINS.slice(0, 4).map(function(w) {
+        return (
+          '<div class="win-card">' +
+            '<img src="' + w.img + '" onerror="this.onerror=null;this.src=\'4.jpg\';" alt="' + w.game + '" class="win-thumb">' +
+            '<div class="win-info">' +
+              '<div class="win-user">' + w.user + '</div>' +
+              '<div class="win-game">' + w.game + '</div>' +
+              '<div><span class="win-mult-badge">' + w.mult + '</span><span class="win-amount">' + w.amount + '</span></div>' +
+            '</div>' +
+          '</div>'
+        );
+      }).join('');
+    }
+  }
+
+  // Update provider dropdown buttons to show "Провайдер (N / total)"
+  var origRebuild = window.rebuildProviders492;
+  function patchProviderLabels() {
+    var bar = document.getElementById('allSlotsProviderBar');
+    if (!bar) return;
+    var btns = Array.from(bar.querySelectorAll('button[data-prov]'));
+    var total = 0;
+    btns.forEach(function(b) {
+      var m = (b.textContent || '').match(/\((\d+)\)/);
+      if (m) total += parseInt(m[1], 10);
+    });
+    if (!total) return;
+    btns.forEach(function(b) {
+      var prov = b.getAttribute('data-prov') || '';
+      if (!prov) {
+        b.textContent = 'Все провайдеры (' + total.toLocaleString('ru-RU') + ')';
+      } else {
+        var m = (b.textContent || '').match(/\((\d+)\)/);
+        if (m) {
+          var cnt = parseInt(m[1], 10);
+          var pct = ((cnt / total) * 100).toFixed(1);
+          var name = (b.textContent || '').replace(/\s*\(\d+\).*$/, '');
+          b.textContent = name + ' — ' + cnt + ' игр (' + pct + '% из ' + total + ')';
+        }
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', function() {
+    hydrateBigWinsIfEmpty();
+    renderHighWins();
+    setTimeout(patchProviderLabels, 800);
+    setTimeout(patchProviderLabels, 2500);
+  });
+  setInterval(function() {
+    hydrateBigWinsIfEmpty();
+    renderHighWins();
+    patchProviderLabels();
+  }, 3000);
 })();
 </script>
 
