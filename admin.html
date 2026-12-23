@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/jpeg" href="favicon.jpg">
+  <link rel="apple-touch-icon" href="favicon.jpg">
+  <title>ONEX — Панель управления</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700;800&display=swap');
+    :root {
+      --bg: #050a14;
+      --panel: rgba(9, 18, 36, 0.94);
+      --panel-2: rgba(15, 29, 58, 0.94);
+      --panel-3: rgba(7, 13, 28, 0.9);
+      --border: rgba(56, 189, 248, 0.38);
+      --gold: #e5b85c;
+      --gold-bright: #ffd982;
+      --sub: rgba(56, 189, 248, 0.2);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --ok: #22c55e;
+      --warn: #facc15;
+      --err: #fb7185;
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #13254a 0%, #070e1f 58%, #040812 100%);
+      background-attachment: fixed;
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+    .login-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background:
+        radial-gradient(circle at 50% 12%, rgba(56, 189, 248, 0.22), transparent 55%),
+        radial-gradient(circle at 80% 85%, rgba(229, 184, 92, 0.14), transparent 50%),
+        var(--bg);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 450px;
+      background: linear-gradient(180deg, rgba(11, 23, 46, 0.97) 0%, rgba(6, 13, 28, 0.99) 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.5);
+      border-radius: 20px;
+      padding: 30px 26px 26px;
+      box-shadow: 0 26px 70px rgba(0, 0, 0, 0.78), 0 0 32px rgba(56, 189, 248, 0.16);
+      text-align: center;
+    }
+    .login-card[data-role-theme="owner"] { border-color: rgba(255, 217, 130, 0.7); }
+    .login-card[data-role-theme="admin"] { border-color: rgba(56, 189, 248, 0.7); }
+    .login-card[data-role-theme="support"] { border-color: rgba(52, 211, 153, 0.65); }
+    .login-logo-wrap { display: flex; justify-content: center; margin-bottom: 14px; }
+    .login-logo-wrap img { max-height: 54px; width: auto; object-fit: contain; }
+    .login-card h1 { font-family: 'Cinzel', serif; font-size: 20px; color: var(--gold-bright); margin-bottom: 6px; }
+    .login-card p { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+    .login-role-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.14); color: #bae6fd;
+    }
+    .role-select-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .role-opt {
+      padding: 10px 8px; border-radius: 12px; border: 1px solid var(--sub);
+      background: var(--panel-2); color: var(--text); font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .role-opt.active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.22); color: #e0f2fe; }
+    .role-desc-box {
+      text-align: left; padding: 10px 12px; border-radius: 12px; margin-bottom: 14px;
+      background: rgba(5, 10, 24, 0.72); border: 1px solid rgba(56, 189, 248, 0.25);
+      font-size: 12px; color: #cbd5e1;
+    }
+    .login-err {
+      display: none; margin-bottom: 12px; padding: 9px 12px; border-radius: 10px;
+      background: rgba(225, 29, 72, 0.16); border: 1px solid rgba(251, 113, 133, 0.5);
+      color: #fecdd3; font-size: 12.5px; text-align: left;
+    }
+    .login-err.show { display: block; }
+
+    .app { display: none; min-height: 100vh; flex-direction: column; }
+    .app.active { display: flex; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 18px;
+      background: linear-gradient(180deg, rgba(6, 13, 28, 0.94) 0%, rgba(9, 21, 38, 0.97) 100%);
+      border-bottom: 1.5px solid var(--border); position: sticky; top: 0; z-index: 30; backdrop-filter: blur(12px);
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; flex-wrap: wrap; }
+    .brand-logo-img { height: 34px; width: auto; object-fit: contain; cursor: pointer; }
+    .badge-pill {
+      background: rgba(56, 189, 248, 0.16); color: #bae6fd; border: 1px solid rgba(56, 189, 248, 0.4);
+      padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    }
+    .badge-pill.warn { background: rgba(250, 204, 21, 0.16); color: #fde68a; border-color: rgba(250, 204, 21, 0.45); }
+    .live-dot {
+      display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ok);
+      background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 2px 8px; border-radius: 999px; font-weight: 700;
+    }
+    .role-badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 800; border: 1px solid rgba(255, 217, 130, 0.55);
+      background: rgba(217, 119, 6, 0.18); color: #ffd982;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; order: 3; padding-top: 6px; border-top: 1px solid rgba(56, 189, 248, 0.14); }
+    .tab-btn {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      padding: 6px 11px; border-radius: 9px; cursor: pointer; font-size: 12.5px; font-weight: 600;
+    }
+    .tab-btn:hover { color: var(--text); background: var(--panel-2); }
+    .tab-btn.active {
+      color: #031526; background: linear-gradient(135deg, #bae6fd 0%, #38bdf8 55%, #0284c7 100%);
+      border-color: rgba(224, 242, 254, 0.85); font-weight: 800;
+    }
+    .secret-tab-btn { border-color: rgba(250, 204, 21, 0.42); color: #fde047; }
+    .container { width: 100%; max-width: 1440px; margin: 0 auto; padding: 18px; flex: 1; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 13px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 13px; margin-bottom: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px; margin-bottom: 14px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(186, 230, 253, 0.1);
+    }
+    .card h2, .card h3 { font-family: 'Cinzel', serif; font-size: 14.5px; color: var(--gold-bright); margin-bottom: 12px; }
+    .stat-label { font-size: 11.5px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .stat-val { font-size: 21px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+    .stat-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+    .row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin-bottom: 10px; }
+    input, select, textarea {
+      background: var(--panel-2); border: 1px solid var(--sub); color: var(--text);
+      padding: 8px 11px; border-radius: 10px; font-size: 13px; outline: none; font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: #38bdf8; }
+    input[type="number"] { width: 125px; }
+    .field-col { display: flex; flex-direction: column; gap: 4px; }
+    .field-col label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--sub);
+      padding: 8px 13px; border-radius: 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+      text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    }
+    .btn:hover:not(:disabled) { border-color: #38bdf8; filter: brightness(1.08); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: linear-gradient(135deg, #d97706, #b45309); border: 1px solid rgba(255, 217, 130, 0.45); color: #fff; }
+    .btn-blue { background: linear-gradient(135deg, #0ea5e9, #2563eb); border: 1px solid rgba(125, 211, 252, 0.55); color: #fff; }
+    .btn-ok { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); color: #4ade80; }
+    .btn-err { background: rgba(225, 29, 72, 0.18); border-color: rgba(225, 29, 72, 0.45); color: #fda4af; }
+    .btn-sm { padding: 5px 9px; font-size: 11.5px; border-radius: 8px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip {
+      padding: 6px 11px; border-radius: 999px; border: 1px solid var(--sub);
+      background: var(--panel-3); color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .chip.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #e0f2fe; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid rgba(56, 189, 248, 0.14); vertical-align: top; }
+    th { color: var(--muted); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+    tr.click-row { cursor: pointer; }
+    tr.click-row:hover td { background: rgba(56, 189, 248, 0.06); }
+    .muted { color: var(--muted); font-size: 11.5px; }
+    .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pos { color: #4ade80; font-weight: 700; }
+    .neg { color: #fda4af; font-weight: 700; }
+    .status-pending { color: var(--warn); font-weight: 700; }
+    .status-approved { color: var(--ok); font-weight: 700; }
+    .status-rejected { color: var(--err); font-weight: 700; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 800; white-space: nowrap; margin-right: 3px; margin-bottom: 2px;
+    }
+    .pill-test { background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.5); color: #7dd3fc; }
+    .pill-ban { background: rgba(225, 29, 72, 0.18); border: 1px solid rgba(251, 113, 133, 0.5); color: #fda4af; }
+    .pill-mute { background: rgba(250, 204, 21, 0.16); border: 1px solid rgba(250, 204, 21, 0.5); color: #fde68a; }
+    .pill-live { background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac; }
+    .status-banner {
+      margin-bottom: 14px; padding: 9px 14px; border-radius: 12px;
+      background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 12px; color: #e0f2fe; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+    }
+    .status-banner.err { background: rgba(225, 29, 72, 0.14); border-color: rgba(251, 113, 133, 0.5); color: #fecdd3; }
+    .empty-msg { padding: 20px; text-align: center; color: var(--muted); font-size: 13px; }
+
+    /* Support Split */
+    .chat-split { display: grid; grid-template-columns: 270px 1fr; gap: 12px; }
+    @media (max-width: 760px) { .chat-split { grid-template-columns: 1fr; } }
+    .chat-list { max-height: 440px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .chat-user-btn {
+      width: 100%; text-align: left; padding: 10px; border-radius: 10px;
+      border: 1px solid rgba(56, 189, 248, 0.2); background: var(--panel-3); color: var(--text); cursor: pointer;
+    }
+    .chat-user-btn.active { border-color: #38bdf8; background: rgba(56, 189, 248, 0.16); }
+    .chat-thread { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 10px; background: var(--panel-3); border-radius: 12px; border: 1px solid rgba(56, 189, 248, 0.18); }
+    .msg { max-width: 82%; padding: 8px 11px; border-radius: 11px; font-size: 12.5px; }
+    .msg.user { align-self: flex-start; background: #1e293b; }
+    .msg.admin { align-self: flex-end; background: #0284c7; color: #fff; }
+    .msg.system { align-self: center; background: rgba(56, 189, 248, 0.14); color: #bae6fd; font-size: 11.5px; border-radius: 999px; padding: 3px 10px; }
+
+    /* Player Detail Modal */
+    .modal-bg {
+      display: none; position: fixed; inset: 0; z-index: 60;
+      background: rgba(2, 6, 15, 0.84); backdrop-filter: blur(6px);
+      align-items: center; justify-content: center; padding: 14px;
+    }
+    .modal-bg.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 980px; max-height: 92vh; overflow-y: auto;
+      background: linear-gradient(180deg, #0c172e 0%, #060d1c 100%);
+      border: 1.5px solid rgba(56, 189, 248, 0.55); border-radius: 18px; padding: 18px;
+      box-shadow: 0 26px 80px rgba(0, 0, 0, 0.85);
+    }
+    .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--sub); margin-bottom: 14px; }
+    .modal-close { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--sub); background: var(--panel-2); color: #fff; font-size: 20px; cursor: pointer; }
+    .toast {
+      position: fixed; right: 16px; bottom: 16px; background: var(--panel-2); border: 1.5px solid var(--border);
+      color: var(--text); padding: 11px 15px; border-radius: 12px; font-size: 13px; z-index: 120;
+      opacity: 0; transform: translateY(10px); transition: 0.2s; pointer-events: none; max-width: 400px;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.error { border-color: rgba(251, 113, 133, 0.7); color: #fecdd3; }
+    .toast.success { border-color: rgba(34, 197, 94, 0.7); color: #bbf7d0; }
+  </style>
+<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
+<body>
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card" id="loginCard" data-role-theme="owner">
+      <div class="login-logo-wrap">
+        <img src="ny_logo.png?v=3" alt="ONEX" onerror="this.style.display='none'">
+      </div>
+      <h1>ONEX CONTROL</h1>
+      <p>Реальная панель управления, связанная с базой данных сервера.</p>
+      <div class="login-role-pill" id="loginRolePill">Вход: Владелец</div>
+      <div class="role-select-row" id="loginRolePicker">
+        <button type="button" class="role-opt active" data-role="owner" onclick="pickLoginRole('owner')">Владелец</button>
+        <button type="button" class="role-opt" data-role="admin" onclick="pickLoginRole('admin')">Админ</button>
+        <button type="button" class="role-opt" data-role="support" onclick="pickLoginRole('support')">Саппорт</button>
+      </div>
+      <div class="role-desc-box" id="loginRoleDesc">Полный доступ: касса, RTP, промокоды, турниры, выплаты, все игроки, история ставок и секретный контроль.</div>
+      <div id="loginErrBox" class="login-err"></div>
+      <div class="field-col" style="text-align:left;margin-bottom:14px;">
+        <label for="loginPassInput">Пароль / ключ сотрудника</label>
+        <input id="loginPassInput" type="password" placeholder="Введите ключ доступа" autocomplete="current-password" onkeydown="if (event.key === 'Enter') doLogin();" />
+      </div>
+      <button id="loginSubmitBtn" class="btn btn-primary" style="width:100%;" onclick="doLogin()">Войти в панель</button>
+    </div>
+  </div>
+
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="ny_logo.png?v=3" alt="ONEX" class="brand-logo-img" onerror="this.style.display='none'">
+        <span id="pendingBadge" class="badge-pill warn">Заявок: 0</span>
+        <span id="usersCountBadge" class="badge-pill">Игроков: 0</span>
+        <span id="testPlayersBadge" class="badge-pill">Тестеров: 0</span>
+        <span class="live-dot">LIVE</span>
+        <span id="roleBadge" class="role-badge">Владелец</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn btn-sm btn-blue" onclick="refreshAll()">Обновить</button>
+        <a href="index.html" class="btn btn-sm">‹ На сайт</a>
+        <button class="btn btn-sm btn-err" onclick="logoutAdmin()">Выйти</button>
+      </div>
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="dashboard" onclick="switchTab('dashboard')">Обзор</button>
+        <button class="tab-btn" data-tab="players" onclick="switchTab('players')">Игроки и история</button>
+        <button class="tab-btn" data-tab="deposits" onclick="switchTab('deposits')">Пополнения</button>
+        <button class="tab-btn" data-tab="withdrawals" onclick="switchTab('withdrawals')">Выводы</button>
+        <button class="tab-btn" data-tab="bets" onclick="switchTab('bets')">Все ставки</button>
+        <button class="tab-btn" data-tab="promos" onclick="switchTab('promos')">Промокоды</button>
+        <button class="tab-btn" data-tab="slot" onclick="switchTab('slot')">Слот / RTP</button>
+        <button class="tab-btn" data-tab="issue" onclick="switchTab('issue')">Выдача</button>
+        <button class="tab-btn" data-tab="chat" onclick="switchTab('chat')">Чат и муты</button>
+        <button class="tab-btn" data-tab="tournaments" onclick="switchTab('tournaments')">Турниры</button>
+        <button class="tab-btn" data-tab="wins" onclick="switchTab('wins')">Выигрыши</button>
+        <button class="tab-btn secret-tab-btn" data-tab="secret" onclick="switchTab('secret')">Секрет-контроль</button>
+        <button class="tab-btn" data-tab="audit" onclick="switchTab('audit')">Аудит</button>
+        <button class="tab-btn secret-tab-btn" id="staffTabBtn" data-tab="staff" onclick="switchTab('staff')">Сотрудники</button>
+      </nav>
+    </header>
+
+    <main class="container">
+      <div id="syncStatusBanner" class="status-banner">
+        <span id="syncStatusText">Подключение к серверу...</span>
+        <span class="muted">Автообновление каждые 15 сек</span>
+      </div>
+
+      <!-- ОБЗОР -->
+      <section id="tab-dashboard" class="section active">
+        <div class="grid-4">
+          <div class="card">
+            <div class="stat-label">Касса</div>
+            <div id="statCashbox" class="stat-val" style="color:#ffd982;">0.00 ₽</div>
+            <div class="row" style="margin-top:9px;margin-bottom:0;">
+              <input id="cashboxDeltaInput" type="number" step="50" value="500" style="width:88px;padding:6px 8px;" />
+              <button type="button" class="btn btn-ok btn-sm" onclick="cashboxOp('in')">+</button>
+              <button type="button" class="btn btn-err btn-sm" onclick="cashboxOp('out')">−</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="setExactCashbox(1000)">1000</button>
+              <button type="button" class="btn btn-err btn-sm" onclick="setExactCashbox(0)">0</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="stat-label">RTP слота (Гримуар)</div>
+            <div id="statSlotRtp" class="stat-val" style="color:#ffd982;">92%</div>
+            <div class="row" style="margin-top:9px;margin-bottom:0;">
+              <button type="button" class="btn btn-sm" onclick="setSlotRtpQuick(88)">88%</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="setSlotRtpQuick(92)">92%</button>
+              <button type="button" class="btn btn-sm" onclick="setSlotRtpQuick(96)">96%</button>
+            </div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Онлайн на сайте</div>
+            <div id="statOnlineNow" class="stat-val" style="color:#4ade80;">0</div>
+            <div id="statRealOnline" class="stat-sub">Активных сессий: 0</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Реальный баланс игроков</div>
+            <div id="statRealSum" class="stat-val">0.00 ₽</div>
+            <div id="statBonusSum" class="stat-sub">Бонус: 0.00 ₽ | Тест: 0.00 ₽</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Всего депозитов / выводов</div>
+            <div id="statDepSum" class="stat-val" style="color:#4ade80;">0.00 ₽</div>
+            <div id="statWdSum" class="stat-sub">Выводов: 0.00 ₽</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Оборот ставок / выплаты</div>
+            <div id="statTotalBet" class="stat-val">0.00 ₽</div>
+            <div id="statTotalWon" class="stat-sub">Выплачено: 0.00 ₽</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">GGR (Ставки − Выигрыши)</div>
+            <div id="statGgr" class="stat-val">0.00 ₽</div>
+            <div id="statPendingDetail" class="stat-sub">Ожидают: деп 0 / выв 0</div>
+          </div>
+          <div class="card">
+            <div class="stat-label">Игроки в базе</div>
+            <div id="statTotalUsers" class="stat-val">0</div>
+            <div id="statTestUsers" class="stat-sub">Тестеров: 0</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+            <h3 style="margin:0;">Контроль Краша (Бездна)</h3>
+            <span class="live-dot" id="admCrashPhaseBadge">—</span>
+          </div>
+          <div class="grid-3" style="margin-bottom:10px;">
+            <div class="card" style="margin:0;padding:10px 12px;background:var(--panel-2);">
+              <div class="stat-label">Раунд</div>
+              <div id="admCrashRound" style="font-weight:800;">#—</div>
+            </div>
+            <div class="card" style="margin:0;padding:10px 12px;background:var(--panel-2);">
+              <div class="stat-label">Текущий / Целевой X</div>
+              <div id="admCrashCoeff" style="font-weight:800;color:#ffd982;">1.00x</div>
+            </div>
+            <div class="card" style="margin:0;padding:10px 12px;background:var(--panel-2);">
+              <div class="stat-label">Ставок в раунде</div>
+              <div id="admCrashBetsCount" style="font-weight:800;">0</div>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:0;">
+            <input id="admForceCrashInput" type="number" step="0.05" min="1.01" placeholder="Целевой X (напр. 2.50)" style="width:170px;" />
+            <button type="button" class="btn btn-primary btn-sm" onclick="forceCrashCoeff()">Задать X</button>
+            <button type="button" class="btn btn-sm" onclick="forceCrashReset()">Сбросить X (авто)</button>
+            <button type="button" class="btn btn-err btn-sm" onclick="forceCrashNow()">Уронить сейчас</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ИГРОКИ И ИСТОРИЯ -->
+      <section id="tab-players" class="section">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h3 style="margin:0;">Все игроки (нажмите на строку для полной карточки и истории)</h3>
+            <input id="playerFilterInput" type="text" placeholder="Поиск: ID, email, ник, IP..." oninput="renderPlayersTable()" style="width:260px;max-width:100%;" />
+          </div>
+          <div class="chip-row" id="playerFilterChips">
+            <button type="button" class="chip active" data-f="all" onclick="setPlayerFilter('all', this)">Все</button>
+            <button type="button" class="chip" data-f="real" onclick="setPlayerFilter('real', this)">Обычные</button>
+            <button type="button" class="chip" data-f="test" onclick="setPlayerFilter('test', this)">Тестеры</button>
+            <button type="button" class="chip" data-f="bal" onclick="setPlayerFilter('bal', this)">С балансом</button>
+            <button type="button" class="chip" data-f="mod" onclick="setPlayerFilter('mod', this)">Бан / Мут</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Email / Ник / IP</th>
+                  <th>Статус</th>
+                  <th>Текущий баланс</th>
+                  <th>Депозиты / Выводы</th>
+                  <th>Ставки / Выигрыши / Итог</th>
+                  <th>Действия</th>
+                </tr>
+              </thead>
+              <tbody id="playersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Создать тестового игрока (в БД)</h3>
+            <div class="row">
+              <div class="field-col" style="flex:1;min-width:150px;"><label>Ник / Email</label><input id="testNickInput" type="text" placeholder="Tester_QA" /></div>
+              <div class="field-col"><label>Тест-баланс (₽)</label><input id="testBalanceInput" type="number" min="0" step="100" value="5000" /></div>
+            </div>
+            <div class="row">
+              <div class="field-col" style="flex:1;min-width:160px;"><label>Режим слотов</label>
+                <select id="testSlotModeSelect">
+                  <option value="demo">Demo / Sandbox</option>
+                  <option value="isolated">Изолированный</option>
+                </select>
+              </div>
+              <div class="field-col" style="flex:1;min-width:150px;"><label>Заметка</label><input id="testNoteInput" type="text" placeholder="Проверка" /></div>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="createTestPlayer()">+ Создать тестера</button>
+          </div>
+          <div class="card">
+            <h3>Перевести существующего игрока в тестеры</h3>
+            <div class="row">
+              <div class="field-col" style="flex:1;min-width:150px;"><label>ID или Email</label><input id="promoteIdInput" type="text" placeholder="ID или email" /></div>
+              <div class="field-col"><label>Тест-баланс (₽)</label><input id="promoteBalInput" type="number" min="0" step="100" value="5000" /></div>
+            </div>
+            <button type="button" class="btn btn-ok" onclick="promoteToTester()">Включить is_test</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ПОПОЛНЕНИЯ -->
+      <section id="tab-deposits" class="section">
+        <div class="card">
+          <h3>Заявки на пополнение</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Игрок</th><th>Метод</th><th>Сумма</th><th>Статус</th><th>Дата</th><th>Действия</th></tr></thead>
+              <tbody id="depositsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ВЫВОДЫ -->
+      <section id="tab-withdrawals" class="section">
+        <div class="card">
+          <h3>Заявки на вывод</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Игрок</th><th>Реквизиты / Метод</th><th>Сумма</th><th>Статус</th><th>Дата</th><th>Действия</th></tr></thead>
+              <tbody id="withdrawalsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ВСЕ СТАВКИ -->
+      <section id="tab-bets" class="section">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;">
+            <h3 style="margin:0;">Общая история ставок (внутренние игры + слоты/Live)</h3>
+            <div class="chip-row" style="margin:0;">
+              <button type="button" class="chip active" data-bf="all" onclick="setGlobalBetFilter('all', this)">Все</button>
+              <button type="button" class="chip" data-bf="win" onclick="setGlobalBetFilter('win', this)">Выигрыши</button>
+              <button type="button" class="chip" data-bf="loss" onclick="setGlobalBetFilter('loss', this)">Проигрыши</button>
+              <button type="button" class="chip" data-bf="slots" onclick="setGlobalBetFilter('slots', this)">Слоты/Live</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Дата</th><th>Игрок</th><th>Источник</th><th>Игра</th><th>Ставка</th><th>X</th><th>Выплата</th><th>Итог</th></tr></thead>
+              <tbody id="globalBetsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ПРОМОКОДЫ -->
+      <section id="tab-promos" class="section">
+        <div class="card">
+          <h3>Создать промокод</h3>
+          <div class="row">
+            <div class="field-col"><label>Код</label><input id="promoCodeInput" type="text" placeholder="ONEX2027" /></div>
+            <div class="field-col"><label>Тип</label>
+              <select id="promoTypeSelect">
+                <option value="bonus_rub">Бонусный баланс (₽)</option>
+                <option value="spins">Осколки рун</option>
+                <option value="real_rub">Реальный баланс (₽)</option>
+              </select>
+            </div>
+            <div class="field-col"><label>Значение</label><input id="promoValueInput" type="number" value="25" /></div>
+            <div class="field-col"><label>Лимит (0=безлимит)</label><input id="promoMaxUsesInput" type="number" value="100" /></div>
+            <button type="button" class="btn btn-primary" style="align-self:flex-end;" onclick="createPromo()">Создать</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Код</th><th>Тип</th><th>Значение</th><th>Активаций</th><th>Статус</th><th>Действия</th></tr></thead>
+              <tbody id="promosTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- СЛОТ -->
+      <section id="tab-slot" class="section">
+        <div class="card">
+          <h3>RTP слота Гримуар</h3>
+          <p class="muted" style="margin-bottom:12px;">Допустимые значения на сервере: 88%, 92% или 96%.</p>
+          <div class="row">
+            <button type="button" class="btn" onclick="setSlotRtpQuick(88)">88%</button>
+            <button type="button" class="btn btn-primary" onclick="setSlotRtpQuick(92)">92%</button>
+            <button type="button" class="btn btn-ok" onclick="setSlotRtpQuick(96)">96%</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ВЫДАЧА -->
+      <section id="tab-issue" class="section">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Начислить / списать игроку</h3>
+            <div class="row">
+              <div class="field-col"><label>ID игрока</label><input id="issueUserId" type="number" placeholder="12" /></div>
+              <div class="field-col"><label>Реал Δ (₽)</label><input id="issueRealDelta" type="number" value="0" /></div>
+              <div class="field-col"><label>Бонус Δ (₽)</label><input id="issueBonusDelta" type="number" value="0" /></div>
+              <div class="field-col"><label>Осколки Δ</label><input id="issueSpinsDelta" type="number" value="0" /></div>
+              <div class="field-col"><label>Ключи Δ</label><input id="issueKeysDelta" type="number" value="0" /></div>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="issueBalance()">Применить</button>
+          </div>
+          <div class="card">
+            <h3>Персональное предложение</h3>
+            <div class="row">
+              <div class="field-col"><label>ID игрока</label><input id="offerUserId" type="number" placeholder="12" /></div>
+              <div class="field-col" style="flex:1;min-width:140px;"><label>Заголовок</label><input id="offerTitle" type="text" value="Бонус от ONEX" /></div>
+              <div class="field-col"><label>Бонус (₽)</label><input id="offerBonusRub" type="number" value="50" /></div>
+              <div class="field-col"><label>Вейджер x</label><input id="offerWagerMult" type="number" value="5" /></div>
+              <div class="field-col"><label>Осколки</label><input id="offerSpinsAdd" type="number" value="1" /></div>
+            </div>
+            <button type="button" class="btn btn-ok" onclick="sendUserOffer()">Выдать предложение</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ЧАТ И МУТЫ -->
+      <section id="tab-chat" class="section">
+        <div class="card">
+          <h3>Поддержка (реальные диалоги)</h3>
+          <div class="chat-split">
+            <div class="chat-list" id="chatUsersList"></div>
+            <div>
+              <div class="row" style="justify-content:space-between;">
+                <strong id="chatActiveTitle" style="color:var(--gold-bright);">Выберите диалог</strong>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn btn-sm" onclick="muteActiveChatUser(60)">Мут 60м</button>
+                  <button type="button" class="btn btn-err btn-sm" onclick="closeActiveChat()">Закрыть чат</button>
+                </div>
+              </div>
+              <div class="chat-thread" id="chatMessagesBox"><div class="empty-msg">Выберите игрока слева</div></div>
+              <div class="row" style="margin-top:10px;margin-bottom:0;">
+                <input id="supportReplyInput" type="text" placeholder="Ответ игроку..." style="flex:1;min-width:180px;" onkeydown="if(event.key==='Enter') sendSupportReply();" />
+                <button type="button" class="btn btn-primary" onclick="sendSupportReply()">Отправить</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ТУРНИРЫ -->
+      <section id="tab-tournaments" class="section">
+        <div class="card">
+          <h3>Создать турнир</h3>
+          <div class="row">
+            <div class="field-col" style="flex:1;min-width:160px;"><label>Название</label><input id="tournTitle" type="text" placeholder="Зимняя битва" /></div>
+            <div class="field-col"><label>Игра</label><input id="tournGame" type="text" value="Бездна (Краш)" /></div>
+            <div class="field-col"><label>Приз</label><input id="tournPrize" type="text" value="300 ₽" /></div>
+            <div class="field-col"><label>Мест</label><input id="tournPlaces" type="number" value="10" /></div>
+            <div class="field-col"><label>Часов</label><input id="tournHours" type="number" value="48" /></div>
+            <button type="button" class="btn btn-primary" style="align-self:flex-end;" onclick="createTournament()">Создать</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Название</th><th>Игра</th><th>Фонд</th><th>Статус</th><th>Действие</th></tr></thead>
+              <tbody id="tournamentsAdminBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ВЫИГРЫШИ -->
+      <section id="tab-wins" class="section">
+        <div class="card">
+          <h3>Лента крупных выигрышей</h3>
+          <div class="row">
+            <input id="bwUser" type="text" placeholder="777****" style="width:120px;" />
+            <input id="bwGame" type="text" placeholder="Название игры" value="Бездна (Краш)" style="width:180px;" />
+            <input id="bwAmount" type="number" placeholder="Сумма" value="500" style="width:120px;" />
+            <button type="button" class="btn btn-primary" onclick="addBigWin()">Добавить в ленту</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Игрок</th><th>Игра</th><th>Сумма</th><th>Дата</th></tr></thead>
+              <tbody id="winsAdminBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- СЕКРЕТ-КОНТРОЛЬ -->
+      <section id="tab-secret" class="section">
+        <div class="grid-2">
+          <div class="card">
+            <h3>Режимы Башни / Минёра</h3>
+            <div class="row">
+              <button type="button" class="btn btn-ok btn-sm" onclick="secretCtrl({action:'set_game_mode', mode:'tower_safe'})">Башня: Safe</button>
+              <button type="button" class="btn btn-err btn-sm" onclick="secretCtrl({action:'set_game_mode', mode:'tower_trap'})">Башня: Trap</button>
+              <button type="button" class="btn btn-ok btn-sm" onclick="secretCtrl({action:'set_game_mode', mode:'miner_safe'})">Минёр: Safe</button>
+              <button type="button" class="btn btn-err btn-sm" onclick="secretCtrl({action:'set_game_mode', mode:'miner_trap'})">Минёр: Trap</button>
+              <button type="button" class="btn btn-sm" onclick="secretCtrl({action:'set_game_mode', mode:'clear'})">Сброс</button>
+            </div>
+            <div id="secretModeStatus" class="muted"></div>
+          </div>
+          <div class="card">
+            <h3>Режим «Всегда выигрывает»</h3>
+            <div class="row">
+              <input id="alwaysWinUid" type="number" placeholder="ID игрока (0=выкл)" />
+              <button type="button" class="btn btn-primary btn-sm" onclick="secretCtrl({action:'set_always_win_user', userId: Number(document.getElementById('alwaysWinUid').value||0)})">Применить</button>
+              <button type="button" class="btn btn-sm" onclick="secretCtrl({action:'set_always_win_user', userId: 0})">Выключить</button>
+            </div>
+            <div id="alwaysWinStatus" class="muted"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Целевой множитель Плинко для игрока</h3>
+          <div class="row" style="margin-bottom:0;">
+            <input id="plinkoUid" type="number" placeholder="ID игрока" />
+            <input id="plinkoMult" type="number" step="0.1" placeholder="Множитель X" />
+            <button type="button" class="btn btn-primary btn-sm" onclick="secretCtrl({action:'set_plinko_target', userId: Number(document.getElementById('plinkoUid').value||0), targetMult: Number(document.getElementById('plinkoMult').value||0)})">Задать</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- АУДИТ -->
+      <section id="tab-audit" class="section">
+        <div class="card">
+          <h3>Журнал аудита действий</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Время</th><th>Роль / Логин</th><th>Действие</th><th>Детали</th></tr></thead>
+              <tbody id="auditAdminBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- СОТРУДНИКИ -->
+      <section id="tab-staff" class="section">
+        <div class="card">
+          <h3>Сотрудники (только Владелец)</h3>
+          <div class="row">
+            <input id="staffUser" type="text" placeholder="Логин" />
+            <select id="staffRole">
+              <option value="support">Саппорт</option>
+              <option value="admin">Админ</option>
+              <option value="owner">Владелец</option>
+            </select>
+            <input id="staffPass" type="password" placeholder="Пароль (от 6 симв.)" />
+            <button type="button" class="btn btn-primary" onclick="createStaff()">Добавить</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Логин</th><th>Роль</th><th>Статус</th><th>Создан</th><th>Действия</th></tr></thead>
+              <tbody id="staffTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- МОДАЛКА КАРТОЧКИ ИГРОКА -->
+  <div id="playerModalBg" class="modal-bg" onclick="if(event.target===this) closePlayerModal()">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <h2 id="pmTitle" style="font-family:'Cinzel',serif;color:var(--gold-bright);font-size:18px;">Игрок</h2>
+          <div id="pmSub" class="muted"></div>
+        </div>
+        <button type="button" class="modal-close" onclick="closePlayerModal()">×</button>
+      </div>
+      <div id="pmBody"><div class="empty-msg">Загрузка данных игрока...</div></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const ROLE_META = {
+      owner: { label: 'Владелец', desc: 'Полный доступ: касса, RTP, промокоды, турниры, выплаты, все игроки, история ставок и секретный контроль.' },
+      admin: { label: 'Админ', desc: 'Управление заявками, игроками, историей ставок, тестерами, промокодами и RTP.' },
+      support: { label: 'Саппорт', desc: 'Чат поддержки, просмотр игроков и статусов заявок.' }
+    };
+
+    // Token kept in memory only (never localStorage)
+    let adminToken = '';
+    let currentRole = 'owner';
+    let currentUser = '';
+    let lastData = null;
+    let playerFilter = 'all';
+    let globalBetFilter = 'all';
+    let activeChatUserId = 0;
+    let activePlayerData = null;
+    let activePlayerTab = 'history';
+    let activePlayerHistFilter = 'all';
+    let autoRefreshTimer = null;
+
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function fmtRub(n) {
+      return Number(n || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
+    }
+
+    function showToast(msg, type) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'toast show' + (type ? ' ' + type : '');
+      clearTimeout(window._tTimer);
+      window._tTimer = setTimeout(() => { el.className = 'toast'; }, 3000);
+    }
+
+    function pickLoginRole(role) {
+      currentRole = ROLE_META[role] ? role : 'owner';
+      document.getElementById('loginCard').setAttribute('data-role-theme', currentRole);
+      document.querySelectorAll('#loginRolePicker .role-opt').forEach(b => b.classList.toggle('active', b.dataset.role === currentRole));
+      document.getElementById('loginRolePill').textContent = 'Вход: ' + ROLE_META[currentRole].label;
+      document.getElementById('loginRoleDesc').textContent = ROLE_META[currentRole].desc;
+    }
+
+    async function api(url, opts) {
+      const options = Object.assign({ method: 'GET' }, opts || {});
+      options.headers = Object.assign({ 'Content-Type': 'application/json', 'x-admin-token': adminToken }, options.headers || {});
+      if (options.body && typeof options.body !== 'string') options.body = JSON.stringify(options.body);
+      const r = await fetch(url, options);
+      const json = await r.json().catch(() => null);
+      if (r.status === 401 && adminToken) {
+        showToast('Сессия истекла, войдите снова', 'error');
+        logoutAdmin();
+      }
+      return { ok: r.ok, status: r.status, data: json };
+    }
+
+    async function doLogin() {
+      const pass = (document.getElementById('loginPassInput').value || '').trim();
+      const errBox = document.getElementById('loginErrBox');
+      const btn = document.getElementById('loginSubmitBtn');
+      errBox.classList.remove('show');
+      if (!pass) {
+        errBox.textContent = 'Введите ключ доступа';
+        errBox.classList.add('show');
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Проверяем...';
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pass, role: currentRole })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !data.ok || !data.token) {
+          errBox.textContent = (data && data.error) || 'Неверный ключ доступа или сервер недоступен';
+          errBox.classList.add('show');
+          return;
+        }
+        adminToken = data.token;
+        currentRole = data.role || currentRole;
+        currentUser = data.username || currentRole;
+        document.getElementById('loginPassInput').value = '';
+        document.getElementById('loginScreen').style.display = 'none';
+        document.getElementById('app').classList.add('active');
+        document.getElementById('roleBadge').textContent = (ROLE_META[currentRole] ? ROLE_META[currentRole].label : currentRole) + ' (' + currentUser + ')';
+        document.getElementById('staffTabBtn').style.display = currentRole === 'owner' ? '' : 'none';
+        await refreshAll();
+        clearInterval(autoRefreshTimer);
+        autoRefreshTimer = setInterval(() => { if (!document.hidden && adminToken) refreshAll(); }, 15000);
+        showToast('Вход выполнен', 'success');
+      } catch (_) {
+        errBox.textContent = 'Нет связи с сервером';
+        errBox.classList.add('show');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Войти в панель';
+      }
+    }
+
+    function logoutAdmin() {
+      clearInterval(autoRefreshTimer);
+      adminToken = '';
+      lastData = null;
+      document.getElementById('app').classList.remove('active');
+      document.getElementById('loginScreen').style.display = 'flex';
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      const sec = document.getElementById('tab-' + tab);
+      if (sec) sec.classList.add('active');
+      if (tab === 'staff' && currentRole === 'owner') loadStaff();
+      if (tab === 'audit') loadAudit();
+    }
+
+    async function refreshAll() {
+      if (!adminToken) return;
+      const banner = document.getElementById('syncStatusBanner');
+      const statusTxt = document.getElementById('syncStatusText');
+      try {
+        const { ok, data } = await api('/api/admin/overview');
+        if (!ok || !data || !data.ok) {
+          banner.classList.add('err');
+          statusTxt.textContent = 'Ошибка загрузки данных: ' + ((data && data.error) || 'проверьте сервер и БД');
+          return;
+        }
+        banner.classList.remove('err');
+        lastData = data;
+        statusTxt.textContent = 'Синхронизировано с БД • ' + new Date().toLocaleTimeString('ru-RU');
+        renderDashboard();
+        renderPlayersTable();
+        renderTransactions();
+        renderGlobalBets();
+        renderPromos();
+        renderTournaments();
+        renderBigWins();
+        renderSupport();
+        renderAuditTable(data.audit || []);
+      } catch (_) {
+        banner.classList.add('err');
+        statusTxt.textContent = 'Нет связи с сервером';
+      }
+    }
+
+    function renderDashboard() {
+      if (!lastData) return;
+      const s = lastData.summary || {};
+      document.getElementById('statCashbox').textContent = fmtRub(lastData.cashboxBalance);
+      document.getElementById('statSlotRtp').textContent = (lastData.slotRtp || 92) + '%';
+      document.getElementById('statOnlineNow').textContent = lastData.onlineCount || 0;
+      document.getElementById('statRealOnline').textContent = 'Активных сессий: ' + (lastData.realOnlineCount || 0);
+      document.getElementById('statRealSum').textContent = fmtRub(s.realSum);
+      document.getElementById('statBonusSum').textContent = 'Бонус: ' + fmtRub(s.bonusSum) + ' | Тест: ' + fmtRub(s.testSum);
+      document.getElementById('statDepSum').textContent = fmtRub(s.totalDepositedAll);
+      document.getElementById('statWdSum').textContent = 'Выводов: ' + fmtRub(s.totalWithdrawnAll);
+      document.getElementById('statTotalBet').textContent = fmtRub(s.totalBetAll);
+      document.getElementById('statTotalWon').textContent = 'Выплачено: ' + fmtRub(s.totalWonAll);
+      const ggrEl = document.getElementById('statGgr');
+      const ggr = Number(s.houseGgr || 0);
+      ggrEl.textContent = (ggr >= 0 ? '+' : '') + fmtRub(ggr);
+      ggrEl.style.color = ggr >= 0 ? '#4ade80' : '#fda4af';
+      document.getElementById('statPendingDetail').textContent = 'Ожидают: деп ' + (s.pendingDeposits || 0) + ' / выв ' + (s.pendingWithdrawals || 0);
+      document.getElementById('statTotalUsers').textContent = s.totalUsers || 0;
+      document.getElementById('statTestUsers').textContent = 'Тестеров: ' + (s.testUsersCount || 0);
+      document.getElementById('pendingBadge').textContent = 'Заявок: ' + (s.pendingCount || 0);
+      document.getElementById('usersCountBadge').textContent = 'Игроков: ' + (s.totalUsers || 0);
+      document.getElementById('testPlayersBadge').textContent = 'Тестеров: ' + (s.testUsersCount || 0);
+
+      const cs = lastData.crashState || {};
+      document.getElementById('admCrashPhaseBadge').textContent = cs.phase || 'LIVE';
+      document.getElementById('admCrashRound').textContent = '#' + (cs.roundId || '—');
+      document.getElementById('admCrashCoeff').textContent = Number(cs.mult || 1).toFixed(2) + 'x' + (cs.forcedCrashTargetMult > 0 ? ' (цель ' + cs.forcedCrashTargetMult + 'x)' : '');
+      document.getElementById('admCrashBetsCount').textContent = cs.betsCount || 0;
+
+      const fm = lastData.forcedGameModes || {};
+      document.getElementById('secretModeStatus').textContent = 'Башня: ' + (fm.tower || 'auto') + ' • Минёр: ' + (fm.miner || 'auto');
+      document.getElementById('alwaysWinStatus').textContent = lastData.alwaysWinUserId > 0 ? 'Активен для ID: ' + lastData.alwaysWinUserId : 'Выключен';
+    }
+
+    function setPlayerFilter(f, btn) {
+      playerFilter = f;
+      document.querySelectorAll('#playerFilterChips .chip').forEach(c => c.classList.toggle('active', c === btn));
+      renderPlayersTable();
+    }
+
+    function renderPlayersTable() {
+      const tb = document.getElementById('playersTableBody');
+      if (!tb) return;
+      const users = (lastData && lastData.users) || [];
+      const q = (document.getElementById('playerFilterInput').value || '').trim().toLowerCase();
+      const filtered = users.filter(u => {
+        if (playerFilter === 'real' && u.isTest) return false;
+        if (playerFilter === 'test' && !u.isTest) return false;
+        if (playerFilter === 'bal' && Number(u.realBalance || 0) <= 0 && Number(u.bonusBalance || 0) <= 0) return false;
+        if (playerFilter === 'mod' && !u.isBanned && !u.isMuted) return false;
+        if (!q) return true;
+        return String(u.id).includes(q) ||
+          String(u.email || u.nickname || '').toLowerCase().includes(q) ||
+          String(u.displayName || '').toLowerCase().includes(q) ||
+          String(u.regIp || '').toLowerCase().includes(q);
+      });
+      if (!filtered.length) {
+        tb.innerHTML = '<tr><td colspan="7" class="empty-msg">Игроки не найдены</td></tr>';
+        return;
+      }
+      tb.innerHTML = filtered.map(u => {
+        const net = Number(u.netProfit || 0);
+        const pills = [];
+        if (u.isTest) pills.push('<span class="pill pill-test">TEST</span>');
+        else pills.push('<span class="pill pill-live">LIVE</span>');
+        if (u.isBanned) pills.push('<span class="pill pill-ban">БАН</span>');
+        if (u.isMuted) pills.push('<span class="pill pill-mute">МУТ</span>');
+        return '<tr class="click-row" onclick="openPlayerModal(' + Number(u.id) + ')">' +
+          '<td class="num"><code>#' + Number(u.id) + '</code></td>' +
+          '<td><strong>' + esc(u.email || u.nickname) + '</strong>' +
+            (u.displayName && u.displayName !== (u.email || u.nickname) ? '<div class="muted">Ник: ' + esc(u.displayName) + '</div>' : '') +
+            '<div class="muted">IP: ' + esc(u.regIp || '—') + ' • ' + esc(u.createdAt || '') + '</div></td>' +
+          '<td>' + pills.join('') + '</td>' +
+          '<td class="num"><strong>' + fmtRub(u.realBalance) + '</strong>' +
+            '<div class="muted">Бонус: ' + fmtRub(u.bonusBalance) + (u.isTest ? ' • Тест: ' + fmtRub(u.testBalance) : '') + '</div>' +
+            (u.wagerRequired > 0 ? '<div class="muted">Вейджер: ' + Number(u.wagerProgress || 0).toFixed(0) + '/' + Number(u.wagerRequired).toFixed(0) + '</div>' : '') + '</td>' +
+          '<td class="num"><span class="pos">+' + fmtRub(u.totalDeposited) + '</span><div class="muted">Выв: ' + fmtRub(u.totalWithdrawn) + '</div></td>' +
+          '<td class="num">Ставок: <b>' + Number(u.betsCount || 0) + '</b> (W:' + Number(u.winsCount || 0) + ' / L:' + Number(u.lossesCount || 0) + ')' +
+            '<div class="' + (net >= 0 ? 'pos' : 'neg') + '">Итог игрока: ' + (net >= 0 ? '+' : '') + fmtRub(net) + '</div></td>' +
+          '<td onclick="event.stopPropagation();">' +
+            '<button type="button" class="btn btn-sm btn-blue" onclick="openPlayerModal(' + Number(u.id) + ')">Карточка</button>' +
+          '</td></tr>';
+      }).join('');
+    }
+
+    async function openPlayerModal(uid) {
+      const bg = document.getElementById('playerModalBg');
+      const body = document.getElementById('pmBody');
+      bg.classList.add('open');
+      document.getElementById('pmTitle').textContent = 'Игрок #' + uid;
+      document.getElementById('pmSub').textContent = 'Загрузка...';
+      body.innerHTML = '<div class="empty-msg">Загрузка полного профиля и истории...</div>';
+      const { ok, data } = await api('/api/admin/player/' + Number(uid));
+      if (!ok || !data || !data.ok) {
+        body.innerHTML = '<div class="empty-msg">' + esc((data && data.error) || 'Ошибка загрузки игрока') + '</div>';
+        return;
+      }
+      activePlayerData = data;
+      activePlayerTab = 'history';
+      activePlayerHistFilter = 'all';
+      renderPlayerModal();
+    }
+
+    function closePlayerModal() {
+      document.getElementById('playerModalBg').classList.remove('open');
+      activePlayerData = null;
+    }
+
+    function renderPlayerModal() {
+      if (!activePlayerData) return;
+      const p = activePlayerData.player;
+      const st = activePlayerData.stats;
+      document.getElementById('pmTitle').textContent = (p.displayName || p.email) + ' (#' + p.id + ')';
+      document.getElementById('pmSub').textContent = 'Email: ' + (p.email || p.nickname) + ' • IP: ' + (p.regIp || '—') + ' • Рег: ' + (p.createdAt || '—');
+
+      const body = document.getElementById('pmBody');
+      const net = Number(st.netProfit || 0);
+      let tabHtml = '';
+
+      if (activePlayerTab === 'history') {
+        const list = (activePlayerData.history || []).filter(h => {
+          if (activePlayerHistFilter === 'win') return h.isWin;
+          if (activePlayerHistFilter === 'loss') return !h.isWin && h.betAmount > 0;
+          if (activePlayerHistFilter === 'slots') return h.source === 'SLOTS/LIVE';
+          return true;
+        });
+        tabHtml =
+          '<div class="chip-row">' +
+            ['all:Все (' + (activePlayerData.history || []).length + ')', 'win:Выигрыши (' + st.winsCount + ')', 'loss:Проигрыши (' + st.lossesCount + ')', 'slots:Слоты / Live'].map(item => {
+              const [k, l] = item.split(':');
+              return '<button type="button" class="chip ' + (activePlayerHistFilter === k ? 'active' : '') + '" onclick="activePlayerHistFilter=\'' + k + '\';renderPlayerModal()">' + l + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="table-wrap"><table><thead><tr><th>Дата</th><th>Источник</th><th>Игра</th><th>Ставка</th><th>X</th><th>Выплата</th><th>Итог</th><th>Статус</th></tr></thead><tbody>' +
+          (list.length ? list.map(h =>
+            '<tr><td class="num muted">' + esc(h.createdAt) + '</td>' +
+            '<td><span class="pill ' + (h.source === 'SLOTS/LIVE' ? 'pill-test' : 'pill-live') + '">' + esc(h.source) + '</span></td>' +
+            '<td>' + esc(h.game) + '</td>' +
+            '<td class="num">' + fmtRub(h.betAmount) + '</td>' +
+            '<td class="num">' + (h.coeff > 0 ? 'x' + h.coeff.toFixed(2) : '—') + '</td>' +
+            '<td class="num">' + fmtRub(h.winAmount) + '</td>' +
+            '<td class="num ' + (h.delta >= 0 ? 'pos' : 'neg') + '">' + (h.delta >= 0 ? '+' : '') + fmtRub(h.delta) + '</td>' +
+            '<td>' + esc(h.status) + '</td></tr>'
+          ).join('') : '<tr><td colspan="8" class="empty-msg">Нет записей в выбранном фильтре</td></tr>') +
+          '</tbody></table></div>';
+      } else if (activePlayerTab === 'tx') {
+        const txs = activePlayerData.transactions || [];
+        tabHtml = '<div class="table-wrap"><table><thead><tr><th>ID</th><th>Тип</th><th>Метод</th><th>Сумма</th><th>Статус</th><th>Детали</th><th>Дата</th></tr></thead><tbody>' +
+          (txs.length ? txs.map(t =>
+            '<tr><td>#' + t.id + '</td><td>' + (t.type === 'deposit' ? 'Пополнение' : 'Вывод') + '</td><td>' + esc(t.method) + '</td>' +
+            '<td class="num"><b>' + fmtRub(t.amount) + '</b></td><td class="status-' + esc(t.status) + '">' + esc(t.status) + '</td>' +
+            '<td class="muted">' + esc(t.details || '') + '</td><td class="muted">' + esc(t.created_at || '') + '</td></tr>'
+          ).join('') : '<tr><td colspan="7" class="empty-msg">Транзакций пока нет</td></tr>') +
+          '</tbody></table></div>';
+      } else if (activePlayerTab === 'chat') {
+        const msgs = activePlayerData.supportMessages || [];
+        tabHtml = '<div class="chat-thread">' +
+          (msgs.length ? msgs.map(m => '<div class="msg ' + esc(m.sender) + '">' + esc(m.message) + '<div class="muted" style="font-size:10px;margin-top:2px;">' + esc(m.created_at) + '</div></div>').join('') : '<div class="empty-msg">Сообщений нет</div>') +
+          '</div>' +
+          '<div class="row" style="margin-top:10px;margin-bottom:0;">' +
+            '<input id="pmChatReply" type="text" placeholder="Ответ игроку..." style="flex:1;" />' +
+            '<button type="button" class="btn btn-primary" onclick="sendPlayerModalReply(' + p.id + ')">Отправить</button>' +
+          '</div>';
+      }
+
+      body.innerHTML =
+        '<div class="grid-4" style="margin-bottom:12px;">' +
+          '<div class="card" style="margin:0;padding:12px;background:var(--panel-2);"><div class="stat-label">Реальный баланс</div><div class="stat-val" style="font-size:18px;color:#4ade80;">' + fmtRub(p.realBalance) + '</div><div class="muted">Бонус: ' + fmtRub(p.bonusBalance) + '</div></div>' +
+          '<div class="card" style="margin:0;padding:12px;background:var(--panel-2);"><div class="stat-label">Депозиты / Выводы</div><div class="stat-val" style="font-size:17px;">' + fmtRub(st.totalDeposited) + '</div><div class="muted">Выв: ' + fmtRub(st.totalWithdrawn) + '</div></div>' +
+          '<div class="card" style="margin:0;padding:12px;background:var(--panel-2);"><div class="stat-label">Ставки / Выигрыши</div><div class="stat-val" style="font-size:17px;">' + fmtRub(st.totalBetSum) + '</div><div class="muted">Выигр: ' + fmtRub(st.totalWinSum) + ' (W:' + st.winsCount + '/L:' + st.lossesCount + ')</div></div>' +
+          '<div class="card" style="margin:0;padding:12px;background:var(--panel-2);"><div class="stat-label">Итог игрока (P&L)</div><div class="stat-val ' + (net >= 0 ? 'pos' : 'neg') + '" style="font-size:18px;">' + (net >= 0 ? '+' : '') + fmtRub(net) + '</div><div class="muted">Осколки: ' + p.spins + ' • Ключи: ' + p.purchasedChestKeys + '</div></div>' +
+        '</div>' +
+        '<div class="card" style="background:var(--panel-3);padding:12px;">' +
+          '<div class="row" style="margin-bottom:8px;">' +
+            '<div class="field-col"><label>Установить Реал (₽)</label><input id="pmSetReal" type="number" step="0.01" value="' + Number(p.realBalance).toFixed(2) + '" /></div>' +
+            '<div class="field-col"><label>Бонус (₽)</label><input id="pmSetBonus" type="number" step="0.01" value="' + Number(p.bonusBalance).toFixed(2) + '" /></div>' +
+            '<div class="field-col"><label>Вейджер (₽)</label><input id="pmSetWager" type="number" step="1" value="' + Number(p.wagerRequired || 0).toFixed(2) + '" /></div>' +
+            '<div class="field-col"><label>Тест (₽)</label><input id="pmSetTest" type="number" step="1" value="' + Number(p.testBalance || 0).toFixed(2) + '" /></div>' +
+            '<div class="field-col"><label>Осколки</label><input id="pmSetSpins" type="number" value="' + Number(p.spins || 0) + '" style="width:90px;" /></div>' +
+            '<button type="button" class="btn btn-primary" style="align-self:flex-end;" onclick="savePlayerEdits(' + p.id + ')">Сохранить</button>' +
+          '</div>' +
+          '<div class="row" style="margin-bottom:0;">' +
+            '<button type="button" class="btn btn-sm ' + (p.isTest ? 'btn-ok' : '') + '" onclick="quickPlayerFlag(' + p.id + ', {isTest:' + (!p.isTest) + ', withdrawBlocked:' + (!p.isTest) + ', slotMode:\'' + (!p.isTest ? 'demo' : 'live') + '\'})">' + (p.isTest ? 'Снять TEST' : 'Сделать TEST') + '</button>' +
+            '<button type="button" class="btn btn-sm ' + (p.isBanned ? 'btn-ok' : 'btn-err') + '" onclick="toggleBan(' + p.id + ',' + (!p.isBanned) + ')">' + (p.isBanned ? 'Разбанить' : 'Забанить') + '</button>' +
+            '<button type="button" class="btn btn-sm" onclick="muteUser(' + p.id + ',' + (p.isMuted ? 0 : 60) + ')">' + (p.isMuted ? 'Снять мут' : 'Мут 60м') + '</button>' +
+            '<button type="button" class="btn btn-sm btn-err" onclick="deletePlayer(' + p.id + ')">Удалить игрока</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="chip-row">' +
+          '<button type="button" class="chip ' + (activePlayerTab === 'history' ? 'active' : '') + '" onclick="activePlayerTab=\'history\';renderPlayerModal()">История выигрышей и проигрышей</button>' +
+          '<button type="button" class="chip ' + (activePlayerTab === 'tx' ? 'active' : '') + '" onclick="activePlayerTab=\'tx\';renderPlayerModal()">Депозиты и выводы</button>' +
+          '<button type="button" class="chip ' + (activePlayerTab === 'chat' ? 'active' : '') + '" onclick="activePlayerTab=\'chat\';renderPlayerModal()">Чат поддержки</button>' +
+        '</div>' +
+        tabHtml;
+    }
+
+    async function savePlayerEdits(uid) {
+      const payload = {
+        userId: uid,
+        setReal: document.getElementById('pmSetReal').value,
+        setBonus: document.getElementById('pmSetBonus').value,
+        setWagerRequired: document.getElementById('pmSetWager').value,
+        setTest: document.getElementById('pmSetTest').value,
+        setSpins: document.getElementById('pmSetSpins').value
+      };
+      const { ok, data } = await api('/api/admin/player-update', { method: 'POST', body: payload });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка сохранения', 'error');
+      showToast('Данные игрока обновлены', 'success');
+      await openPlayerModal(uid);
+      refreshAll();
+    }
+
+    async function quickPlayerFlag(uid, patch) {
+      const { ok, data } = await api('/api/admin/player-update', { method: 'POST', body: Object.assign({ userId: uid }, patch) });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast('Обновлено', 'success');
+      await openPlayerModal(uid);
+      refreshAll();
+    }
+
+    async function toggleBan(uid, ban) {
+      const { ok } = await api('/api/admin/ban', { method: 'POST', body: { userId: uid, isBanned: ban } });
+      if (!ok) return showToast('Ошибка', 'error');
+      showToast(ban ? 'Игрок заблокирован' : 'Бан снят', 'success');
+      await openPlayerModal(uid);
+      refreshAll();
+    }
+
+    async function muteUser(uid, mins) {
+      const { ok } = await api('/api/admin/user-mute', { method: 'POST', body: { userId: uid, minutes: mins } });
+      if (!ok) return showToast('Ошибка мута', 'error');
+      showToast(mins > 0 ? 'Мут на ' + mins + ' мин' : 'Мут снят', 'success');
+      if (activePlayerData && activePlayerData.player.id === uid) await openPlayerModal(uid);
+      refreshAll();
+    }
+
+    let pendingDeleteUid = 0;
+    async function deletePlayer(uid) {
+      if (pendingDeleteUid !== uid) {
+        pendingDeleteUid = uid;
+        showToast('Нажмите «Удалить игрока» ещё раз для подтверждения', 'error');
+        setTimeout(() => { if (pendingDeleteUid === uid) pendingDeleteUid = 0; }, 5000);
+        return;
+      }
+      pendingDeleteUid = 0;
+      const { ok } = await api('/api/admin/user-delete', { method: 'POST', body: { userId: uid } });
+      if (!ok) return showToast('Ошибка удаления', 'error');
+      closePlayerModal();
+      showToast('Игрок удалён', 'success');
+      refreshAll();
+    }
+
+    async function sendPlayerModalReply(uid) {
+      const inp = document.getElementById('pmChatReply');
+      const msg = (inp.value || '').trim();
+      if (!msg) return;
+      const { ok } = await api('/api/admin/support/reply', { method: 'POST', body: { userId: uid, message: msg, topic: 'support' } });
+      if (!ok) return showToast('Ошибка отправки', 'error');
+      inp.value = '';
+      showToast('Ответ отправлен', 'success');
+      await openPlayerModal(uid);
+    }
+
+    function renderTransactions() {
+      const txs = (lastData && lastData.transactions) || [];
+      const renderRows = (type) => {
+        const list = txs.filter(t => t.type === type);
+        if (!list.length) return '<tr><td colspan="7" class="empty-msg">Заявок пока нет</td></tr>';
+        return list.map(t =>
+          '<tr><td>#' + t.id + '</td>' +
+          '<td><button type="button" class="btn btn-sm" onclick="openPlayerModal(' + Number(t.user_id || 0) + ')">' + esc(t.username || ('#' + t.user_id)) + '</button></td>' +
+          '<td>' + esc(t.method) + (t.details ? '<div class="muted">' + esc(t.details) + '</div>' : '') + '</td>' +
+          '<td class="num"><b>' + fmtRub(t.amount) + '</b></td>' +
+          '<td class="status-' + esc(t.status) + '">' + esc(t.status) + '</td>' +
+          '<td class="muted">' + esc(t.created_at || '') + '</td>' +
+          '<td>' + (t.status === 'pending'
+            ? '<button class="btn btn-ok btn-sm" onclick="handleTx(' + t.id + ',\'approve\')">Одобрить</button> ' +
+              '<button class="btn btn-err btn-sm" onclick="handleTx(' + t.id + ',\'reject\')">Отклонить</button>'
+            : '—') + '</td></tr>'
+        ).join('');
+      };
+      document.getElementById('depositsTableBody').innerHTML = renderRows('deposit');
+      document.getElementById('withdrawalsTableBody').innerHTML = renderRows('withdraw');
+    }
+
+    async function handleTx(txId, action) {
+      const { ok, data } = await api('/api/admin/tx-status', { method: 'POST', body: { txId, action } });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast(action === 'approve' ? 'Заявка одобрена' : 'Заявка отклонена', 'success');
+      refreshAll();
+    }
+
+    function setGlobalBetFilter(f, btn) {
+      globalBetFilter = f;
+      btn.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c === btn));
+      renderGlobalBets();
+    }
+
+    function renderGlobalBets() {
+      const tb = document.getElementById('globalBetsBody');
+      if (!tb || !lastData) return;
+      const items = [];
+      (lastData.bets || []).forEach(b => {
+        const ba = Number(b.bet_amount || 0), wa = Number(b.win_amount || 0);
+        items.push({ date: b.created_at, userId: b.user_id, user: b.username, source: 'ONEX', game: b.game_name, bet: ba, coeff: Number(b.coeff || 0), win: wa, delta: wa - ba, isWin: Number(b.is_win) === 1 });
+      });
+      (lastData.hzuraTransactions || []).forEach(h => {
+        const op = String(h.operation || '').toLowerCase();
+        const amt = Number(h.amount_rub || 0);
+        const isCr = op === 'win' || op === 'credit' || op === 'rollback' || op === 'refund';
+        items.push({ date: h.created_at, userId: h.user_id, user: '#' + h.user_id, source: 'SLOTS/LIVE', game: op.toUpperCase(), bet: isCr ? 0 : amt, coeff: 0, win: isCr ? amt : 0, delta: isCr ? amt : -amt, isWin: isCr && amt > 0 });
+      });
+      items.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      const filtered = items.filter(x => {
+        if (globalBetFilter === 'win') return x.isWin;
+        if (globalBetFilter === 'loss') return !x.isWin && x.bet > 0;
+        if (globalBetFilter === 'slots') return x.source === 'SLOTS/LIVE';
+        return true;
+      }).slice(0, 150);
+      tb.innerHTML = filtered.length ? filtered.map(x =>
+        '<tr class="click-row" onclick="if(' + Number(x.userId || 0) + ') openPlayerModal(' + Number(x.userId || 0) + ')">' +
+        '<td class="muted num">' + esc(x.date) + '</td>' +
+        '<td>' + esc(x.user) + '</td>' +
+        '<td><span class="pill ' + (x.source === 'SLOTS/LIVE' ? 'pill-test' : 'pill-live') + '">' + esc(x.source) + '</span></td>' +
+        '<td>' + esc(x.game) + '</td>' +
+        '<td class="num">' + fmtRub(x.bet) + '</td>' +
+        '<td class="num">' + (x.coeff > 0 ? 'x' + x.coeff.toFixed(2) : '—') + '</td>' +
+        '<td class="num">' + fmtRub(x.win) + '</td>' +
+        '<td class="num ' + (x.delta >= 0 ? 'pos' : 'neg') + '">' + (x.delta >= 0 ? '+' : '') + fmtRub(x.delta) + '</td></tr>'
+      ).join('') : '<tr><td colspan="8" class="empty-msg">Ставок нет</td></tr>';
+    }
+
+    function renderPromos() {
+      const tb = document.getElementById('promosTableBody');
+      const list = (lastData && lastData.promos) || [];
+      tb.innerHTML = list.length ? list.map(p =>
+        '<tr><td><b>' + esc(p.code) + '</b></td><td>' + esc(p.type) + '</td><td class="num">' + esc(p.value) + '</td>' +
+        '<td class="num">' + p.used_count + ' / ' + (p.max_uses || '∞') + '</td>' +
+        '<td>' + (p.active ? '<span class="pos">Активен</span>' : '<span class="neg">Выкл</span>') + '</td>' +
+        '<td><button class="btn btn-sm" onclick="togglePromo(' + p.id + ',' + (!p.active) + ')">' + (p.active ? 'Выкл' : 'Вкл') + '</button> ' +
+        '<button class="btn btn-err btn-sm" onclick="deletePromo(' + p.id + ')">Удалить</button></td></tr>'
+      ).join('') : '<tr><td colspan="6" class="empty-msg">Промокодов нет</td></tr>';
+    }
+
+    async function createPromo() {
+      const body = {
+        code: document.getElementById('promoCodeInput').value,
+        type: document.getElementById('promoTypeSelect').value,
+        value: Number(document.getElementById('promoValueInput').value || 0),
+        maxUses: Number(document.getElementById('promoMaxUsesInput').value || 0)
+      };
+      const { ok, data } = await api('/api/admin/promos', { method: 'POST', body });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      document.getElementById('promoCodeInput').value = '';
+      showToast('Промокод создан', 'success');
+      refreshAll();
+    }
+
+    async function togglePromo(id, active) {
+      await api('/api/admin/promos/toggle', { method: 'POST', body: { id, active } });
+      refreshAll();
+    }
+    async function deletePromo(id) {
+      await api('/api/admin/promos/delete', { method: 'POST', body: { id } });
+      refreshAll();
+    }
+
+    function renderTournaments() {
+      const tb = document.getElementById('tournamentsAdminBody');
+      const list = (lastData && lastData.tournaments) || [];
+      tb.innerHTML = list.length ? list.map(t =>
+        '<tr><td>#' + t.id + '</td><td>' + esc(t.title) + '</td><td>' + esc(t.game_name) + '</td><td>' + esc(t.prize) + '</td>' +
+        '<td>' + esc(t.status) + '</td>' +
+        '<td>' + (t.status === 'active' ? '<button class="btn btn-ok btn-sm" onclick="finishTournament(' + t.id + ')">Завершить и выплатить</button>' : '—') + '</td></tr>'
+      ).join('') : '<tr><td colspan="6" class="empty-msg">Турниров нет</td></tr>';
+    }
+
+    async function createTournament() {
+      const body = {
+        title: document.getElementById('tournTitle').value,
+        gameName: document.getElementById('tournGame').value,
+        prize: document.getElementById('tournPrize').value,
+        places: Number(document.getElementById('tournPlaces').value || 10),
+        hoursDuration: Number(document.getElementById('tournHours').value || 48)
+      };
+      const { ok, data } = await api('/api/admin/tournaments', { method: 'POST', body });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      document.getElementById('tournTitle').value = '';
+      showToast('Турнир создан', 'success');
+      refreshAll();
+    }
+
+    async function finishTournament(id) {
+      const { ok, data } = await api('/api/admin/tournaments/finish', { method: 'POST', body: { id } });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast('Турнир завершён', 'success');
+      refreshAll();
+    }
+
+    function renderBigWins() {
+      const tb = document.getElementById('winsAdminBody');
+      const list = (lastData && lastData.bigWins) || [];
+      tb.innerHTML = list.length ? list.map(w =>
+        '<tr><td>#' + w.id + '</td><td>' + esc(w.masked_user) + '</td><td>' + esc(w.game_name) + '</td>' +
+        '<td class="num pos">' + fmtRub(w.amount) + '</td><td class="muted">' + esc(w.created_at) + '</td></tr>'
+      ).join('') : '<tr><td colspan="5" class="empty-msg">Пусто</td></tr>';
+    }
+
+    async function addBigWin() {
+      const body = {
+        maskedUser: document.getElementById('bwUser').value || '777****',
+        gameName: document.getElementById('bwGame').value || 'Бездна (Краш)',
+        amount: Number(document.getElementById('bwAmount').value || 500)
+      };
+      const { ok } = await api('/api/admin/big-win', { method: 'POST', body });
+      if (!ok) return showToast('Ошибка', 'error');
+      showToast('Добавлено в ленту', 'success');
+      refreshAll();
+    }
+
+    function renderSupport() {
+      const msgs = (lastData && lastData.support) || [];
+      const map = new Map();
+      msgs.forEach(m => {
+        const uid = Number(m.user_id || 0);
+        if (!uid) return;
+        if (!map.has(uid)) map.set(uid, { uid, username: m.username || ('#' + uid), msgs: [] });
+        map.get(uid).msgs.push(m);
+      });
+      const listEl = document.getElementById('chatUsersList');
+      const threads = Array.from(map.values());
+      if (!threads.length) {
+        listEl.innerHTML = '<div class="empty-msg">Обращений нет</div>';
+        return;
+      }
+      if (!activeChatUserId) activeChatUserId = threads[0].uid;
+      listEl.innerHTML = threads.map(t =>
+        '<button type="button" class="chat-user-btn ' + (activeChatUserId === t.uid ? 'active' : '') + '" onclick="activeChatUserId=' + t.uid + ';renderSupport()">' +
+        '<div><b>' + esc(t.username) + '</b> <span class="muted">#' + t.uid + '</span></div>' +
+        '<div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(t.msgs[0].message) + '</div></button>'
+      ).join('');
+
+      const active = map.get(activeChatUserId);
+      const box = document.getElementById('chatMessagesBox');
+      if (active) {
+        document.getElementById('chatActiveTitle').textContent = active.username + ' (#' + active.uid + ')';
+        box.innerHTML = active.msgs.slice().reverse().map(m =>
+          '<div class="msg ' + esc(m.sender) + '">' + esc(m.message) + '<div class="muted" style="font-size:10px;margin-top:2px;">' + esc(m.created_at) + '</div></div>'
+        ).join('');
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    async function sendSupportReply() {
+      if (!activeChatUserId) return;
+      const inp = document.getElementById('supportReplyInput');
+      const msg = (inp.value || '').trim();
+      if (!msg) return;
+      const { ok } = await api('/api/admin/support/reply', { method: 'POST', body: { userId: activeChatUserId, message: msg, topic: 'support' } });
+      if (!ok) return showToast('Ошибка отправки', 'error');
+      inp.value = '';
+      showToast('Ответ отправлен', 'success');
+      refreshAll();
+    }
+    function muteActiveChatUser(m) { if (activeChatUserId) muteUser(activeChatUserId, m); }
+    async function closeActiveChat() {
+      if (!activeChatUserId) return;
+      await api('/api/admin/support/close', { method: 'POST', body: { userId: activeChatUserId } });
+      showToast('Чат закрыт', 'success');
+      refreshAll();
+    }
+
+    async function cashboxOp(dir) {
+      const val = Math.abs(Number(document.getElementById('cashboxDeltaInput').value || 0));
+      const { ok, data } = await api('/api/admin/cashbox', { method: 'POST', body: { delta: dir === 'out' ? -val : val } });
+      if (!ok || !data || !data.ok) return showToast('Ошибка кассы', 'error');
+      showToast('Касса: ' + fmtRub(data.cashboxBalance), 'success');
+      refreshAll();
+    }
+    async function setExactCashbox(val) {
+      const { ok, data } = await api('/api/admin/cashbox-set', { method: 'POST', body: { value: val } });
+      if (!ok || !data || !data.ok) return showToast('Ошибка кассы', 'error');
+      showToast('Касса установлена: ' + fmtRub(data.cashboxBalance), 'success');
+      refreshAll();
+    }
+    async function setSlotRtpQuick(rtp) {
+      const { ok, data } = await api('/api/admin/slot-rtp', { method: 'POST', body: { rtp } });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка RTP', 'error');
+      showToast('RTP обновлён: ' + rtp + '%', 'success');
+      refreshAll();
+    }
+    async function secretCtrl(body) {
+      const { ok, data } = await api('/api/admin/secret/control', { method: 'POST', body });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast(data.message || 'Выполнено', 'success');
+      refreshAll();
+    }
+    function forceCrashCoeff() { secretCtrl({ action: 'set_crash_target', targetMult: Number(document.getElementById('admForceCrashInput').value || 0) }); }
+    function forceCrashReset() { secretCtrl({ action: 'set_crash_target', targetMult: 0 }); }
+    function forceCrashNow() { secretCtrl({ action: 'crash_stop_now' }); }
+
+    async function createTestPlayer() {
+      const nick = (document.getElementById('testNickInput').value || '').trim();
+      if (!nick) return showToast('Введите ник тестера', 'error');
+      const { ok, data } = await api('/api/admin/testers', {
+        method: 'POST',
+        body: { action: 'create', player: { nick, balance: Number(document.getElementById('testBalanceInput').value || 5000), slot_mode: document.getElementById('testSlotModeSelect').value, note: document.getElementById('testNoteInput').value } }
+      });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      const cred = data.credentials ? (' | ' + data.credentials.email + ' / ' + data.credentials.password) : '';
+      showToast('Тестер создан' + cred, 'success');
+      document.getElementById('testNickInput').value = '';
+      refreshAll();
+    }
+    async function promoteToTester() {
+      const q = (document.getElementById('promoteIdInput').value || '').trim();
+      if (!q) return showToast('Укажите ID или Email', 'error');
+      const { ok, data } = await api('/api/admin/testers', {
+        method: 'POST',
+        body: { action: 'promote', player: { id: q, nick: q, balance: Number(document.getElementById('promoteBalInput').value || 5000), slot_mode: 'demo' } }
+      });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Игрок не найден', 'error');
+      showToast('Переведён в тестеры', 'success');
+      refreshAll();
+    }
+
+    async function issueBalance() {
+      const body = {
+        userId: Number(document.getElementById('issueUserId').value || 0),
+        realDelta: Number(document.getElementById('issueRealDelta').value || 0),
+        bonusDelta: Number(document.getElementById('issueBonusDelta').value || 0),
+        spinsDelta: Number(document.getElementById('issueSpinsDelta').value || 0),
+        keysDelta: Number(document.getElementById('issueKeysDelta').value || 0)
+      };
+      const { ok, data } = await api('/api/admin/balance', { method: 'POST', body });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast('Начислено игроку #' + body.userId, 'success');
+      refreshAll();
+    }
+    async function sendUserOffer() {
+      const body = {
+        userId: Number(document.getElementById('offerUserId').value || 0),
+        title: document.getElementById('offerTitle').value,
+        bonusRub: Number(document.getElementById('offerBonusRub').value || 0),
+        wagerMult: Number(document.getElementById('offerWagerMult').value || 5),
+        spinsAdd: Number(document.getElementById('offerSpinsAdd').value || 0)
+      };
+      const { ok, data } = await api('/api/admin/user-offer', { method: 'POST', body });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast('Предложение отправлено', 'success');
+      refreshAll();
+    }
+
+    function renderAuditTable(rows) {
+      const tb = document.getElementById('auditAdminBody');
+      if (!tb) return;
+      tb.innerHTML = rows.length ? rows.map(r =>
+        '<tr><td class="muted num">' + esc(r.created_at) + '</td><td>' + esc(r.actor_role) + ' / ' + esc(r.actor_name) + '</td><td><b>' + esc(r.action) + '</b></td><td>' + esc(r.details) + '</td></tr>'
+      ).join('') : '<tr><td colspan="4" class="empty-msg">Записей аудита пока нет</td></tr>';
+    }
+    async function loadAudit() {
+      const { ok, data } = await api('/api/admin/audit');
+      if (ok && data && data.ok) renderAuditTable(data.audit || []);
+    }
+
+    async function loadStaff() {
+      const { ok, data } = await api('/api/admin/staff');
+      const tb = document.getElementById('staffTableBody');
+      if (!ok || !data || !data.ok) {
+        tb.innerHTML = '<tr><td colspan="6" class="empty-msg">Доступно только Владельцу</td></tr>';
+        return;
+      }
+      tb.innerHTML = (data.staff || []).map(st =>
+        '<tr><td>#' + st.id + '</td><td><b>' + esc(st.username) + '</b></td><td>' + esc(st.role) + '</td>' +
+        '<td>' + (st.active ? '<span class="pos">Активен</span>' : '<span class="neg">Отключён</span>') + '</td>' +
+        '<td class="muted">' + esc(st.created_at) + '</td>' +
+        '<td><button class="btn btn-sm" onclick="toggleStaff(' + st.id + ',' + (!st.active) + ')">' + (st.active ? 'Откл' : 'Вкл') + '</button> ' +
+        '<button class="btn btn-err btn-sm" onclick="deleteStaff(' + st.id + ')">Удалить</button></td></tr>'
+      ).join('');
+    }
+    async function createStaff() {
+      const body = { username: document.getElementById('staffUser').value, role: document.getElementById('staffRole').value, password: document.getElementById('staffPass').value };
+      const { ok, data } = await api('/api/admin/staff', { method: 'POST', body });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      document.getElementById('staffUser').value = '';
+      document.getElementById('staffPass').value = '';
+      showToast('Сотрудник добавлен', 'success');
+      loadStaff();
+    }
+    async function toggleStaff(id, active) { await api('/api/admin/staff/toggle', { method: 'POST', body: { id, active } }); loadStaff(); }
+    async function deleteStaff(id) { await api('/api/admin/staff/delete', { method: 'POST', body: { id } }); loadStaff(); }
+  </script>
+</body>
+</html>
