@@ -6318,7 +6318,134 @@
   }
 </style>
 
-<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
+<script src="/_aistudio-iframe.js?v=b4dec409"></script>
+<style id="onexHorizontalWinsFix">
+  #wins-sec .pinned-wins-grid,
+  #liveBigWinsRow,
+  #liveHighWinsRow,
+  #myLiveWinsRow {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    gap: 10px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scroll-snap-type: x mandatory !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+    padding: 4px 14px 6px !important;
+  }
+  #wins-sec .pinned-wins-grid::-webkit-scrollbar,
+  #liveBigWinsRow::-webkit-scrollbar,
+  #liveHighWinsRow::-webkit-scrollbar,
+  #myLiveWinsRow::-webkit-scrollbar {
+    display: none !important;
+  }
+  #wins-sec .win-card,
+  #liveBigWinsRow .win-card,
+  #liveHighWinsRow .win-card,
+  #myLiveWinsRow .win-card {
+    flex: 0 0 232px !important;
+    min-width: 232px !important;
+    max-width: 252px !important;
+    scroll-snap-align: start !important;
+  }
+</style>
+
+
+<style id="onexSlotDirectAndPureFullscreen">
+  #slotStageLoader,
+  .slot-stage-loader {
+    display: none !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  .slot-stage-overlay.fullscreen {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    z-index: 99999 !important;
+    background: #000 !important;
+  }
+  .slot-stage-overlay.fullscreen .slot-stage-topbar,
+  .slot-stage-overlay.fullscreen .top-hotbar,
+  .slot-stage-overlay.fullscreen .bottom-hotbar,
+  .slot-stage-overlay.fullscreen .support-fab,
+  .slot-stage-overlay.fullscreen .side-drawer,
+  .slot-stage-overlay.fullscreen #sideDrawerBackdrop {
+    display: none !important;
+  }
+  .slot-stage-overlay.fullscreen .slot-stage-frame-wrap {
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: 100vw !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .slot-stage-overlay.fullscreen .slot-stage-box {
+    width: 100% !important;
+    height: 100% !important;
+    border-radius: 0 !important;
+    border: none !important;
+    background: #000 !important;
+  }
+  .slot-stage-exit-float {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 100000;
+    display: none;
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(56, 189, 248, 0.7);
+    background: rgba(6, 10, 20, 0.72);
+    color: #e0f2fe;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  .slot-stage-overlay.fullscreen .slot-stage-exit-float {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .onex-empty-bal-banner {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 100001;
+    width: min(92vw, 440px);
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(16, 26, 48, 0.98), rgba(7, 12, 24, 0.99));
+    border: 1.5px solid rgba(250, 204, 21, 0.78);
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.85);
+    color: #f8fafc;
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .onex-empty-bal-banner.open { display: flex; }
+  .onex-empty-bal-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .onex-empty-bal-chip {
+    flex: 1 1 80px;
+    padding: 9px 10px;
+    border-radius: 11px;
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    background: rgba(37, 99, 235, 0.28);
+    color: #fde68a;
+    font-weight: 800;
+    font-size: 13px;
+    cursor: pointer;
+  }
+</style>
+
+</head>
 <body>
 <div class="ny-snow-layer" id="nySnowLayer"></div>
 
@@ -6887,7 +7014,7 @@
             </div>
 
             <div class="promo-input-box">
-              <input type="text" id="promoInput" placeholder="Промокод (напр. ONEX)">
+              <input type="text" id="promoInput" placeholder="Введите промокод">
               <button class="promo-apply-btn" onclick="applyPromoCode()">Применить</button>
             </div>
             <div class="promo-msg" id="promoMsg"></div>
@@ -7846,21 +7973,10 @@
       }
       const r = await apiCall('/api/promo/redeem', { code });
       if (!r || !r.ok) {
-        const fallback = READY_PROMOS[code];
         const used = Array.isArray(appState.usedPromos) ? appState.usedPromos : [];
-        if (fallback && !used.includes(code)) {
-          used.push(code);
-          appState.usedPromos = used;
-          appState.bonusBalance = +(Number(appState.bonusBalance || 0) + fallback.bonusRub).toFixed(2);
-          appState.wagerRequired = +(Number(appState.wagerRequired || 0) + fallback.bonusRub * fallback.wagerMult).toFixed(2);
-          appState.spins = Number(appState.spins || 0) + fallback.spins;
-          saveState();
-          if (typeof syncUI === 'function') syncUI();
-          if (msgEl) msgEl.textContent = fallback.msg;
-          showTopRightToast('Промокод активирован', fallback.msg);
-          return;
-        }
-        const errTxt = used.includes(code) ? 'Вы уже активировали этот промокод' : ((r && r.error) || 'Промокод не найден');
+        const errTxt = used.includes(code)
+          ? 'Вы уже активировали этот промокод'
+          : ((r && r.error) || 'Промокод неактивен — дождитесь активации в админ-панели');
         if (msgEl) msgEl.textContent = errTxt;
         showTopRightToast('Промокод', errTxt, true);
         return;
@@ -13342,6 +13458,103 @@
   } else {
     bootCatalog();
   }
+})();
+</script>
+
+
+<script id="onexSlotDirectRuntime">
+(function() {
+  const realOnly = () => Math.max(0, Number((window.appState && appState.realBalance) || 0));
+
+  function ensureEmptyBalancePrompt() {
+    let box = document.getElementById('onexEmptyBalBanner');
+    if (box) return box;
+    box = document.createElement('div');
+    box.id = 'onexEmptyBalBanner';
+    box.className = 'onex-empty-bal-banner';
+    box.innerHTML = `
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+        <div>
+          <div style="font-family:'Cinzel',serif;font-size:15px;font-weight:900;color:#fde047;">У вас закончился баланс</div>
+          <div style="font-size:12px;color:#cbd5e1;margin-top:2px;">Пополните реальный баланс на сумму (от 100 ₽):</div>
+        </div>
+        <button type="button" onclick="document.getElementById('onexEmptyBalBanner').classList.remove('open')" style="background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;line-height:1;">×</button>
+      </div>
+      <div class="onex-empty-bal-chips">
+        <button type="button" class="onex-empty-bal-chip" onclick="onexPickDepositAmount(100)">100 ₽</button>
+        <button type="button" class="onex-empty-bal-chip" onclick="onexPickDepositAmount(300)">300 ₽</button>
+        <button type="button" class="onex-empty-bal-chip" onclick="onexPickDepositAmount(500)">500 ₽</button>
+        <button type="button" class="onex-empty-bal-chip" onclick="onexPickDepositAmount(1000)">1 000 ₽</button>
+      </div>
+    `;
+    document.body.appendChild(box);
+    return box;
+  }
+
+  window.onexPickDepositAmount = function(amt) {
+    const banner = document.getElementById('onexEmptyBalBanner');
+    if (banner) banner.classList.remove('open');
+    if (typeof depState === 'object') depState.amount = Number(amt || 100);
+    if (typeof openDepositModal === 'function') openDepositModal();
+  };
+
+  window.checkRealBalanceForPlay = function() {
+    if (realOnly() <= 0) {
+      ensureEmptyBalancePrompt().classList.add('open');
+      return false;
+    }
+    return true;
+  };
+
+  function wireFullscreenStage() {
+    const overlay = document.getElementById('slotStageOverlay');
+    if (!overlay) return;
+    const box = overlay.querySelector('.slot-stage-box');
+    if (box && !box.querySelector('.slot-stage-exit-float')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'slot-stage-exit-float';
+      btn.textContent = '✕ Выйти';
+      btn.onclick = function() {
+        overlay.classList.remove('fullscreen');
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      };
+      box.appendChild(btn);
+    }
+
+    const loader = document.getElementById('slotStageLoader');
+    if (loader) loader.classList.add('hidden');
+  }
+
+  const origToggleFs = window.toggleSlotStageFullscreen;
+  window.toggleSlotStageFullscreen = function() {
+    const overlay = document.getElementById('slotStageOverlay');
+    if (!overlay) return;
+    wireFullscreenStage();
+    const nextFs = !overlay.classList.contains('fullscreen');
+    overlay.classList.toggle('fullscreen', nextFs);
+    if (nextFs && overlay.requestFullscreen) {
+      overlay.requestFullscreen().catch(() => {});
+    } else if (!nextFs && document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+    if (typeof origToggleFs === 'function') {
+      try { origToggleFs(); } catch (_) {}
+    }
+  };
+
+  // Наблюдатель: не блокируем просмотр сессии, но при реальном балансе 0 показываем мини-предложение пополнения
+  setInterval(() => {
+    const overlay = document.getElementById('slotStageOverlay');
+    const isOpen = Boolean(overlay && overlay.classList.contains('open'));
+    if (!isOpen) return;
+    wireFullscreenStage();
+    if (realOnly() <= 0) {
+      ensureEmptyBalancePrompt().classList.add('open');
+    }
+  }, 2500);
 })();
 </script>
 
