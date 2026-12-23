@@ -4747,8 +4747,6 @@ function buildCrashStatePayload() {
     roundHash: GLOBAL_CRASH.roundHash,
     revealedSeed: isRevealed ? GLOBAL_CRASH.serverSeed : null,
     revealedSalt: isRevealed ? GLOBAL_CRASH.serverSalt : null,
-    scheduledCrashPoint: GLOBAL_CRASH.phase === 'flying' ? Number(GLOBAL_CRASH.crashPoint || 0) : null,
-    forcedCrashTargetMult: Number(forcedCrashTargetMult || 0),
     lastRevealed: GLOBAL_CRASH.lastRevealed,
     history: GLOBAL_CRASH.history.slice(0, 15),
     bets: betsArr,
@@ -5211,28 +5209,16 @@ app.post('/api/crash/global-cashout', requireUser, async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Нет активной ставки для забора' });
     }
 
-    // Вычисляем точный множитель на момент запроса (с учётом лага до 450мс при коротком краше)
-    let coeff = Number(GLOBAL_CRASH.mult || 1.0);
-    if (GLOBAL_CRASH.phase === 'flying') {
-      const flySec = Math.max(0, (now - GLOBAL_CRASH.phaseStartMs) / 1000);
-      const exactMult = Math.min(99.99, +(Math.pow(Math.E, CRASH_EXP_RATE * flySec)).toFixed(2));
-      coeff = Math.min(GLOBAL_CRASH.crashPoint, Math.max(coeff, exactMult));
-    } else if (GLOBAL_CRASH.phase === 'crashed' && (now - GLOBAL_CRASH.phaseStartMs) <= 450) {
-      coeff = Math.max(1.01, Number(GLOBAL_CRASH.crashPoint || 1.01));
-    } else {
+    // Строго серверный расчёт: кэшаут возможен только пока дракон реально в полёте и до точки краша
+    if (GLOBAL_CRASH.phase !== 'flying') {
       return res.status(400).json({ ok: false, error: 'Дракон не в полёте' });
     }
-
-    // Если клиент прислал свой множитель в пределах допустимого пинга (<= 0.12x от серверного и не выше crashPoint),
-    // не занижаем его выплату из-за тика цикла 100мс
-    const rawClientMult = Number((req.body && (req.body.clientMult ?? req.body.mult ?? req.body.coeff)) || 0);
-    if (Number.isFinite(rawClientMult) && rawClientMult >= 1.01 && rawClientMult <= GLOBAL_CRASH.crashPoint) {
-      if (rawClientMult > coeff && (rawClientMult - coeff) <= 0.12) {
-        coeff = +rawClientMult.toFixed(2);
-      }
+    const flySec = Math.max(0, (now - GLOBAL_CRASH.phaseStartMs) / 1000);
+    const exactMult = Math.min(99.99, +(Math.pow(Math.E, CRASH_EXP_RATE * flySec)).toFixed(2));
+    if (exactMult >= GLOBAL_CRASH.crashPoint) {
+      return res.status(400).json({ ok: false, error: 'Раунд уже завершён' });
     }
-
-    if (coeff < 1.0) return res.status(400).json({ ok: false, error: 'Слишком рано' });
+    const coeff = Math.max(1.01, exactMult);
     const updatedUser = await settleBetCashout(b, coeff);
     await saveGlobalCrashToDb();
     broadcastCrashState();
