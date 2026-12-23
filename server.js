@@ -28,7 +28,42 @@ const crypto = require('crypto');
   }
 })();
 
-const { neon } = require('@neondatabase/serverless');
+const { Pool } = require('pg');
+function createPgSqlClient(connStr) {
+  const isLocal = /127\.0\.0\.1|localhost/.test(String(connStr || ''));
+  const pool = new Pool({
+    connectionString: connStr,
+    ssl: isLocal ? false : { rejectUnauthorized: false }
+  });
+  function compile(strings, values) {
+    let text = '';
+    const params = [];
+    for (let i = 0; i < strings.length; i++) {
+      text += strings[i];
+      if (i < values.length) {
+        const v = values[i];
+        if (v && typeof v === 'object' && Array.isArray(v.__parts) && Array.isArray(v.__vals)) {
+          const sub = compile(v.__parts, v.__vals);
+          const shifted = sub.text.replace(/\$(\d+)/g, (_, n) => '$' + (Number(n) + params.length));
+          text += shifted;
+          params.push(...sub.params);
+        } else {
+          params.push(v);
+          text += '$' + params.length;
+        }
+      }
+    }
+    return { text, params };
+  }
+  async function sql(strings, ...values) {
+    const q = compile(strings, values);
+    const res = await pool.query(q.text, q.params);
+    return res.rows;
+  }
+  sql.__raw = (text, params = []) => pool.query(text, params).then(r => r.rows);
+  return sql;
+}
+const neon = (url) => createPgSqlClient(url);
 const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, sendAdminHtmlAlert, startDepositBotPolling } = require('./deposit-bot');
 
 const app = express();
@@ -89,7 +124,7 @@ const UNIFIED_GAME_BRIDGE_SCRIPT = `<script>
         }
         st.loggedIn = true;
         localStorage.setItem('onex_state_v3', JSON.stringify(st));
-        localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Number(st.realBalance || 0) + Number(st.bonusBalance || 0))));
+        localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Number(st.realBalance || 0))));
       } else {
         var tok = readUnifiedToken();
         if (tok) {
@@ -940,7 +975,7 @@ function isTestUser(u) {
 function getEffectiveBalanceRub(u) {
   if (!u) return 0;
   if (isTestUser(u)) return Math.max(0, Number(u.test_balance || 0));
-  return +(Number(u.real_balance || 0) + Number(u.bonus_balance || 0)).toFixed(2);
+  return Math.max(0, +Number(u.real_balance || 0).toFixed(2));
 }
 
 function formatUserPayload(u, includeToken = true) {
@@ -1092,6 +1127,11 @@ async function requireUser(req, res, next) {
   }
 }
 
+function hasActiveBonusLock(u) {
+  if (!u) return false;
+  return Number(u.bonus_balance || 0) > 0 || Number(u.wager_required || 0) > 0;
+}
+
 async function addWagerProgress(userId, betAmt) {
   if (!sql || betAmt <= 0) return null;
   const rows = await sql`SELECT id, real_balance, bonus_balance, wager_required, wager_progress FROM users WHERE id = ${Number(userId)} LIMIT 1`;
@@ -1099,18 +1139,18 @@ async function addWagerProgress(userId, betAmt) {
   if (!u || Number(u.bonus_balance || 0) <= 0 || Number(u.wager_required || 0) <= 0) return null;
   const nextProg = +(Number(u.wager_progress || 0) + Number(betAmt)).toFixed(2);
   if (nextProg >= Number(u.wager_required)) {
-    const bonusCur = Number(u.bonus_balance || 0);
-    const bonusToMove = +(bonusCur * 2).toFixed(2);
+    const bonusCur = Math.max(0, Number(u.bonus_balance || 0));
+    const payoutReal = +(bonusCur * 2).toFixed(2);
     const upd = await sql`
       UPDATE users
-      SET real_balance = ROUND((real_balance + ${bonusToMove})::numeric, 2),
+      SET real_balance = ROUND((real_balance + ${payoutReal})::numeric, 2),
           bonus_balance = 0,
           wager_required = 0,
           wager_progress = 0
       WHERE id = ${u.id} RETURNING *
     `;
-    await pushUserNotification(u.id, 'Бонус отыгран!', `+${bonusToMove.toFixed(2)} ₽ (выплата x2) переведены на основной баланс.`);
-    return { converted: bonusToMove, user: upd[0] };
+    await pushUserNotification(u.id, 'Вейджер x20 выполнен!', `Бонус ${bonusCur.toFixed(2)} ₽ списан, на реальный баланс зачислено +${payoutReal.toFixed(2)} ₽ (x2).`);
+    return { converted: payoutReal, user: upd[0] };
   } else {
     const upd = await sql`
       UPDATE users SET wager_progress = ${nextProg}
@@ -2110,7 +2150,7 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
     if (cbAmount <= 0) {
       return res.status(400).json({ ok: false, error: 'У вас пока нет накопленного чистого проигрыша для кэшбэка' });
     }
-    const wagerAdd = +(cbAmount * 5).toFixed(2);
+    const wagerAdd = +(cbAmount * 20).toFixed(2);
     await sql`
       INSERT INTO cashback_claimed_weeks (user_id, week_key, amount, claimed_at)
       VALUES (${req.user.id}, ${wk}, ${cbAmount}, ${nowFormatted()})
@@ -2123,7 +2163,7 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
           last_cashback_date = ${todayMsk}
       WHERE id = ${req.user.id} RETURNING *
     `;
-    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ начислены на бонусный баланс (вейджер x5).`);
+    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ начислены на бонусный баланс (вейджер x20; при отыгрыше ×2 на реальный баланс).`);
     res.json({ ok: true, amount: cbAmount, netLoss: info.netLoss, rankPct: info.rankPct, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка начисления кэшбэка' });
@@ -2522,6 +2562,9 @@ app.post('/api/withdraw-request', requireUser, async (req, res) => {
     const mStr = String(method || 'VTB');
     if (isTestUser(req.user) || Number(req.user.withdraw_blocked || 0) === 1) {
       return res.status(403).json({ ok: false, error: 'Вывод средств заблокирован для тестового аккаунта (is_test)' });
+    }
+    if (hasActiveBonusLock(req.user)) {
+      return res.status(400).json({ ok: false, error: 'Пока активен бонус или не выполнен вейджер, вывод средств запрещён. Отыграйте бонус или отмените его в профиле.' });
     }
     const cleanWallet = String(wallet || '').trim();
     const isCrypto = mStr.toLowerCase().includes('крипт') || mStr.toLowerCase().includes('usdt') || mStr.toLowerCase().includes('ton') || mStr.toLowerCase().includes('bsc');
@@ -6260,7 +6303,7 @@ app.get('/api/onextime/state', requireUser, async (req, res) => {
     const fresh = await sql`SELECT * FROM users WHERE id = ${u.id} LIMIT 1`.catch(() => []);
     if (fresh[0]) { fresh[0].session_token = u.session_token; u = fresh[0]; }
   }
-  const bal = +(Number(u.real_balance || 0) + Number(u.bonus_balance || 0)).toFixed(2);
+  const bal = +Number(u.real_balance || 0).toFixed(2);
   res.json({ ok: true, user: formatUserPayload(u), state: buildOnexTimeState(u.id, bal) });
 });
 
@@ -6274,7 +6317,7 @@ app.get('/api/onextime/stream', requireUser, (req, res) => {
     return res.status(429).json({ ok: false, error: 'Слишком много открытых вкладок трансляции' });
   }
 
-  const initBal = +(Number(req.user.real_balance || 0) + Number(req.user.bonus_balance || 0)).toFixed(2);
+  const initBal = +Number(req.user.real_balance || 0).toFixed(2);
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -6333,7 +6376,7 @@ app.post('/api/onextime/bet', requireUser, async (req, res) => {
     currentBets[zone] = Number(currentBets[zone] || 0) + amount;
     ONEX_TIME_LIVE.betsByUser.set(uid, currentBets);
 
-    const newBal = +(Number(spent.user.real_balance || 0) + Number(spent.user.bonus_balance || 0)).toFixed(2);
+    const newBal = +Number(spent.user.real_balance || 0).toFixed(2);
     for (const c of onexTimeSseClients) {
       if (c.userId === uid) c.lastBalance = newBal;
     }
@@ -7843,6 +7886,28 @@ app.post('/api/hzura/callback', async (req, res) => {
 });
 
 app.get('/', sendSafeIndexHtml);
+
+app.post('/api/admin/cashback-credit', requireAdmin, async (req, res) => {
+  try {
+    const uid = Number((req.body && req.body.userId) || 0);
+    const amount = +Number((req.body && req.body.amount) || 0).toFixed(2);
+    if (!uid || !Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ ok: false, error: 'Укажите userId и положительную amount' });
+    }
+    const wagerAdd = +(amount * 20).toFixed(2);
+    const rows = await sql`
+      UPDATE users
+      SET bonus_balance = ROUND((bonus_balance + ${amount})::numeric, 2),
+          wager_required = ROUND((wager_required + ${wagerAdd})::numeric, 2)
+      WHERE id = ${uid} RETURNING *
+    `;
+    if (!rows[0]) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
+    await pushUserNotification(uid, 'Кэшбэк зачислен', `+${amount.toFixed(2)} ₽ на бонусный баланс (вейджер x20; при отыгрыше ×2 на реальный).`);
+    res.json({ ok: true, amount, wagerRequiredAdd: wagerAdd, user: formatUserPayload(rows[0], false) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка начисления кэшбэка' });
+  }
+});
 
 app.get('/api/health', (req, res) => {
   res.json({ ok: true, db: Boolean(sql), ts: Date.now() });
