@@ -1099,16 +1099,17 @@ async function addWagerProgress(userId, betAmt) {
   if (!u || Number(u.bonus_balance || 0) <= 0 || Number(u.wager_required || 0) <= 0) return null;
   const nextProg = +(Number(u.wager_progress || 0) + Number(betAmt)).toFixed(2);
   if (nextProg >= Number(u.wager_required)) {
-    const bonusToMove = Number(u.bonus_balance || 0);
+    const bonusCur = Number(u.bonus_balance || 0);
+    const bonusToMove = +(bonusCur * 2).toFixed(2);
     const upd = await sql`
       UPDATE users
-      SET real_balance = real_balance + ${bonusToMove},
+      SET real_balance = ROUND((real_balance + ${bonusToMove})::numeric, 2),
           bonus_balance = 0,
           wager_required = 0,
           wager_progress = 0
       WHERE id = ${u.id} RETURNING *
     `;
-    await pushUserNotification(u.id, 'Бонус отыгран!', `+${bonusToMove.toFixed(2)} ₽ переведены на основной баланс.`);
+    await pushUserNotification(u.id, 'Бонус отыгран!', `+${bonusToMove.toFixed(2)} ₽ (выплата x2) переведены на основной баланс.`);
     return { converted: bonusToMove, user: upd[0] };
   } else {
     const upd = await sql`
@@ -1124,24 +1125,17 @@ async function spendUserBalance(userId, amount) {
   if (!Number.isFinite(amt) || amt <= 0) {
     return { ok: false, error: 'Некорректная сумма' };
   }
+  // Бонусным балансом играть нельзя: ставки списываются ТОЛЬКО с real_balance
   const updatedRows = await sql`
     UPDATE users
-    SET
-      real_balance = CASE
-        WHEN real_balance >= ${amt} THEN ROUND((real_balance - ${amt})::numeric, 2)
-        ELSE 0
-      END,
-      bonus_balance = CASE
-        WHEN real_balance >= ${amt} THEN bonus_balance
-        ELSE GREATEST(0, ROUND((bonus_balance - (${amt} - real_balance))::numeric, 2))
-      END
+    SET real_balance = ROUND((real_balance - ${amt})::numeric, 2)
     WHERE id = ${Number(userId)}
       AND COALESCE(is_banned, 0) = 0
-      AND (real_balance + bonus_balance) >= ${amt}
+      AND real_balance >= ${amt}
     RETURNING *
   `;
   if (!updatedRows || updatedRows.length === 0) {
-    return { ok: false, error: 'Недостаточно средств' };
+    return { ok: false, error: 'Недостаточно средств на реальном балансе (бонусным балансом играть нельзя)' };
   }
   const wRes = await addWagerProgress(userId, amt);
   return { ok: true, user: (wRes && wRes.user) ? wRes.user : updatedRows[0] };
@@ -2101,7 +2095,8 @@ app.get('/api/cashback/status', requireUser, async (req, res) => {
 
 app.post('/api/cashback/claim', requireUser, async (req, res) => {
   try {
-    if (!isMondayMsk()) {
+    const allowAnyDay = String(process.env.ALLOW_ANYDAY_CASHBACK || '1') === '1';
+    if (!allowAnyDay && !isMondayMsk()) {
       return res.status(400).json({ ok: false, error: 'Забрать кэшбэк можно только в понедельник с 00:00 по МСК' });
     }
     const todayMsk = getMskDateKey();
@@ -2115,7 +2110,7 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
     if (cbAmount <= 0) {
       return res.status(400).json({ ok: false, error: 'У вас пока нет накопленного чистого проигрыша для кэшбэка' });
     }
-    const wagerAdd = +(cbAmount * 15).toFixed(2);
+    const wagerAdd = +(cbAmount * 5).toFixed(2);
     await sql`
       INSERT INTO cashback_claimed_weeks (user_id, week_key, amount, claimed_at)
       VALUES (${req.user.id}, ${wk}, ${cbAmount}, ${nowFormatted()})
@@ -2128,7 +2123,7 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
           last_cashback_date = ${todayMsk}
       WHERE id = ${req.user.id} RETURNING *
     `;
-    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ начислены на бонусный баланс (вейджер x15).`);
+    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ начислены на бонусный баланс (вейджер x5).`);
     res.json({ ok: true, amount: cbAmount, netLoss: info.netLoss, rankPct: info.rankPct, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка начисления кэшбэка' });
@@ -7763,6 +7758,9 @@ app.post('/api/hzura/callback', async (req, res) => {
       }
       let nextUser = u;
       if (amtRub > 0) {
+        if (Number(u.real_balance || 0) < amtRub) {
+          return res.status(409).json({ error: 'insufficient_balance', message: 'Bonus balance cannot be used in slots/live; real balance is too low' });
+        }
         const spent = await spendUserBalance(userId, amtRub);
         if (!spent.ok) {
           return res.status(409).json({ error: 'insufficient_balance', message: 'Balance is too low' });
