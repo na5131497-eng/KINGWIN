@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#09080e">
-<title>ONEX — Dark Fantаsy Casinо</title>
+<title>ONEX — Dark Fantasy Casinо</title>
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="shortcut icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/favicon.png?v=1">
@@ -8415,11 +8415,56 @@
     return [pctList[idx % pctList.length], shardList[(idx >> 1) % shardList.length]];
   }
 
+
+  function getUsedPromoCodesSet() {
+    const out = new Set();
+    const list = Array.isArray(appState.usedPromos) ? appState.usedPromos : [];
+    list.forEach(c => { if (c) out.add(String(c).trim().toUpperCase()); });
+    if (depState && depState.appliedPromoCode) {
+      out.add(String(depState.appliedPromoCode).trim().toUpperCase());
+    }
+    return out;
+  }
+
+  function pruneUsedPromoBonuses() {
+    const usedCodes = getUsedPromoCodesSet();
+    if (Array.isArray(appState.unlockedPromoBonuses)) {
+      appState.unlockedPromoBonuses = appState.unlockedPromoBonuses.filter(b => {
+        if (!b) return false;
+        const code = String(b.code || '').trim().toUpperCase();
+        const id = String(b.id || '').trim();
+        if (Array.isArray(appState.usedBonuses) && id && appState.usedBonuses.includes(id)) return false;
+        if (code && usedCodes.has(code)) return false;
+        return true;
+      });
+    }
+    if (depState && depState.appliedPromoCode && usedCodes.has(String(depState.appliedPromoCode).trim().toUpperCase())) {
+      const code = String(depState.appliedPromoCode).trim().toUpperCase();
+      if (Array.isArray(appState.usedPromos) && appState.usedPromos.includes(code)) {
+        const idx = appState.unlockedPromoBonuses ? appState.unlockedPromoBonuses.findIndex(x => x && x.code === code) : -1;
+        if (idx === -1 && appState.appliedPromoCode === code) {
+          // keep only if not already consumed in backend
+        }
+      }
+    }
+  }
+
   function getAllSelectableBonuses() {
+    const usedCodes = getUsedPromoCodesSet();
+    const usedIds = new Set(Array.isArray(appState.usedBonuses) ? appState.usedBonuses : []);
     const personal = Array.isArray(appState.personalOffers) ? appState.personalOffers : [];
     const promoList = Array.isArray(appState.unlockedPromoBonuses) ? appState.unlockedPromoBonuses : [];
     const combined = [...promoList, ...personal, ...DEPOSIT_BONUSES, ...getClientDailyOffers()];
-    return combined.filter(b => !appState.usedBonuses.includes(b.id));
+    const seen = new Set();
+    return combined.filter(b => {
+      if (!b || !b.id) return false;
+      if (seen.has(b.id)) return false;
+      seen.add(b.id);
+      if (usedIds.has(b.id)) return false;
+      const code = String(b.code || '').trim().toUpperCase();
+      if (code && usedCodes.has(code)) return false;
+      return true;
+    });
   }
 
   function openDepositModal(preselectBonusId) {
@@ -8530,12 +8575,15 @@
         isPromo: true
       };
       if (!existing) appState.unlockedPromoBonuses.unshift(cardObj);
+      if (r.user && Array.isArray(r.user.usedPromos)) {
+        appState.usedPromos = r.user.usedPromos;
+      }
       depState.appliedPromoCode = pCode;
       depState.appliedPromoPct = pPct;
       depState.selectedBonusId = pId;
       depState.bonusToggle = true;
       saveState();
-      showTopRightToast('Промокод добавлен в бонусы', `${pCode} (+${pPct}%) появился среди бонусов к пополнению`);
+      showTopRightToast('Промокод применён', `${pCode} (+${pPct}%) выбран к пополнению и больше не доступен повторно`);
       refreshDepositView();
     } else {
       if (r.user) {
@@ -8722,6 +8770,17 @@
 
       if (depState.bonusToggle && depState.selectedBonusId && !appState.usedBonuses.includes(depState.selectedBonusId)) {
         appState.usedBonuses.push(depState.selectedBonusId);
+      }
+      if (depState.appliedPromoCode) {
+        const usedCode = String(depState.appliedPromoCode).trim().toUpperCase();
+        appState.usedPromos = Array.isArray(appState.usedPromos) ? appState.usedPromos : [];
+        if (!appState.usedPromos.includes(usedCode)) appState.usedPromos.push(usedCode);
+        appState.unlockedPromoBonuses = (appState.unlockedPromoBonuses || []).filter(
+          x => x && String(x.code || '').trim().toUpperCase() !== usedCode
+        );
+        depState.appliedPromoCode = null;
+        depState.appliedPromoPct = 0;
+        depState.selectedBonusId = null;
       }
 
       const finalOrderId = payload.orderId || orderId;
