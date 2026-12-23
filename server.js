@@ -826,6 +826,17 @@ async function initDb() {
   await sql`INSERT INTO app_settings (key, value) VALUES ('cashbox_balance', '0') ON CONFLICT (key) DO NOTHING`;
 
   await sql`
+    CREATE TABLE IF NOT EXISTS promo_redemptions (
+      user_id INTEGER NOT NULL,
+      code TEXT NOT NULL,
+      promo_type TEXT NOT NULL DEFAULT 'bonus_rub',
+      status TEXT NOT NULL DEFAULT 'redeemed',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, code)
+    )
+  `;
+
+  await sql`
     CREATE TABLE IF NOT EXISTS hzura_transactions (
       tx_id TEXT PRIMARY KEY,
       ref_tx_id TEXT NOT NULL DEFAULT '',
@@ -1888,13 +1899,39 @@ app.post('/api/promo/redeem', requireUser, async (req, res) => {
     }
 
     const val = Number(promo.value || 0);
-    if (promo.type === 'deposit_pct') {
-      return res.json({ ok: true, isDepositPromo: true, code: cleanCode, percent: val, message: `Промокод ${cleanCode} даёт +${val}% к депозиту!` });
-    }
-
     if (!(val > 0)) {
       return res.status(400).json({ ok: false, error: 'Некорректный номинал промокода' });
     }
+
+    // Атомарная фиксация 1 промокод = 1 аккаунт (защита от повторного использования и гонок)
+    const insertedRedemption = await sql`
+      INSERT INTO promo_redemptions (user_id, code, promo_type, status, created_at)
+      VALUES (${u.id}, ${cleanCode}, ${String(promo.type || 'bonus_rub')}, 'redeemed', ${nowFormatted()})
+      ON CONFLICT (user_id, code) DO NOTHING
+      RETURNING code
+    `;
+    if (!insertedRedemption || insertedRedemption.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Вы уже активировали этот промокод' });
+    }
+
+    if (promo.type === 'deposit_pct') {
+      if (!used.includes(cleanCode)) used.push(cleanCode);
+      await sql`UPDATE promocodes SET used_count = used_count + 1 WHERE id = ${promo.id}`;
+      const updatedRows = await sql`
+        UPDATE users
+        SET used_promos = ${JSON.stringify(used)}
+        WHERE id = ${u.id} RETURNING *
+      `;
+      return res.json({
+        ok: true,
+        isDepositPromo: true,
+        code: cleanCode,
+        percent: val,
+        message: `Промокод ${cleanCode} даёт +${val}% к депозиту (использован для аккаунта)!`,
+        user: formatUserPayload(updatedRows[0])
+      });
+    }
+
     used.push(cleanCode);
     const realAdd = promo.type === 'real_rub' ? +val.toFixed(2) : 0;
     const bonusAdd = promo.type === 'bonus_rub' ? +val.toFixed(2) : 0;
@@ -1902,6 +1939,7 @@ app.post('/api/promo/redeem', requireUser, async (req, res) => {
     const keysAdd = promo.type === 'chest_keys' ? Math.round(val) : 0;
     const winterAdd = promo.type === 'winter_rune' ? Math.round(val) : 0;
     if (!realAdd && !bonusAdd && !spinsAdd && !keysAdd && !winterAdd) {
+      await sql`DELETE FROM promo_redemptions WHERE user_id = ${u.id} AND code = ${cleanCode}`.catch(() => {});
       return res.status(400).json({ ok: false, error: 'Неизвестный тип промокода' });
     }
     await sql`UPDATE promocodes SET used_count = used_count + 1 WHERE id = ${promo.id}`;
@@ -2511,15 +2549,24 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
     if (promoCode) {
       const cleanCode = String(promoCode).trim().toUpperCase();
       const usedPromos = parseJsonArr(u.used_promos);
-      if (!usedPromos.includes(cleanCode)) {
+      const redRows = await sql`SELECT 1 FROM promo_redemptions WHERE user_id = ${u.id} AND code = ${cleanCode} LIMIT 1`.catch(() => []);
+      if (!usedPromos.includes(cleanCode) && redRows.length === 0) {
         const pRows = await sql`SELECT * FROM promocodes WHERE UPPER(code) = ${cleanCode} AND active = 1 LIMIT 1`;
         const promo = pRows[0];
         if (promo && promo.type === 'deposit_pct' && (Number(promo.max_uses) === 0 || Number(promo.used_count) < Number(promo.max_uses))) {
-          finalBonusRub += Math.round(amt * Number(promo.value) / 100);
-          usedPromos.push(cleanCode);
-          promoNote = cleanCode;
-          await sql`UPDATE promocodes SET used_count = used_count + 1 WHERE id = ${promo.id}`;
-          await sql`UPDATE users SET used_promos = ${JSON.stringify(usedPromos)} WHERE id = ${u.id}`;
+          const ins = await sql`
+            INSERT INTO promo_redemptions (user_id, code, promo_type, status, created_at)
+            VALUES (${u.id}, ${cleanCode}, 'deposit_pct', 'reserved', ${nowFormatted()})
+            ON CONFLICT (user_id, code) DO NOTHING
+            RETURNING code
+          `;
+          if (ins && ins.length > 0) {
+            finalBonusRub += Math.round(amt * Number(promo.value) / 100);
+            usedPromos.push(cleanCode);
+            promoNote = cleanCode;
+            await sql`UPDATE promocodes SET used_count = used_count + 1 WHERE id = ${promo.id}`;
+            await sql`UPDATE users SET used_promos = ${JSON.stringify(usedPromos)} WHERE id = ${u.id}`;
+          }
         }
       }
     }
@@ -6990,14 +7037,26 @@ async function handleCreateCactusPayment(req, res) {
       let appliedPromoCode = '';
       if (promoCode) {
         const usedPromos = parseJsonArr(user.used_promos);
-        if (!usedPromos.includes(promoCode)) {
+        const redRows = await sql`SELECT 1 FROM promo_redemptions WHERE user_id = ${user.id} AND code = ${promoCode} LIMIT 1`.catch(() => []);
+        if (!usedPromos.includes(promoCode) && redRows.length === 0) {
           const pRows = await sql`SELECT * FROM promocodes WHERE UPPER(code) = ${promoCode} AND active = 1 LIMIT 1`;
           const promo = pRows[0];
           if (promo && promo.type === 'deposit_pct' && (Number(promo.max_uses) === 0 || Number(promo.used_count) < Number(promo.max_uses))) {
-            const equivRub = currency === 'USDT' ? +(amount * 74.67).toFixed(2) : amount;
-            const promoBonus = Math.round(equivRub * Number(promo.value) / 100);
-            if (promoBonus > bonusRub) bonusRub = promoBonus;
-            appliedPromoCode = promo.code;
+            const ins = await sql`
+              INSERT INTO promo_redemptions (user_id, code, promo_type, status, created_at)
+              VALUES (${user.id}, ${promo.code}, 'deposit_pct', 'reserved', ${nowFormatted()})
+              ON CONFLICT (user_id, code) DO NOTHING
+              RETURNING code
+            `;
+            if (ins && ins.length > 0) {
+              const equivRub = currency === 'USDT' ? +(amount * 74.67).toFixed(2) : amount;
+              const promoBonus = Math.round(equivRub * Number(promo.value) / 100);
+              if (promoBonus > bonusRub) bonusRub = promoBonus;
+              appliedPromoCode = promo.code;
+              usedPromos.push(promo.code);
+              await sql`UPDATE promocodes SET used_count = used_count + 1 WHERE id = ${promo.id}`;
+              await sql`UPDATE users SET used_promos = ${JSON.stringify(usedPromos)} WHERE id = ${user.id}`;
+            }
           }
         }
       }
