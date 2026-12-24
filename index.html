@@ -7448,18 +7448,17 @@
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"/></svg>
       <span>Главная</span>
     </button>
-    <button class="nav-tab" id="nav-slots" onclick="switchTab('slots')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
-      <span>Слоты</span>
+    <button class="nav-tab" id="nav-bonuses" onclick="switchTab('bonuses')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-2.18A3 3 0 0 0 15 3a2.99 2.99 0 0 0-3 2.68A2.99 2.99 0 0 0 9 3a3 3 0 0 0-2.82 4H4c-1.1 0-2 .9-2 2v3h20V9c0-1.1-.9-2-2-2zm-11-2a1 1 0 0 1 1 1v1H9a1 1 0 0 1 0-2zm6 0a1 1 0 0 1 0 2h-1V6a1 1 0 0 1 1-1zM3 14v5c0 1.1.9 2 2 2h6v-7H3zm10 0v7h6c1.1 0 2-.9 2-2v-5h-8z"/></svg>
+      <span>Бонусы</span>
     </button>
+    <div class="nav-center-wrap">
+      <button type="button" class="nav-center-plus" title="Пополнить" aria-label="Пополнить" onclick="openDepositModal()">+</button>
+    </div>
     <button class="nav-tab" id="nav-tournaments" onclick="switchTab('tournaments')">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 2h12v6a6 6 0 0 1-12 0V2zm-4 2h3v4a3 3 0 0 1-3-3V4zm17 0h3v1a3 3 0 0 1-3 3V4zm-8 10h2v4h4v2H7v-2h4v-4z"/></svg>
       <span>Турниры</span>
       <span class="badge-count" id="navTournBadge" style="top:2px; right:10px;">1</span>
-    </button>
-    <button class="nav-tab" id="nav-bonuses" onclick="switchTab('bonuses')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-2.18A3 3 0 0 0 15 3a2.99 2.99 0 0 0-3 2.68A2.99 2.99 0 0 0 9 3a3 3 0 0 0-2.82 4H4c-1.1 0-2 .9-2 2v3h20V9c0-1.1-.9-2-2-2zm-11-2a1 1 0 0 1 1 1v1H9a1 1 0 0 1 0-2zm6 0a1 1 0 0 1 0 2h-1V6a1 1 0 0 1 1-1zM3 14v5c0 1.1.9 2 2 2h6v-7H3zm10 0v7h6c1.1 0 2-.9 2-2v-5h-8z"/></svg>
-      <span>Бонусы</span>
     </button>
     <button class="nav-tab" id="nav-profile" onclick="switchTab('profile')">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z"/></svg>
@@ -9472,13 +9471,13 @@
   }
 
   const ADVENT_REWARDS_UI = [
-    { day: 1, img: '33', label: '+3 ₽ бонус (x20)', runeName: 'Руна Огня' },
+    { day: 1, img: '33', label: '+3 ₽', runeName: 'Руна Огня' },
     { day: 2, img: '34', label: '+1 Осколок руны', runeName: 'Руна Тени' },
-    { day: 3, img: '35', label: '+5 ₽ бонус (x20)', runeName: 'Руна Крови' },
+    { day: 3, img: '35', label: '+5 ₽', runeName: 'Руна Крови' },
     { day: 4, img: '36', label: '+1 Осколок руны', runeName: 'Руна Бездны' },
-    { day: 5, img: '34', label: '+10 ₽ бонус (x20)', runeName: 'Руна Тени' },
+    { day: 5, img: '34', label: '+10 ₽', runeName: 'Руна Тени' },
     { day: 6, img: '35', label: '+2 Осколка рун', runeName: 'Руна Крови' },
-    { day: 7, img: '36', label: '+20 ₽ бонус (x20)', runeName: 'Руна Бездны' }
+    { day: 7, img: '36', label: '+20 ₽', runeName: 'Руна Бездны' }
   ];
 
   function getActiveAdventDay() {
@@ -9575,7 +9574,7 @@
       setTimeout(() => refreshUserFromServer(), 600);
     }
     document.getElementById('modalBody').innerHTML = renderAdventModalHTML();
-    showTopRightToast(`День ${d.day} открыт!`, d.reward ? d.reward.label : 'Награда начислена');
+    showTopRightToast(`День ${d.day} открыт!`, d.reward && d.reward.label ? String(d.reward.label).replace(/\s*бонус\s*\(x\d+\)/gi, '').trim() : 'Награда начислена');
   }
 
   function renderMissionCard(key, title, desc, cur, target, rewardTxt, claimed) {
@@ -14927,6 +14926,109 @@
     line-height: 1.08 !important;
   }
   #view-slots .all-slots-grid .slot-provider-pill {
+    font-size: 8px !important;
+    letter-spacing: 0.7px !important;
+  }
+</style>
+
+
+<style id="onexSlotCardV24">
+  /* ===== REAL DOM FIX FOR .slot-art-wrap, .slot-scrim, .slot-card-title, .slot-card-prov ===== */
+  .slot-card-rich {
+    position: relative !important;
+    overflow: hidden !important;
+    border: 1.5px solid rgba(229, 184, 92, 0.72) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.75), 0 0 12px rgba(229, 184, 92, 0.18) !important;
+  }
+  .slot-card-rich::after {
+    display: none !important;
+  }
+  .slot-card-rich .slot-art-wrap {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    z-index: 0 !important;
+  }
+  .slot-card-rich .slot-art-wrap img.slot-art {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    object-position: center top !important;
+    padding: 0 !important;
+    display: block !important;
+  }
+  .slot-card-rich .slot-scrim {
+    position: absolute !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    z-index: 2 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    text-align: center !important;
+    padding: 36px 10px 13px !important;
+    gap: 6px !important;
+    background: linear-gradient(
+      180deg,
+      rgba(9, 8, 16, 0) 0%,
+      rgba(9, 8, 16, 0.62) 45%,
+      rgba(9, 8, 16, 0.94) 100%
+    ) !important;
+  }
+  .slot-card-rich .slot-card-title {
+    width: 100% !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-size: 16px !important;
+    font-weight: 900 !important;
+    line-height: 1.06 !important;
+    letter-spacing: 0.4px !important;
+    text-transform: uppercase !important;
+    color: #ffffff !important;
+    text-align: center !important;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 14px rgba(0, 0, 0, 0.85) !important;
+    margin: 0 !important;
+    display: -webkit-box !important;
+    -webkit-line-clamp: 3 !important;
+    -webkit-box-orient: vertical !important;
+    overflow: hidden !important;
+    word-break: break-word !important;
+  }
+  .slot-card-rich .slot-card-prov {
+    width: 100% !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-family: 'Inter', sans-serif !important;
+    font-size: 9.5px !important;
+    font-weight: 700 !important;
+    letter-spacing: 1px !important;
+    text-transform: uppercase !important;
+    color: rgba(255, 255, 255, 0.72) !important;
+    text-align: center !important;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* 3-column grid in Slots tab: slightly smaller text so it fits cleanly */
+  #view-slots .all-slots-grid .slot-scrim {
+    padding: 24px 6px 9px !important;
+    gap: 4px !important;
+  }
+  #view-slots .all-slots-grid .slot-card-title {
+    font-size: 12px !important;
+    line-height: 1.08 !important;
+  }
+  #view-slots .all-slots-grid .slot-card-prov {
     font-size: 8px !important;
     letter-spacing: 0.7px !important;
   }
