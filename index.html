@@ -8351,8 +8351,7 @@
   }
 
   const DEPOSIT_BONUSES = [
-    { id: 'welcome100', title: '+100% к депозиту', short: 'Мин. депозит 100 ₽ • +1 ключ от зимнего кейса', percent: 100, minDep: 100, maxBonus: 5000, wager: 'x20', payout: 'x2', img: '2.jpg', imgBase: '2', badge: 'Приветственный' },
-    { id: 'daily10', title: '+10% к депозиту дня', short: 'Мин. депозит 100 ₽ • Вейджер x1', percent: 10, minDep: 100, maxBonus: 1500, wager: 'x20', payout: 'x1', img: '16.jpg', imgBase: '16', badge: 'Сегодня' }
+    { id: 'welcome100', title: '+100% к депозиту', short: 'Мин. депозит 100 ₽ • +1 ключ от зимнего кейса', percent: 100, minDep: 100, maxBonus: 5000, wager: 'x20', payout: 'x2', img: '2.jpg', imgBase: '2', badge: 'Приветственный' }
   ];
 
   function getAvailableBonuses() {
@@ -8451,22 +8450,34 @@
     }
   }
 
-  function getAllSelectableBonuses() {
-    const usedCodes = getUsedPromoCodesSet();
+  function getAccountUsedBonusesKey() {
+    const uid = String(appState.publicId || appState.serverId || appState.nickname || 'guest');
+    return 'onex_used_bonuses_' + uid;
+  }
+
+  function getAccountUsedBonusesSet() {
     const usedIds = new Set(Array.isArray(appState.usedBonuses) ? appState.usedBonuses : []);
-    const personal = Array.isArray(appState.personalOffers) ? appState.personalOffers : [];
-    const promoList = Array.isArray(appState.unlockedPromoBonuses) ? appState.unlockedPromoBonuses : [];
-    const combined = [...promoList, ...personal, ...DEPOSIT_BONUSES, ...getClientDailyOffers()];
-    const seen = new Set();
-    return combined.filter(b => {
-      if (!b || !b.id) return false;
-      if (seen.has(b.id)) return false;
-      seen.add(b.id);
-      if (usedIds.has(b.id)) return false;
-      const code = String(b.code || '').trim().toUpperCase();
-      if (code && usedCodes.has(code)) return false;
-      return true;
-    });
+    try {
+      const localList = JSON.parse(localStorage.getItem(getAccountUsedBonusesKey()) || '[]');
+      if (Array.isArray(localList)) localList.forEach(id => { if (id) usedIds.add(id); });
+    } catch (_) {}
+    return usedIds;
+  }
+
+  function markBonusUsedForAccount(bonusId) {
+    if (!bonusId) return;
+    appState.usedBonuses = Array.isArray(appState.usedBonuses) ? appState.usedBonuses : [];
+    if (!appState.usedBonuses.includes(bonusId)) appState.usedBonuses.push(bonusId);
+    try {
+      const set = getAccountUsedBonusesSet();
+      set.add(bonusId);
+      localStorage.setItem(getAccountUsedBonusesKey(), JSON.stringify(Array.from(set)));
+    } catch (_) {}
+  }
+
+  function getAllSelectableBonuses() {
+    const usedIds = getAccountUsedBonusesSet();
+    return DEPOSIT_BONUSES.filter(b => b && b.id && !usedIds.has(b.id));
   }
 
   function openDepositModal(preselectBonusId) {
@@ -8483,6 +8494,8 @@
     } else {
       depState.selectedBonusId = avail.length ? avail[0].id : null;
     }
+    depState.appliedPromoCode = null;
+    depState.appliedPromoPct = 0;
     depState.promoOpen = false;
     depState.submittingCactus = false;
     openModal('deposit');
@@ -8559,33 +8572,21 @@
     if (r.isDepositPromo) {
       const pCode = String(r.code || code).toUpperCase();
       const pPct = Number(r.percent || 0);
-      const pId = 'promo_dep_' + pCode;
-      appState.unlockedPromoBonuses = Array.isArray(appState.unlockedPromoBonuses) ? appState.unlockedPromoBonuses : [];
-      const existing = appState.unlockedPromoBonuses.find(x => x.id === pId);
-      const cardObj = {
-        id: pId,
-        code: pCode,
-        title: `Промокод ${pCode}: +${pPct}%`,
-        short: `Мин. депозит ${Number(r.minDep || 100)} ₽ • Можно выбрать или отключить`,
-        percent: pPct,
-        minDep: Number(r.minDep || 100),
-        maxBonus: Number(r.maxBonus || 5000),
-        wager: r.wager || 'x1',
-        img: '16.jpg',
-        imgBase: '16',
-        badge: 'Промокод',
-        isPromo: true
-      };
-      if (!existing) appState.unlockedPromoBonuses.unshift(cardObj);
+      appState.usedPromos = Array.isArray(appState.usedPromos) ? appState.usedPromos : [];
+      if (!appState.usedPromos.includes(pCode)) appState.usedPromos.push(pCode);
       if (r.user && Array.isArray(r.user.usedPromos)) {
-        appState.usedPromos = r.user.usedPromos;
+        appState.usedPromos = Array.from(new Set([...appState.usedPromos, ...r.user.usedPromos]));
       }
+      // Промокод одноразовый: не сохраняем его как вечную карточку в localStorage
+      appState.unlockedPromoBonuses = (appState.unlockedPromoBonuses || []).filter(
+        x => x && String(x.code || '').toUpperCase() !== pCode
+      );
       depState.appliedPromoCode = pCode;
       depState.appliedPromoPct = pPct;
-      depState.selectedBonusId = pId;
-      depState.bonusToggle = true;
+      depState.selectedBonusId = null;
+      depState.bonusToggle = false;
       saveState();
-      showTopRightToast('Промокод применён', `${pCode} (+${pPct}%) выбран к пополнению и больше не доступен повторно`);
+      showTopRightToast('Промокод применён', `${pCode} (+${pPct}%) учтён для этого пополнения и сгорел после активации`);
       refreshDepositView();
     } else {
       if (r.user) {
@@ -8770,8 +8771,10 @@
         return;
       }
 
-      if (depState.bonusToggle && depState.selectedBonusId && !appState.usedBonuses.includes(depState.selectedBonusId)) {
-        appState.usedBonuses.push(depState.selectedBonusId);
+      if (depState.bonusToggle && depState.selectedBonusId) {
+        markBonusUsedForAccount(depState.selectedBonusId);
+        depState.selectedBonusId = null;
+        depState.bonusToggle = false;
       }
       if (depState.appliedPromoCode) {
         const usedCode = String(depState.appliedPromoCode).trim().toUpperCase();
@@ -8927,13 +8930,14 @@
         ` : ''}
       </div>
 
-      <div class="promo-input-box" style="margin:0 0 10px;">
-        <input type="text" id="depPromoInput" placeholder="Промокод на пополнение (если есть)" value="${depState.appliedPromoCode || ''}">
-        ${depState.appliedPromoCode
-          ? `<button type="button" class="promo-apply-btn" style="background:#475569;" onclick="clearDepositPromo()">Сбросить</button>`
-          : `<button type="button" class="promo-apply-btn" onclick="applyDepositPromo()">Применить</button>`}
-      </div>
-      ${depState.appliedPromoCode ? `<div style="font-size:11.5px;color:#4ade80;text-align:center;margin:-4px 0 8px;">Промокод <b>${depState.appliedPromoCode}</b> активен: <b>+${depState.appliedPromoPct}%</b> к депозиту</div>` : ''}
+      ${depState.appliedPromoCode
+        ? `<div style="margin:0 0 10px;padding:9px 12px;border-radius:12px;background:rgba(34,197,94,0.14);border:1px solid rgba(74,222,128,0.55);font-size:12px;color:#bbf7d0;text-align:center;">
+             Промокод <b>${depState.appliedPromoCode}</b> активирован (+${depState.appliedPromoPct}% к депозиту, одноразовый)
+           </div>`
+        : `<div class="promo-input-box" style="margin:0 0 10px;">
+             <input type="text" id="depPromoInput" placeholder="Промокод на пополнение (одноразовый)" value="">
+             <button type="button" class="promo-apply-btn" onclick="applyDepositPromo()">Применить</button>
+           </div>`}
       ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С бонусом: +${bonusRub} ₽ на бонусный счёт</div>` : ''}
 
       <div style="margin:0 0 11px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,rgba(14,116,144,0.22),rgba(139,92,246,0.18));border:1px solid rgba(56,189,248,0.65);box-shadow:0 0 16px rgba(56,189,248,0.22),inset 0 0 10px rgba(56,189,248,0.12);font-size:11.5px;line-height:1.4;color:#e0f2fe;">
@@ -10285,7 +10289,7 @@
       appState.refEarned = d.user.refEarned || 0;
       appState.partnerPct = d.user.partnerPct || 0;
       appState.missions = d.user.missions || appState.missions;
-      appState.usedBonuses = d.user.usedBonuses || [];
+      appState.usedBonuses = Array.from(new Set([...(Array.isArray(d.user.usedBonuses) ? d.user.usedBonuses : []), ...Array.from(getAccountUsedBonusesSet())]));
       if (Array.isArray(d.personalOffers)) {
         appState.personalOffers = d.personalOffers;
       }
@@ -12898,16 +12902,29 @@
       card.appendChild(liveTag);
     }
 
+    var cleanProv = String(prov || (isLive ? 'Live' : 'Слот'))
+      .replace(/\s+(casino|slots|gaming|games|live\s*casino)$/i, '')
+      .replace(/pragmatic\s*play\s*casi.*/i, 'Pragmatic Play')
+      .trim() || (isLive ? 'Live' : 'Слот');
+
     var scrim = document.createElement('div');
     scrim.className = 'slot-scrim';
+    var infoWrap = document.createElement('div');
+    infoWrap.className = 'slot-scrim-info';
     var titleEl = document.createElement('div');
     titleEl.className = 'slot-card-title';
     titleEl.textContent = name;
     var provEl = document.createElement('div');
     provEl.className = 'slot-card-prov';
-    provEl.textContent = prov || (isLive ? 'Live Casino' : 'Слот');
-    scrim.appendChild(titleEl);
-    scrim.appendChild(provEl);
+    provEl.textContent = cleanProv;
+    infoWrap.appendChild(titleEl);
+    infoWrap.appendChild(provEl);
+    scrim.appendChild(infoWrap);
+
+    var playBadge = document.createElement('span');
+    playBadge.className = 'slot-play-sticker';
+    playBadge.innerHTML = '<svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><polygon points="6,4 20,12 6,20"/></svg><span>PLAY</span>';
+    scrim.appendChild(playBadge);
     card.appendChild(scrim);
 
     var openFn = function() {
@@ -13078,11 +13095,134 @@
 
     return loadHomeTrack('hzuraSlotsTrack', { category: 'SLOT', page: 1, limit: 6 }, 'Игры временно недоступны', 'loadHomePopularSlots');
   };
-  window.loadHomeNovinkiSlots = function() {
-    return loadHomeTrack('novinkiSlotsTrack', { category: 'SLOT', page: 2, limit: 20 }, 'Новинки временно недоступны', 'loadHomeNovinkiSlots');
+  var NOVINKI_PRIORITY_QUERIES = [
+    'Zeus vs Hades',
+    'Sugar Rush 1000',
+    'Sweet Bonanza 1000',
+    'Gates of Olympus 1000',
+    'Le Bandit',
+    'Pirots 3',
+    'Wanted Dead or a Wild',
+    'Big Bass Splash',
+    'Forge of Olympus',
+    'Rip City',
+    'Mental',
+    'Hand of Anubis'
+  ];
+
+  var LIVE_PRIORITY_QUERIES = [
+    'Ice Fishing',
+    'Crazy Time',
+    'Lightning Roulette',
+    'Sweet Bonanza CandyLand',
+    'Monopoly Live',
+    'Mega Wheel',
+    'Speed Baccarat',
+    'Blackjack',
+    'Funky Time',
+    'Dream Catcher'
+  ];
+
+  window.loadHomeNovinkiSlots = async function() {
+    var el = document.getElementById('novinkiSlotsTrack');
+    if (!el) return;
+    el.innerHTML = buildSkeletonHtml(6);
+    try {
+      var baseReq = fetchGamesApi({ category: 'SLOT', page: 1, limit: 60 });
+      var prioReqs = NOVINKI_PRIORITY_QUERIES.map(function(q) {
+        return fetchGamesApi({ category: 'SLOT', search: q, limit: 2 }).catch(function() { return null; });
+      });
+      var results = await Promise.all([baseReq].concat(prioReqs));
+      var baseRes = results[0];
+      var picked = [];
+      var seenIds = new Set();
+      for (var i = 1; i < results.length; i++) {
+        var r = results[i];
+        if (r && r.ok && Array.isArray(r.games) && r.games.length) {
+          var g = r.games[0];
+          if (g && g.id && !seenIds.has(g.id)) {
+            seenIds.add(g.id);
+            picked.push(g);
+          }
+        }
+      }
+      if (baseRes && baseRes.ok && Array.isArray(baseRes.games)) {
+        if (Array.isArray(baseRes.providers) && baseRes.providers.length && !catalogState.providers.length) {
+          catalogState.providers = baseRes.providers;
+          rebuildProviderMenu();
+        }
+        for (var j = 0; j < baseRes.games.length && picked.length < 14; j++) {
+          var bg = baseRes.games[j];
+          if (bg && bg.id && !seenIds.has(bg.id)) {
+            seenIds.add(bg.id);
+            picked.push(bg);
+          }
+        }
+      }
+      if (picked.length) {
+        renderGamesIntoContainer(el, picked.slice(0, 14), false);
+        var cards = el.querySelectorAll('.slot-card-rich');
+        for (var k = 0; k < Math.min(3, cards.length); k++) {
+          if (!cards[k].querySelector('.slot-corner-tag')) {
+            var nw = document.createElement('span');
+            nw.className = 'slot-corner-tag new';
+            nw.textContent = 'NEW';
+            cards[k].appendChild(nw);
+          }
+        }
+        return;
+      }
+    } catch (_) {}
+    return loadHomeTrack('novinkiSlotsTrack', { category: 'SLOT', page: 2, limit: 16 }, 'Новинки временно недоступны', 'loadHomeNovinkiSlots');
   };
-  window.loadHomeLiveGames = function() {
-    return loadHomeTrack('liveGamesTrack', { category: 'LIVE', page: 1, limit: 20 }, 'Live игры сейчас загружаются', 'loadHomeLiveGames');
+
+  window.loadHomeLiveGames = async function() {
+    var el = document.getElementById('liveGamesTrack');
+    if (!el) return;
+    el.innerHTML = buildSkeletonHtml(6);
+    try {
+      var baseReq = fetchGamesApi({ category: 'LIVE', page: 1, limit: 60 });
+      var prioReqs = LIVE_PRIORITY_QUERIES.map(function(q) {
+        return fetchGamesApi({ search: q, limit: 3 }).catch(function() { return null; });
+      });
+      var results = await Promise.all([baseReq].concat(prioReqs));
+      var baseRes = results[0];
+      var picked = [];
+      var seenIds = new Set();
+      for (var i = 1; i < results.length; i++) {
+        var r = results[i];
+        if (r && r.ok && Array.isArray(r.games) && r.games.length) {
+          var chosen = r.games.find(function(x) { return /live/i.test(String(x.category || '')) || /ice\s*fishing/i.test(String(x.name || '')); }) || r.games[0];
+          if (chosen && chosen.id && !seenIds.has(chosen.id)) {
+            seenIds.add(chosen.id);
+            picked.push(chosen);
+          }
+        }
+      }
+      if (baseRes && baseRes.ok && Array.isArray(baseRes.games)) {
+        for (var j = 0; j < baseRes.games.length && picked.length < 14; j++) {
+          var bg = baseRes.games[j];
+          if (bg && bg.id && !seenIds.has(bg.id)) {
+            seenIds.add(bg.id);
+            picked.push(bg);
+          }
+        }
+      }
+      if (picked.length) {
+        renderGamesIntoContainer(el, picked.slice(0, 14), false);
+        var firstCard = el.querySelector('.slot-card-rich');
+        if (firstCard) {
+          var oldTag = firstCard.querySelector('.slot-corner-tag');
+          if (oldTag) oldTag.remove();
+          var hot = document.createElement('span');
+          hot.className = 'slot-corner-tag hot';
+          hot.textContent = 'HOT';
+          firstCard.appendChild(hot);
+        }
+        return;
+      }
+    } catch (_) {}
+    return loadHomeTrack('liveGamesTrack', { category: 'LIVE', page: 1, limit: 16 }, 'Live игры сейчас загружаются', 'loadHomeLiveGames');
   };
 
   // ===== PROVIDERS DROPDOWN =====
@@ -15033,6 +15173,737 @@
     letter-spacing: 0.7px !important;
   }
 </style>
+
+
+<style id="onexSlotArtFitV27">
+  /* Ideal frame fit: full artwork inside card without clipping or heavy inner box */
+  .slot-card-rich .slot-art-wrap,
+  .slot-card-rich .slot-art-wrap::before {
+    position: absolute !important;
+    inset: 0 !important;
+    background: transparent !important;
+    overflow: hidden !important;
+  }
+  .slot-card-rich .slot-art-wrap img.slot-art,
+  .slot-card-rich img.slot-art {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    object-fit: cover !important;
+    object-position: center 12% !important;
+  }
+  .slot-card-rich .slot-scrim {
+    padding: 24px 7px 8px !important;
+    gap: 2px !important;
+    background: linear-gradient(
+      180deg,
+      rgba(9, 8, 16, 0) 0%,
+      rgba(9, 8, 16, 0.72) 56%,
+      rgba(9, 8, 16, 0.96) 100%
+    ) !important;
+  }
+  .slot-card-rich .slot-card-title {
+    font-size: 11px !important;
+    line-height: 1.14 !important;
+  }
+  .slot-card-rich .slot-provider-pill {
+    font-size: 8.5px !important;
+  }
+</style>
+
+
+<style id="onexHomeRedesignV29">
+  /* ===== 1. HORIZONTAL RECTANGULAR HERO CAROUSEL WITH PEEK & SLEEK ARROWS ===== */
+  #heroSliderWrap.hero-v29-wrap {
+    position: relative !important;
+    margin: 6px 0 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  #heroSliderWrap .hero-v29-track {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 10px !important;
+    padding: 0 7% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scroll-snap-type: x mandatory !important;
+    scroll-behavior: smooth !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+    border-radius: 0 !important;
+  }
+  #heroSliderWrap .hero-v29-track::-webkit-scrollbar { display: none !important; }
+  #heroSliderWrap .hero-v29-card {
+    flex: 0 0 86% !important;
+    width: 86% !important;
+    min-width: 86% !important;
+    min-height: 174px !important;
+    height: 174px !important;
+    scroll-snap-align: center !important;
+    border-radius: 18px !important;
+    position: relative !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: flex-end !important;
+    border: 1.5px solid rgba(56, 189, 248, 0.55) !important;
+    background: #0a1326 !important;
+  }
+  @media (min-width: 600px) {
+    #heroSliderWrap .hero-v29-card {
+      min-height: 205px !important;
+      height: 205px !important;
+    }
+  }
+  #heroSliderWrap .hero-v29-card .hero-art-wrap {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    aspect-ratio: auto !important;
+    z-index: 0 !important;
+  }
+  #heroSliderWrap .hero-v29-card .hero-art-wrap img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    object-position: right center !important;
+  }
+  #heroSliderWrap .hero-v29-card .hero-art-wrap::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(95deg, rgba(6, 11, 24, 0.94) 0%, rgba(6, 11, 24, 0.78) 54%, rgba(6, 11, 24, 0.16) 100%);
+    pointer-events: none;
+  }
+  #heroSliderWrap .hero-v29-card .hero-body {
+    position: relative !important;
+    z-index: 2 !important;
+    background: transparent !important;
+    padding: 13px 14px 13px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: flex-end !important;
+    gap: 5px !important;
+    text-align: left !important;
+    max-width: 78% !important;
+  }
+  .hero-v29-badge {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #fde68a;
+    background: rgba(11, 18, 36, 0.78);
+    border: 1px solid rgba(229, 184, 92, 0.48);
+    padding: 2.5px 8px;
+    border-radius: 99px;
+  }
+  #heroSliderWrap .hero-v29-card .hero-title {
+    font-family: 'Cinzel', serif !important;
+    font-size: 16px !important;
+    font-weight: 900 !important;
+    line-height: 1.15 !important;
+    color: #ffffff !important;
+    margin: 0 !important;
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95) !important;
+  }
+  #heroSliderWrap .hero-v29-card .hero-sub {
+    font-size: 11px !important;
+    font-weight: 500 !important;
+    line-height: 1.32 !important;
+    color: #dbeafe !important;
+    margin: 0 0 3px !important;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95) !important;
+  }
+  #heroSliderWrap .hero-v29-btn {
+    width: auto !important;
+    margin-top: 2px !important;
+    padding: 7px 16px !important;
+    border-radius: 10px !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%) !important;
+    border: 1px solid rgba(254, 240, 138, 0.7) !important;
+    color: #160d02 !important;
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.38) !important;
+  }
+  /* Sleek unobtrusive custom arrows */
+  .hero-arrow-v29 {
+    position: absolute !important;
+    top: 87px !important;
+    transform: translateY(-50%) !important;
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: 50% !important;
+    border: 1px solid rgba(186, 230, 253, 0.26) !important;
+    background: rgba(7, 13, 28, 0.56) !important;
+    backdrop-filter: blur(6px) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
+    color: rgba(248, 250, 252, 0.85) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    z-index: 12 !important;
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease !important;
+    padding: 0 !important;
+  }
+  @media (min-width: 600px) {
+    .hero-arrow-v29 { top: 102px !important; }
+  }
+  .hero-arrow-v29:hover {
+    background: rgba(14, 24, 48, 0.84) !important;
+    border-color: rgba(253, 224, 71, 0.6) !important;
+    color: #fde68a !important;
+  }
+  .hero-arrow-v29:active {
+    transform: translateY(-50%) scale(0.9) !important;
+  }
+  .hero-arrow-v29.prev { left: 8px !important; }
+  .hero-arrow-v29.next { right: 8px !important; }
+
+  /* ===== 2. HORIZONTAL STRETCHED GRIMOIRE TOURNAMENTS STRIP ===== */
+  .grimoire-tourn-strip {
+    margin: 12px 12px 0;
+    border-radius: 16px;
+    padding: 13px 14px;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 86px;
+    background: #0c1428;
+    border: 1.5px solid rgba(56, 189, 248, 0.48) !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.6), 0 0 16px rgba(56, 189, 248, 0.14);
+    cursor: pointer;
+  }
+  @media (min-width: 960px) {
+    .grimoire-tourn-strip { margin: 0 !important; }
+  }
+  .grimoire-tourn-strip img.gts-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: right center;
+    opacity: 0.55;
+    z-index: 0;
+  }
+  .grimoire-tourn-strip::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(95deg, rgba(7, 12, 26, 0.96) 0%, rgba(7, 12, 26, 0.82) 56%, rgba(7, 12, 26, 0.22) 100%);
+    z-index: 1;
+  }
+  .gts-content {
+    position: relative;
+    z-index: 2;
+    min-width: 0;
+    flex: 1;
+  }
+  .gts-pill {
+    display: inline-block;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: #fde68a;
+    margin-bottom: 3px;
+  }
+  .gts-content h3 {
+    font-family: 'Cinzel', serif;
+    font-size: 14.5px;
+    font-weight: 900;
+    color: #fff;
+    line-height: 1.2;
+    margin: 0 0 3px;
+  }
+  .gts-content p {
+    font-size: 11px;
+    color: #cbd5e1;
+    line-height: 1.3;
+    margin: 0;
+  }
+  .gts-btn {
+    position: relative;
+    z-index: 2;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #160d02;
+    border: 1px solid rgba(254, 240, 138, 0.7);
+    border-radius: 10px;
+    padding: 8px 13px;
+    font-size: 11.5px;
+    font-weight: 900;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  /* ===== 3. FIX "ВСЕ" BUTTON OVERFLOWING BORDER ON ALL SECTION BOXES ===== */
+  .onex-upx-home .onex-tabbed-sec {
+    margin: 14px 12px 0 !important;
+    padding: 12px 0 14px !important;
+    border-radius: 18px !important;
+    overflow: hidden !important;
+  }
+  .onex-upx-home .onex-sec-head-row {
+    margin-top: 0 !important;
+    padding: 0 12px 11px 12px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+  .onex-upx-home .onex-sec-tab {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    font-size: 14.5px !important;
+    color: #f8fafc !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 7px !important;
+  }
+  .onex-upx-home .onex-sec-head-row .btn-all {
+    margin: 0 !important;
+    padding: 5px 12px !important;
+    border-radius: 9px !important;
+    flex-shrink: 0 !important;
+    position: static !important;
+  }
+
+  /* ===== 4. HORIZONTAL SCROLLABLE WINS LINES (SITE WINS + SLOTS/LIVE BIG WINS) ===== */
+  #wins-sec .swipe-row,
+  #liveBigWinsRow,
+  #high-wins-sec .swipe-row,
+  #liveHighWinsRow {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    gap: 10px !important;
+    padding: 2px 12px 4px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scroll-snap-type: x mandatory !important;
+    -webkit-overflow-scrolling: touch !important;
+    scrollbar-width: none !important;
+    touch-action: pan-x !important;
+  }
+  #liveBigWinsRow .win-card,
+  #liveHighWinsRow .win-card {
+    flex: 0 0 218px !important;
+    min-width: 218px !important;
+    max-width: 235px !important;
+    width: 218px !important;
+    display: flex !important;
+    scroll-snap-align: start !important;
+  }
+  #liveBigWinsRow .win-card:nth-child(n+5),
+  #liveHighWinsRow .win-card:nth-child(n+5) {
+    display: flex !important;
+  }
+  /* Big wins (Slots & Live) highlighted card style */
+  .win-card.slot-big-win-card {
+    flex: 0 0 205px !important;
+    min-width: 205px !important;
+    max-width: 225px !important;
+    width: 205px !important;
+    padding: 10px 12px !important;
+    border: 1.5px solid rgba(250, 204, 21, 0.55) !important;
+    background: linear-gradient(135deg, rgba(24, 20, 44, 0.96) 0%, rgba(12, 18, 36, 0.98) 100%) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6), inset 0 0 14px rgba(250, 204, 21, 0.12) !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: space-between !important;
+    gap: 7px !important;
+  }
+  .sbw-top-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .sbw-type-pill {
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 99px;
+  }
+  .sbw-type-pill.slot {
+    background: rgba(56, 189, 248, 0.2);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.5);
+  }
+  .sbw-type-pill.live {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+    border: 1px solid rgba(248, 113, 113, 0.55);
+  }
+  .sbw-game-name {
+    font-size: 12.5px;
+    font-weight: 800;
+    color: #f8fafc;
+    width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .sbw-amount-highlight {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+    color: #160d02;
+    font-size: 13px;
+    font-weight: 900;
+    padding: 4px 10px;
+    border-radius: 9px;
+    box-shadow: 0 2px 12px rgba(245, 158, 11, 0.45);
+  }
+
+  /* ===== 5. SLOT & LIVE CARDS: SMALL FULL-FIT TITLE + CLEAN PROVIDER + PLAY STICKER ===== */
+  .slot-card-rich .slot-scrim {
+    flex-direction: row !important;
+    align-items: flex-end !important;
+    justify-content: space-between !important;
+    text-align: left !important;
+    padding: 26px 7px 8px 8px !important;
+    gap: 6px !important;
+    background: linear-gradient(
+      180deg,
+      rgba(7, 10, 20, 0) 0%,
+      rgba(7, 10, 20, 0.68) 52%,
+      rgba(6, 9, 18, 0.96) 100%
+    ) !important;
+  }
+  .slot-card-rich .slot-scrim-info {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 2px !important;
+  }
+  .slot-card-rich .slot-card-title {
+    font-size: 10.5px !important;
+    font-weight: 800 !important;
+    line-height: 1.15 !important;
+    letter-spacing: 0.1px !important;
+    text-transform: none !important;
+    text-align: left !important;
+    color: #ffffff !important;
+    -webkit-line-clamp: 2 !important;
+    word-break: break-word !important;
+  }
+  .slot-card-rich .slot-card-prov {
+    font-size: 8.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.2px !important;
+    text-transform: none !important;
+    text-align: left !important;
+    color: rgba(203, 213, 225, 0.82) !important;
+  }
+  .slot-play-sticker {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3.5px 7px;
+    border-radius: 99px;
+    background: linear-gradient(135deg, #fde047 0%, #f59e0b 100%);
+    color: #160d02;
+    font-size: 8.5px;
+    font-weight: 900;
+    letter-spacing: 0.4px;
+    border: 1px solid rgba(254, 249, 195, 0.85);
+    box-shadow: 0 2px 10px rgba(245, 158, 11, 0.55);
+    line-height: 1;
+    pointer-events: none;
+  }
+  #view-slots .all-slots-grid .slot-card-title {
+    font-size: 9.5px !important;
+  }
+  #view-slots .all-slots-grid .slot-card-prov {
+    font-size: 7.5px !important;
+  }
+  #view-slots .all-slots-grid .slot-play-sticker {
+    padding: 3px 5.5px;
+    font-size: 7.5px;
+  }
+
+  /* Promo swipe cards: button neatly on bottom-left */
+  .df-promo-swipe-sec {
+    margin: 14px 12px 0;
+  }
+  .df-promo-swipe-track {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .df-promo-swipe-track::-webkit-scrollbar { display: none; }
+  .df-promo-full-card {
+    flex: 0 0 82%;
+    scroll-snap-align: start;
+    min-height: 138px;
+    border-radius: 16px;
+    overflow: hidden;
+    position: relative;
+    border: 1.5px solid rgba(56, 189, 248, 0.45) !important;
+    background: #0b1428;
+    cursor: pointer;
+    display: flex;
+    align-items: flex-end;
+  }
+  .df-promo-full-card img.df-bg-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+  }
+  .df-promo-full-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(95deg, rgba(6, 11, 24, 0.94) 0%, rgba(6, 11, 24, 0.72) 56%, rgba(6, 11, 24, 0.16) 100%);
+    z-index: 1;
+  }
+  .df-promo-full-body {
+    position: relative;
+    z-index: 2;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    max-width: 78%;
+  }
+  .df-promo-full-body .df-eyebrow {
+    font-size: 9.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #fde68a;
+  }
+  .df-promo-full-body h3 {
+    font-family: 'Cinzel', serif;
+    font-size: 15px;
+    font-weight: 900;
+    color: #fff;
+    margin: 0;
+  }
+  .df-promo-full-body p {
+    font-size: 11px;
+    color: #cbd5e1;
+    margin: 0 0 6px;
+    line-height: 1.3;
+  }
+  .df-gold-mini-btn {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #160d02;
+    border: 1px solid rgba(254, 240, 138, 0.72);
+    border-radius: 9px;
+    padding: 6px 14px;
+    font-size: 11.5px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+</style>
+
+<script id="onexHomeBehaviorV29">
+(function() {
+  // ===== 1. CIRCULAR PEEK HERO SLIDER + AUTO-SCROLL + EDGE SWIPE =====
+  function getHeroCards() {
+    var tr = document.getElementById('heroTrack');
+    return tr ? Array.from(tr.querySelectorAll('.hero-v29-card')) : [];
+  }
+
+  function getActiveHeroIndex() {
+    var tr = document.getElementById('heroTrack');
+    var cards = getHeroCards();
+    if (!tr || !cards.length) return 0;
+    var center = tr.scrollLeft + tr.clientWidth / 2;
+    var bestIdx = 0;
+    var bestDist = Infinity;
+    cards.forEach(function(c, i) {
+      var cCenter = c.offsetLeft + c.offsetWidth / 2;
+      var d = Math.abs(center - cCenter);
+      if (d < bestDist) { bestDist = d; bestIdx = i; }
+    });
+    return bestIdx;
+  }
+
+  window.goToHeroSlide = function(index) {
+    var tr = document.getElementById('heroTrack');
+    var cards = getHeroCards();
+    var dots = document.querySelectorAll('#heroDots .hero-dot');
+    if (!tr || !cards.length) return;
+    var total = cards.length;
+    var target = ((index % total) + total) % total;
+    var card = cards[target];
+    var left = Math.max(0, card.offsetLeft - (tr.clientWidth - card.offsetWidth) / 2);
+    tr.scrollTo({ left: left, behavior: 'smooth' });
+    dots.forEach(function(d, i) { d.classList.toggle('active', i === target); });
+    window.resetHeroAutoSlide();
+  };
+
+  window.slideHero = function(dir) {
+    var cur = getActiveHeroIndex();
+    window.goToHeroSlide(cur + dir);
+  };
+
+  window.updateHeroDots = function() {
+    var idx = getActiveHeroIndex();
+    var dots = document.querySelectorAll('#heroDots .hero-dot');
+    dots.forEach(function(d, i) { d.classList.toggle('active', i === idx); });
+  };
+
+  var _v29HeroTimer = null;
+  window.resetHeroAutoSlide = function() {
+    clearInterval(_v29HeroTimer);
+    _v29HeroTimer = setInterval(function() {
+      var home = document.getElementById('view-home');
+      if (home && home.classList.contains('active')) {
+        window.slideHero(1);
+      }
+    }, 5200);
+  };
+
+  // Edge swipe wrap (swipe right on first slide -> wraps to last; swipe left on last -> wraps to first)
+  var trEl = document.getElementById('heroTrack');
+  if (trEl) {
+    var touchStartX = 0;
+    trEl.addEventListener('touchstart', function(e) {
+      touchStartX = e.touches && e.touches[0] ? e.touches[0].clientX : 0;
+    }, { passive: true });
+    trEl.addEventListener('touchend', function(e) {
+      var endX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : 0;
+      var dx = endX - touchStartX;
+      var cur = getActiveHeroIndex();
+      var total = getHeroCards().length;
+      if (cur === 0 && dx > 48) {
+        window.goToHeroSlide(total - 1);
+      } else if (cur === total - 1 && dx < -48) {
+        window.goToHeroSlide(0);
+      }
+    }, { passive: true });
+  }
+  window.resetHeroAutoSlide();
+
+  // ===== 2. SEPARATED WINS: SITE GAMES ONLY vs SLOTS & LIVE BIG WINS =====
+  var SITE_GAME_REGEX = /(бездна|гримуар|падение искры|плита пророчеств|весы бездны|башня теней|печать затмения|crash|miner|plinko|keno|dice|tower|coinflip)/i;
+
+  var SLOT_LIVE_POOL = [
+    { name: 'Gates of Olympus', type: 'SLOT', min: 1400, max: 18500 },
+    { name: 'Ice Fishing', type: 'LIVE', min: 2200, max: 24000 },
+    { name: 'Sweet Bonanza 1000', type: 'SLOT', min: 1800, max: 26000 },
+    { name: 'Crazy Time', type: 'LIVE', min: 3500, max: 42000 },
+    { name: 'Sugar Rush 1000', type: 'SLOT', min: 1600, max: 21500 },
+    { name: 'Lightning Roulette', type: 'LIVE', min: 2400, max: 31000 },
+    { name: 'Le Bandit', type: 'SLOT', min: 1500, max: 19400 },
+    { name: 'Monopoly Live', type: 'LIVE', min: 2900, max: 34000 },
+    { name: 'Zeus vs Hades', type: 'SLOT', min: 2100, max: 29500 },
+    { name: 'Big Bass Splash', type: 'SLOT', min: 1200, max: 14800 },
+    { name: 'Mega Wheel', type: 'LIVE', min: 1900, max: 22500 },
+    { name: 'Wanted Dead or a Wild', type: 'SLOT', min: 2600, max: 38000 }
+  ];
+
+  var slotBigSeq = 1;
+  function makeSlotBigWin() {
+    var pick = SLOT_LIVE_POOL[Math.floor(Math.random() * SLOT_LIVE_POOL.length)];
+    var amt = Math.round((pick.min + Math.random() * (pick.max - pick.min)) / 10) * 10;
+    return {
+      id: 'sbw_' + (slotBigSeq++) + '_' + Date.now(),
+      game_name: pick.name,
+      type: pick.type,
+      amount: amt
+    };
+  }
+
+  function buildSlotBigWinHTML(item, isNew) {
+    var isLive = item.type === 'LIVE';
+    var formattedAmt = Number(item.amount || 0).toLocaleString('ru-RU') + ' ₽';
+    return (
+      '<div class="win-card slot-big-win-card' + (isNew ? ' win-fly-in' : '') + '" data-win-id="' + item.id + '">' +
+        '<div class="sbw-top-row">' +
+          '<span class="sbw-type-pill ' + (isLive ? 'live' : 'slot') + '">' + (isLive ? 'LIVE' : 'СЛОТ') + '</span>' +
+          '<span class="sbw-amount-highlight">' + formattedAmt + '</span>' +
+        '</div>' +
+        '<div class="sbw-game-name">' + item.game_name + '</div>' +
+      '</div>'
+    );
+  }
+
+  function initSlotBigWinsRow() {
+    var row = document.getElementById('liveBigWinsRow');
+    if (!row) return;
+    var items = [];
+    for (var i = 0; i < 8; i++) items.push(makeSlotBigWin());
+    row.innerHTML = items.map(function(it) { return buildSlotBigWinHTML(it, false); }).join('');
+  }
+
+  // Override pushLiveWinItem so ONLY site-game wins go to #liveHighWinsRow (Последние выигрыши)
+  window.pushLiveWinItem = function(w, animate) {
+    if (!w || !w.id) return;
+    var gName = String(w.game_name || '');
+    if (!SITE_GAME_REGEX.test(gName)) return; // ignore slots/live in site-games recent wins
+    if (typeof LIVE_HIGH_WINS !== 'undefined') {
+      LIVE_HIGH_WINS.unshift(w);
+      if (LIVE_HIGH_WINS.length > 20) LIVE_HIGH_WINS.length = 20;
+    }
+    if (typeof prependWinCardToRow === 'function') {
+      prependWinCardToRow('liveHighWinsRow', w, true, 14);
+    }
+  };
+
+  window.renderFullLiveWinsRows = function() {
+    var rowSite = document.getElementById('liveHighWinsRow');
+    if (rowSite && typeof LIVE_RECENT_WINS !== 'undefined' && typeof buildWinCardHTML === 'function') {
+      var onlySite = LIVE_RECENT_WINS.filter(function(w) { return SITE_GAME_REGEX.test(String(w.game_name || '')); });
+      rowSite.innerHTML = onlySite.slice(0, 12).map(function(w) { return buildWinCardHTML(w, false, true); }).join('');
+    }
+    initSlotBigWinsRow();
+  };
+
+  // Initial render + gentle ticker for Slot/Live Big Wins
+  setTimeout(function() {
+    window.renderFullLiveWinsRows();
+    setInterval(function() {
+      var row = document.getElementById('liveBigWinsRow');
+      if (!row) return;
+      var it = makeSlotBigWin();
+      var tmp = document.createElement('div');
+      tmp.innerHTML = buildSlotBigWinHTML(it, true);
+      if (tmp.firstElementChild) {
+        row.insertBefore(tmp.firstElementChild, row.firstChild);
+        while (row.children.length > 14) row.removeChild(row.lastElementChild);
+      }
+    }, 6500);
+  }, 400);
+})();
+</script>
 
 </body>
 </html>
