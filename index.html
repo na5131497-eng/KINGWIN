@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#09080e">
-<title>ONEX — Dark Fаntasy Casinо</title>
+<title>ONEX — Dark Fantasy Casinо</title>
 <link rel="icon" type="image/png" href="/favicon.png?v=1">
 <link rel="shortcut icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/favicon.png?v=1">
@@ -13012,8 +13012,69 @@
       '</div>';
   }
 
-  window.loadHomePopularSlots = function() {
-    return loadHomeTrack('hzuraSlotsTrack', { category: 'SLOT', page: 1, limit: 20 }, 'Игры временно недоступны', 'loadHomePopularSlots');
+  var POPULAR_PRIORITY_QUERIES = [
+    'Gates of Olympus',
+    'Sweet Bonanza',
+    'Le Bandit',
+    'Sugar Rush 1000',
+    'Wanted Dead or a Wild',
+    'Zeus vs Hades'
+  ];
+
+  window.loadHomePopularSlots = async function() {
+    var el = document.getElementById('hzuraSlotsTrack');
+    if (!el) return;
+    el.innerHTML = buildSkeletonHtml(6);
+
+    try {
+      var baseReq = fetchGamesApi({ category: 'SLOT', page: 1, limit: 100 });
+      var prioReqs = POPULAR_PRIORITY_QUERIES.map(function(q) {
+        return fetchGamesApi({ category: 'SLOT', search: q, limit: 3 }).catch(function() { return null; });
+      });
+      var results = await Promise.all([baseReq].concat(prioReqs));
+      var baseRes = results[0];
+      var picked = [];
+      var seenIds = new Set();
+
+      for (var i = 1; i < results.length; i++) {
+        var r = results[i];
+        if (r && r.ok && Array.isArray(r.games) && r.games.length) {
+          var g = r.games[0];
+          if (g && g.id && !seenIds.has(g.id)) {
+            seenIds.add(g.id);
+            picked.push(g);
+          }
+        }
+      }
+
+      if (baseRes && baseRes.ok && Array.isArray(baseRes.games)) {
+        if (Array.isArray(baseRes.providers) && baseRes.providers.length && !catalogState.providers.length) {
+          catalogState.providers = baseRes.providers;
+          rebuildProviderMenu();
+        }
+        for (var j = 0; j < baseRes.games.length && picked.length < 12; j++) {
+          var bg = baseRes.games[j];
+          if (bg && bg.id && !seenIds.has(bg.id)) {
+            seenIds.add(bg.id);
+            picked.push(bg);
+          }
+        }
+      }
+
+      if (picked.length) {
+        renderGamesIntoContainer(el, picked.slice(0, 6), false);
+        var firstCard = el.querySelector('.slot-card-rich');
+        if (firstCard && !firstCard.querySelector('.slot-corner-tag')) {
+          var hot = document.createElement('span');
+          hot.className = 'slot-corner-tag hot';
+          hot.textContent = 'HOT';
+          firstCard.appendChild(hot);
+        }
+        return;
+      }
+    } catch (_) {}
+
+    return loadHomeTrack('hzuraSlotsTrack', { category: 'SLOT', page: 1, limit: 6 }, 'Игры временно недоступны', 'loadHomePopularSlots');
   };
   window.loadHomeNovinkiSlots = function() {
     return loadHomeTrack('novinkiSlotsTrack', { category: 'SLOT', page: 2, limit: 20 }, 'Новинки временно недоступны', 'loadHomeNovinkiSlots');
@@ -13623,6 +13684,171 @@
   }, 2500);
 })();
 </script>
+
+
+<style id="onexFinalPolishAndAdaptV16">
+  /* ===== ORNATE GOLD-ACCENT BORDERS IN NATIVE ONEX STYLE ===== */
+  .wallet-pill {
+    border: 1.5px solid rgba(229, 184, 92, 0.72) !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.58), 0 0 14px rgba(229, 184, 92, 0.22), inset 0 1px 0 rgba(254, 240, 138, 0.28) !important;
+  }
+  .section-box,
+  .hero-card,
+  .tourn-full-card,
+  .prof-header-card,
+  .prof-card,
+  .prof-bonus-hero-card,
+  .bonus-hero-box,
+  .altar-banner,
+  .onex-wheel-promo,
+  .onex-finale-banner {
+    border: 1.5px solid rgba(229, 184, 92, 0.44) !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.66), 0 0 18px rgba(56, 189, 248, 0.12), inset 0 1px 0 rgba(255, 232, 175, 0.2) !important;
+  }
+  .onex-sec-tab {
+    border-top: 1.5px solid rgba(229, 184, 92, 0.52) !important;
+    border-left: 1.5px solid rgba(229, 184, 92, 0.52) !important;
+    border-right: 1.5px solid rgba(229, 184, 92, 0.52) !important;
+    color: #fde68a !important;
+  }
+  .slot-card-rich,
+  .game-card.onex-orig-card {
+    border: 1.5px solid rgba(229, 184, 92, 0.56) !important;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.7), inset 0 0 14px rgba(229, 184, 92, 0.14) !important;
+  }
+  .slot-card-rich:hover,
+  .game-card.onex-orig-card:hover {
+    border-color: #ffd982 !important;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.82), 0 0 18px rgba(229, 184, 92, 0.34) !important;
+  }
+
+  /* ===== POPULAR SLOTS: 3x2 GRID ON MOBILE/TABLET, 6-COL ROW ON PC ===== */
+  #hzuraSlotsTrack {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    padding: 4px 12px 10px !important;
+    overflow: visible !important;
+  }
+  #hzuraSlotsTrack .slot-card-rich,
+  #hzuraSlotsTrack .slot-card-skeleton {
+    flex: unset !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    aspect-ratio: 3 / 4 !important;
+  }
+
+  /* ===== SLOTS TAB POLISH ===== */
+  #view-slots .onex-search-input {
+    border: 1.5px solid rgba(229, 184, 92, 0.45) !important;
+    background: rgba(11, 16, 32, 0.92) !important;
+  }
+  #view-slots .onex-search-input:focus {
+    border-color: #ffd982 !important;
+    box-shadow: 0 0 14px rgba(229, 184, 92, 0.24) !important;
+  }
+  #view-slots .onex-cat-tab.active {
+    border-color: #e5b85c !important;
+    color: #fde68a !important;
+    background: linear-gradient(135deg, rgba(229, 184, 92, 0.22), rgba(56, 189, 248, 0.16)) !important;
+  }
+
+  /* ===== TOURNAMENTS TAB POLISH ===== */
+  .tourn-segment-wrap {
+    border: 1.5px solid rgba(229, 184, 92, 0.42) !important;
+  }
+  .tourn-seg-btn.active {
+    border: 1px solid rgba(229, 184, 92, 0.65) !important;
+    background: linear-gradient(135deg, rgba(229, 184, 92, 0.24), rgba(28, 22, 46, 0.94)) !important;
+    color: #ffd982 !important;
+  }
+  .tourn-lb-row.p1 {
+    border: 1.5px solid rgba(250, 204, 21, 0.7) !important;
+  }
+  .tourn-lb-row.p2 {
+    border: 1.5px solid rgba(203, 213, 225, 0.55) !important;
+  }
+  .tourn-lb-row.p3 {
+    border: 1.5px solid rgba(217, 119, 6, 0.6) !important;
+  }
+
+  /* ===== ALTAR 5-PILLAR ROW POLISH ===== */
+  .altar-pillars-stage {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+    padding: 16px 6px 10px !important;
+    border: 1.5px solid rgba(229, 184, 92, 0.42) !important;
+  }
+  .altar-rune-orb {
+    width: 46px !important;
+    height: 46px !important;
+  }
+  @media (min-width: 520px) {
+    .altar-rune-orb {
+      width: 56px !important;
+      height: 56px !important;
+    }
+  }
+
+  /* ===== PROFILE TAB POLISH ===== */
+  .prof-avatar-img {
+    border: 2px solid #ffd982 !important;
+    box-shadow: 0 0 18px rgba(229, 184, 92, 0.42) !important;
+  }
+  .prof-bal-val {
+    font-size: 28px !important;
+  }
+  .prof-subtab.active {
+    color: #ffd982 !important;
+  }
+  .prof-subtab.active::after {
+    background: linear-gradient(90deg, #ffd982, #38bdf8) !important;
+  }
+
+  /* ===== BOTTOM HOTBAR GOLD-TRIMMED ACTIVE STATE ===== */
+  .bottom-hotbar {
+    border-top: 1.5px solid rgba(229, 184, 92, 0.52) !important;
+  }
+  .bottom-hotbar .nav-tab.active {
+    border: 1px solid rgba(229, 184, 92, 0.62) !important;
+    color: #ffd982 !important;
+  }
+
+  /* ===== TABLET (600px - 1180px) FULL ADAPTATION ===== */
+  @media (min-width: 600px) and (max-width: 1180px) {
+    #hzuraSlotsTrack {
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      gap: 12px !important;
+    }
+    .all-slots-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+  }
+
+  /* ===== PC (>= 1181px) FULL WIDESCREEN ADAPTATION ===== */
+  @media (min-width: 1181px) {
+    #hzuraSlotsTrack {
+      grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+      gap: 14px !important;
+      padding: 6px 14px 12px !important;
+    }
+    .all-slots-grid {
+      grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+      gap: 14px !important;
+    }
+    #view-home .onex-orig-card {
+      flex: 0 0 205px !important;
+    }
+    .side-drawer {
+      border-right: 1.5px solid rgba(229, 184, 92, 0.42) !important;
+    }
+    .sd-nav-item.active,
+    .sd-nav-item:hover {
+      border-color: rgba(229, 184, 92, 0.72) !important;
+    }
+  }
+</style>
 
 </body>
 </html>
