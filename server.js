@@ -124,7 +124,7 @@ const UNIFIED_GAME_BRIDGE_SCRIPT = `<script>
         }
         st.loggedIn = true;
         localStorage.setItem('onex_state_v3', JSON.stringify(st));
-        localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Number(st.realBalance || 0))));
+        localStorage.setItem('eclipse_grimoire_balance', String(Math.max(0, Number(st.realBalance || 0) + Number(st.bonusBalance || 0))));
       } else {
         var tok = readUnifiedToken();
         if (tok) {
@@ -1176,17 +1176,25 @@ async function spendUserBalance(userId, amount) {
   if (!Number.isFinite(amt) || amt <= 0) {
     return { ok: false, error: 'Некорректная сумма' };
   }
-  // Бонусным балансом играть нельзя: ставки списываются ТОЛЬКО с real_balance
+  // Для игр на сайте ONEX: сначала списывается real_balance, при нехватке — bonus_balance
   const updatedRows = await sql`
     UPDATE users
-    SET real_balance = ROUND((real_balance - ${amt})::numeric, 2)
+    SET
+      real_balance = CASE
+        WHEN real_balance >= ${amt} THEN ROUND((real_balance - ${amt})::numeric, 2)
+        ELSE 0
+      END,
+      bonus_balance = CASE
+        WHEN real_balance >= ${amt} THEN bonus_balance
+        ELSE GREATEST(0, ROUND((bonus_balance - (${amt} - real_balance))::numeric, 2))
+      END
     WHERE id = ${Number(userId)}
       AND COALESCE(is_banned, 0) = 0
-      AND real_balance >= ${amt}
+      AND (real_balance + bonus_balance) >= ${amt}
     RETURNING *
   `;
   if (!updatedRows || updatedRows.length === 0) {
-    return { ok: false, error: 'Недостаточно средств на реальном балансе (бонусным балансом играть нельзя)' };
+    return { ok: false, error: 'Недостаточно средств' };
   }
   const wRes = await addWagerProgress(userId, amt);
   return { ok: true, user: (wRes && wRes.user) ? wRes.user : updatedRows[0] };
@@ -7665,6 +7673,9 @@ function extractHzuraLaunchUrl(data) {
   return "";
 }
 
+const hzuraLaunchCache = new Map(); // key -> { url, mode, exp }
+const HZURA_LAUNCH_CACHE_TTL_MS = 25000;
+
 app.post('/api/hzura/launch', requireUser, async (req, res) => {
   try {
     if (!HZURA_API_KEY) {
@@ -7677,17 +7688,23 @@ app.post('/api/hzura/launch', requireUser, async (req, res) => {
 
     const mode = (isTestUser(req.user) || (req.body && req.body.mode === "demo")) ? "demo" : "real";
     const device = req.body && req.body.device === "mobile" ? "mobile" : "desktop";
+    const cacheKey = `${req.user.id}:${gameId}:${device}:${mode}`;
+    const cached = hzuraLaunchCache.get(cacheKey);
+    if (cached && Date.now() < cached.exp && cached.url) {
+      return res.json({ ok: true, url: cached.url, mode: cached.mode, cached: true });
+    }
 
-    const tryLaunchWithCurrency = async (curr) => {
+    const tryLaunchWithCurrency = async (curr, timeoutMs) => {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), HZURA_LAUNCH_TIMEOUT_MS);
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
         const resp = await fetch(`${HZURA_BASE_URL}/api/v1/casino/games/${encodeURIComponent(gameId)}/launch`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${HZURA_API_KEY}`,
             "Content-Type": "application/json",
-            Accept: "application/json"
+            Accept: "application/json",
+            Connection: "keep-alive"
           },
           body: JSON.stringify({
             player_id: `u_${req.user.id}`,
@@ -7700,25 +7717,41 @@ app.post('/api/hzura/launch', requireUser, async (req, res) => {
           signal: ctrl.signal
         });
         const json = await resp.json().catch(() => null);
-        return { resp, json };
+        return { resp, json, err: null };
+      } catch (err) {
+        return { resp: null, json: null, err };
       } finally {
         clearTimeout(timer);
       }
     };
 
-    let { resp: r, json: data } = await tryLaunchWithCurrency(HZURA_CURRENCY);
+    // Attempt 1 (fast 9s) + automatic retry on timeout/5xx
+    let attempt = await tryLaunchWithCurrency(HZURA_CURRENCY, 9000);
+    if (attempt.err || (attempt.resp && attempt.resp.status >= 500)) {
+      attempt = await tryLaunchWithCurrency(HZURA_CURRENCY, 14000);
+    }
+
+    let r = attempt.resp;
+    let data = attempt.json;
     let launchUrl = extractHzuraLaunchUrl(data);
 
-    if ((!r.ok || !launchUrl) && HZURA_CURRENCY === "RUB" && data && data.error === "unsupported_currency") {
-      ({ resp: r, json: data } = await tryLaunchWithCurrency("USD"));
+    // Fallback currency RUB -> USD if provider rejects RUB
+    if ((!r || !r.ok || !launchUrl) && HZURA_CURRENCY === "RUB" && data && (data.error === "unsupported_currency" || /currency/i.test(String(data.message || "")))) {
+      const fb = await tryLaunchWithCurrency("USD", 10000);
+      r = fb.resp;
+      data = fb.json;
       launchUrl = extractHzuraLaunchUrl(data);
     }
 
-    if (!r.ok || !launchUrl) {
-      console.error("[HZURA launch]", r.status, data);
-      const msg = (data && (data.message || data.error)) || "Провайдер не вернул ссылку на игру. Попробуйте другой слот.";
-      return res.status(r.status >= 400 ? r.status : 502).json({ ok: false, error: msg });
+    if (!r || !r.ok || !launchUrl) {
+      const status = r ? r.status : 504;
+      console.error("[HZURA launch]", status, data || (attempt.err && attempt.err.message));
+      const msg = (data && (data.message || data.error)) || (attempt.err ? "Провайдер не ответил вовремя. Попробуйте ещё раз." : "Провайдер не вернул ссылку на игру. Попробуйте другой слот.");
+      return res.status(status >= 400 ? status : 502).json({ ok: false, error: msg });
     }
+
+    hzuraLaunchCache.set(cacheKey, { url: launchUrl, mode, exp: Date.now() + HZURA_LAUNCH_CACHE_TTL_MS });
+    if (hzuraLaunchCache.size > 500) hzuraLaunchCache.clear();
 
     return res.json({ ok: true, url: launchUrl, mode });
   } catch (err) {
@@ -7860,14 +7893,19 @@ app.post('/api/hzura/callback', async (req, res) => {
       }
       let nextUser = u;
       if (amtRub > 0) {
-        if (Number(u.real_balance || 0) < amtRub) {
+        const updDebit = await sql`
+          UPDATE users
+          SET real_balance = ROUND((real_balance - ${amtRub})::numeric, 2)
+          WHERE id = ${userId}
+            AND COALESCE(is_banned, 0) = 0
+            AND real_balance >= ${amtRub}
+          RETURNING *
+        `;
+        if (!updDebit || updDebit.length === 0) {
           return res.status(409).json({ error: 'insufficient_balance', message: 'Bonus balance cannot be used in slots/live; real balance is too low' });
         }
-        const spent = await spendUserBalance(userId, amtRub);
-        if (!spent.ok) {
-          return res.status(409).json({ error: 'insufficient_balance', message: 'Balance is too low' });
-        }
-        nextUser = spent.user;
+        const wRes = await addWagerProgress(userId, amtRub);
+        nextUser = (wRes && wRes.user) ? wRes.user : updDebit[0];
       }
       const balStr = getTotalBalStr(nextUser);
       await sql`
