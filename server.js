@@ -2388,6 +2388,60 @@ function parseTxCreatedMs(row) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+
+async function releaseDepositBonusAndPromo(sqlConn, txRow) {
+  if (!sqlConn || !txRow || !txRow.user_id) return { restoredBonusId: '', restoredPromo: '' };
+  const uid = Number(txRow.user_id);
+  const det = parseDetailsObjSafe(txRow.details);
+  const bonusId = String(det.bonusId || '').trim();
+  const promoCode = String(det.promo || '').trim().toUpperCase();
+  if (!bonusId && !promoCode) return { restoredBonusId: '', restoredPromo: '' };
+
+  try {
+    const uRows = await sqlConn`SELECT used_bonuses, used_promos FROM users WHERE id = ${uid} LIMIT 1`;
+    if (uRows[0]) {
+      let usedBonuses = parseJsonArr(uRows[0].used_bonuses);
+      let usedPromos = parseJsonArr(uRows[0].used_promos);
+      let changed = false;
+
+      if (bonusId && usedBonuses.includes(bonusId)) {
+        usedBonuses = usedBonuses.filter(x => x !== bonusId);
+        changed = true;
+      }
+      if (promoCode && usedPromos.includes(promoCode)) {
+        usedPromos = usedPromos.filter(x => x !== promoCode);
+        changed = true;
+      }
+      if (changed) {
+        await sqlConn`
+          UPDATE users
+          SET used_bonuses = ${JSON.stringify(usedBonuses)},
+              used_promos = ${JSON.stringify(usedPromos)}
+          WHERE id = ${uid}
+        `;
+      }
+    }
+
+    if (promoCode) {
+      const del = await sqlConn`
+        DELETE FROM promo_redemptions
+        WHERE user_id = ${uid} AND UPPER(code) = ${promoCode} AND promo_type = 'deposit_pct'
+        RETURNING code
+      `.catch(() => []);
+      if (del && del.length > 0) {
+        await sqlConn`
+          UPDATE promocodes
+          SET used_count = GREATEST(0, used_count - 1)
+          WHERE UPPER(code) = ${promoCode}
+        `.catch(() => {});
+      }
+    }
+  } catch (e) {
+    console.error('[releaseDepositBonusAndPromo] error:', e && e.message);
+  }
+  return { restoredBonusId: bonusId, restoredPromo: promoCode };
+}
+
 async function checkDepositAntiSpam(sqlConn, { userId, ip, amount, method, orderId }) {
   const uid = Number(userId || 0);
   const numAmount = Number(amount || 0);
@@ -2456,7 +2510,14 @@ async function checkDepositAntiSpam(sqlConn, { userId, ip, amount, method, order
 
   if (expiredIds.length > 0) {
     for (const eid of expiredIds) {
-      await sqlConn`UPDATE transactions_log SET status = 'cancelled' WHERE id = ${eid} AND status = 'pending'`.catch(() => {});
+      const cancelledExp = await sqlConn`
+        UPDATE transactions_log SET status = 'cancelled'
+        WHERE id = ${eid} AND status = 'pending'
+        RETURNING id, user_id, details
+      `.catch(() => []);
+      if (cancelledExp && cancelledExp[0]) {
+        await releaseDepositBonusAndPromo(sqlConn, cancelledExp[0]);
+      }
     }
   }
 
@@ -4157,7 +4218,8 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
         await sql`UPDATE users SET real_balance = real_balance + ${Number(tx.amount)} WHERE id = ${Number(tx.user_id)}`;
         await pushUserNotification(Number(tx.user_id), 'Вывод отклонён', `${Number(tx.amount).toFixed(2)} возвращены на основной баланс.`);
       } else if (tx.type === 'deposit') {
-        await pushUserNotification(Number(tx.user_id), 'Пополнение отклонено', `Заявка #${tx.id} на ${Number(tx.amount).toFixed(2)} отклонена.`);
+        await releaseDepositBonusAndPromo(sql, tx);
+        await pushUserNotification(Number(tx.user_id), 'Пополнение отклонено', `Заявка #${tx.id} на ${Number(tx.amount).toFixed(2)} отклонена. Если был выбран бонус или промокод — он возвращён.`);
       }
       await sql`UPDATE transactions_log SET status = 'rejected' WHERE id = ${Number(txId)}`;
     }
@@ -7187,16 +7249,30 @@ app.post('/api/payments/cancel', requireUser, async (req, res) => {
     const rawOrderId = String((req.body && (req.body.orderId || req.body.order_id)) || '').replace(/^DEP-/i, '').trim();
     const numericId = parseInt(rawOrderId, 10);
     let cancelled = [];
+    const restoredBonusIds = [];
+    const restoredPromos = [];
     if (rawOrderId) {
       cancelled = await sql`
         UPDATE transactions_log
         SET status = 'cancelled'
         WHERE user_id = ${req.user.id} AND type = 'deposit' AND status = 'pending'
           AND (details LIKE ${'%' + rawOrderId + '%'} ${Number.isFinite(numericId) ? sql`OR id = ${numericId}` : sql``})
-        RETURNING id
+        RETURNING id, user_id, details
       `.catch(() => []);
+      for (const row of cancelled) {
+        const rel = await releaseDepositBonusAndPromo(sql, row);
+        if (rel.restoredBonusId) restoredBonusIds.push(rel.restoredBonusId);
+        if (rel.restoredPromo) restoredPromos.push(rel.restoredPromo);
+      }
     }
-    res.json({ ok: true, cancelledCount: cancelled.length });
+    const uRows = await sql`SELECT * FROM users WHERE id = ${req.user.id} LIMIT 1`.catch(() => []);
+    res.json({
+      ok: true,
+      cancelledCount: cancelled.length,
+      restoredBonusIds,
+      restoredPromos,
+      user: uRows[0] ? formatUserPayload(uRows[0]) : undefined
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка отмены платежа' });
   }
