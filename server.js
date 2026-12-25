@@ -2240,7 +2240,6 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
     if (cbAmount <= 0) {
       return res.status(400).json({ ok: false, error: 'У вас пока нет накопленного чистого проигрыша для кэшбэка' });
     }
-    const wagerAdd = +(cbAmount * 20).toFixed(2);
     await sql`
       INSERT INTO cashback_claimed_weeks (user_id, week_key, amount, claimed_at)
       VALUES (${req.user.id}, ${wk}, ${cbAmount}, ${nowFormatted()})
@@ -2248,12 +2247,11 @@ app.post('/api/cashback/claim', requireUser, async (req, res) => {
     `;
     const updatedRows = await sql`
       UPDATE users
-      SET bonus_balance = bonus_balance + ${cbAmount},
-          wager_required = wager_required + ${wagerAdd},
+      SET real_balance = ROUND((real_balance + ${cbAmount})::numeric, 2),
           last_cashback_date = ${todayMsk}
       WHERE id = ${req.user.id} RETURNING *
     `;
-    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ начислены на бонусный баланс (вейджер x20; при отыгрыше ×2 на реальный баланс).`);
+    await pushUserNotification(req.user.id, 'Кэшбэк получен', `+${cbAmount.toFixed(2)} ₽ зачислены на реальный баланс без отыгрыша.`);
     res.json({ ok: true, amount: cbAmount, netLoss: info.netLoss, rankPct: info.rankPct, user: formatUserPayload(updatedRows[0]) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка начисления кэшбэка' });
@@ -8150,16 +8148,14 @@ app.post('/api/admin/cashback-credit', requireAdmin, async (req, res) => {
     if (!uid || !Number.isFinite(amount) || amount <= 0) {
       return res.status(400).json({ ok: false, error: 'Укажите userId и положительную amount' });
     }
-    const wagerAdd = +(amount * 20).toFixed(2);
     const rows = await sql`
       UPDATE users
-      SET bonus_balance = ROUND((bonus_balance + ${amount})::numeric, 2),
-          wager_required = ROUND((wager_required + ${wagerAdd})::numeric, 2)
+      SET real_balance = ROUND((real_balance + ${amount})::numeric, 2)
       WHERE id = ${uid} RETURNING *
     `;
     if (!rows[0]) return res.status(404).json({ ok: false, error: 'Игрок не найден' });
-    await pushUserNotification(uid, 'Кэшбэк зачислен', `+${amount.toFixed(2)} ₽ на бонусный баланс (вейджер x20; при отыгрыше ×2 на реальный).`);
-    res.json({ ok: true, amount, wagerRequiredAdd: wagerAdd, user: formatUserPayload(rows[0], false) });
+    await pushUserNotification(uid, 'Кэшбэк зачислен', `+${amount.toFixed(2)} ₽ зачислены на реальный баланс без отыгрыша.`);
+    res.json({ ok: true, amount, wagerRequiredAdd: 0, user: formatUserPayload(rows[0], false) });
   } catch (err) {
     res.status(500).json({ ok: false, error: 'Ошибка начисления кэшбэка' });
   }
