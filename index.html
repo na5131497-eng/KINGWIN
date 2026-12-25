@@ -8403,15 +8403,18 @@
     const m = getMethodById(depState.methodId);
     const base = Math.max(Number(m.min || 100), Number(depState.amount || 0));
     if (m.unit === '$') return +base.toFixed(2);
-    const off = Number(depState.uniqueOffset || 11);
-    return (base % 10 === 0) ? (base + off) : base;
+    const off = Number(depState.uniqueOffset || 8);
+    return (base % 10 === 0) ? (base + off) : Math.floor(base);
   }
 
   function getFinalPayAmount() {
     const m = getMethodById(depState.methodId);
     const base = Math.max(0, Number(depState.amount || 0));
     if (base <= 0) return 0;
-    return m.unit === '$' ? +base.toFixed(2) : Math.floor(base);
+    if (m.unit === '$') return +base.toFixed(2);
+    const floored = Math.floor(base);
+    const off = Number(depState.uniqueOffset || 8);
+    return (floored % 10 === 0) ? (floored + off) : floored;
   }
 
   function applySuggestedDepAmount() {
@@ -8670,7 +8673,7 @@
       const sugAmt = getSuggestedPayAmount();
       const sugEl = document.getElementById('depSuggestVal');
       const btnEl = document.getElementById('depGoPayBtn');
-      if (sugEl) sugEl.textContent = sugAmt + ' ' + m.unit;
+      if (sugEl) sugEl.textContent = payAmt + ' ' + m.unit;
       if (btnEl) btnEl.textContent = 'Пополнить ' + payAmt + ' ' + m.unit;
     }
   }
@@ -8902,8 +8905,8 @@
     const bonusRub = calcDepBonus(equivRub);
     const quickTop4 = isUsd
       ? [2, 5, 10, 25]
-      : [Math.max(m.min + 11, 161), 511, 1011, 2511];
-    const quickWide = isUsd ? 50 : 5011;
+      : [m.min, 500, 1000, 2500];
+    const quickWide = isUsd ? 50 : 5000;
 
     return `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
@@ -8937,6 +8940,7 @@
                   <strong>${b.title}</strong>
                   <span>${b.short}</span>
                 </div>
+                ${Number(b.percent || 0) > 0 ? `<div class="dep-bonus-pct-card">+${b.percent}%</div>` : ''}
                 ${isSel ? '<span class="dep-selected-pill dep-sel-br">Выбран</span>' : ''}
               </div>
             `;
@@ -8956,7 +8960,7 @@
           ${!isUsd ? `
             <div class="amount-pay-badge" style="cursor:pointer;" onclick="applySuggestedDepAmount()" title="Нажмите, чтобы подставить сумму с хвостиком для быстрого зачисления">
               <span>Внести</span>
-              <strong id="depSuggestVal">${sugAmt} ${m.unit}</strong>
+              <strong id="depSuggestVal">${payAmt} ${m.unit}</strong>
             </div>
           ` : ''}
         </div>
@@ -16516,6 +16520,25 @@
     border-color: rgba(148, 163, 184, 0.35) !important;
     box-shadow: none !important;
   }
+  .dep-bonus-pct-card {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 3;
+    min-width: 58px;
+    padding: 5px 10px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #fde047 0%, #f59e0b 55%, #d97706 100%);
+    border: 1.5px solid rgba(255, 251, 235, 0.9);
+    color: #160c02;
+    font-family: 'Cinzel', 'Inter', sans-serif;
+    font-size: 14px;
+    font-weight: 900;
+    text-align: center;
+    letter-spacing: 0.3px;
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+    pointer-events: none;
+  }
   .dep-sel-br {
     position: absolute !important;
     right: 10px !important;
@@ -16769,7 +16792,7 @@
     } catch (_) {}
   }
 
-  // ===== 3 PAYMENT SUCCESS POPUP + AUTO-CHECK PENDING ORDERS ON RETURN =====
+  // ===== 3. PAYMENT SUCCESS POPUP + AUTO-CHECK PENDING ORDERS ON RETURN =====
   window.showPaySuccessModal = function(amount, orderId) {
     var ov = document.getElementById('paySuccessOverlay');
     var amtEl = document.getElementById('paySuccessAmountText');
