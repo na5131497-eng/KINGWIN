@@ -279,7 +279,7 @@
         <button class="tab-btn" data-tab="bets" onclick="switchTab('bets')">Все ставки</button>
         <button class="tab-btn" data-tab="promos" onclick="switchTab('promos')">Промокоды</button>
         <button class="tab-btn" data-tab="slot" onclick="switchTab('slot')">Слот / RTP</button>
-        <button class="tab-btn" data-tab="issue" onclick="switchTab('issue')">Выдача</button>
+        <button class="tab-btn" data-tab="issue" onclick="switchTab('issue')">Выдача / Списание</button>
         <button class="tab-btn" data-tab="chat" onclick="switchTab('chat')">Чат и муты</button>
         <button class="tab-btn" data-tab="tournaments" onclick="switchTab('tournaments')">Турниры</button>
         <button class="tab-btn" data-tab="wins" onclick="switchTab('wins')">Выигрыши</button>
@@ -532,12 +532,17 @@
             <h3>Начислить / списать игроку</h3>
             <div class="row">
               <div class="field-col"><label>ID игрока</label><input id="issueUserId" type="number" placeholder="12" /></div>
-              <div class="field-col"><label>Реал Δ (₽)</label><input id="issueRealDelta" type="number" value="0" /></div>
-              <div class="field-col"><label>Бонус Δ (₽)</label><input id="issueBonusDelta" type="number" value="0" /></div>
-              <div class="field-col"><label>Осколки Δ</label><input id="issueSpinsDelta" type="number" value="0" /></div>
-              <div class="field-col"><label>Ключи Δ</label><input id="issueKeysDelta" type="number" value="0" /></div>
+              <div class="field-col"><label>Реал (₽)</label><input id="issueRealDelta" type="number" step="0.01" min="0" value="0" /></div>
+              <div class="field-col"><label>Бонус (₽)</label><input id="issueBonusDelta" type="number" step="0.01" min="0" value="0" /></div>
+              <div class="field-col"><label>Осколки</label><input id="issueSpinsDelta" type="number" min="0" value="0" /></div>
+              <div class="field-col"><label>Ключи</label><input id="issueKeysDelta" type="number" min="0" value="0" /></div>
             </div>
-            <button type="button" class="btn btn-primary" onclick="issueBalance()">Применить</button>
+            <div class="row" style="margin-bottom:0;">
+              <button type="button" class="btn btn-ok" onclick="issueBalance('add')">+ Начислить</button>
+              <button type="button" class="btn btn-err" onclick="issueBalance('sub')">− Списать</button>
+              <button type="button" class="btn btn-sm btn-err" onclick="zeroIssueBalance('real')">Обнулить реал</button>
+              <button type="button" class="btn btn-sm btn-err" onclick="zeroIssueBalance('bonus')">Обнулить бонус</button>
+            </div>
           </div>
           <div class="card">
             <h3>Персональное предложение</h3>
@@ -1029,6 +1034,14 @@
           '<div class="card" style="margin:0;padding:12px;background:var(--panel-2);"><div class="stat-label">Итог игрока (P&L)</div><div class="stat-val ' + (net >= 0 ? 'pos' : 'neg') + '" style="font-size:18px;">' + (net >= 0 ? '+' : '') + fmtRub(net) + '</div><div class="muted">Осколки: ' + p.spins + ' • Ключи: ' + p.purchasedChestKeys + '</div></div>' +
         '</div>' +
         '<div class="card" style="background:var(--panel-3);padding:12px;">' +
+          '<div class="row" style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--sub);">' +
+            '<div class="field-col"><label>Сумма (₽)</label><input id="pmDeltaAmt" type="number" step="0.01" min="0" placeholder="500" style="width:120px;" /></div>' +
+            '<div class="field-col"><label>Счёт</label><select id="pmDeltaTarget"><option value="real">Реальный</option><option value="bonus">Бонусный</option></select></div>' +
+            '<button type="button" class="btn btn-ok" style="align-self:flex-end;" onclick="quickPlayerDelta(' + p.id + ', 'add')">+ Начислить</button>' +
+            '<button type="button" class="btn btn-err" style="align-self:flex-end;" onclick="quickPlayerDelta(' + p.id + ', 'sub')">− Списать</button>' +
+            '<button type="button" class="btn btn-sm btn-err" style="align-self:flex-end;" onclick="quickPlayerZero(' + p.id + ', 'real')">Обнулить реал</button>' +
+            '<button type="button" class="btn btn-sm btn-err" style="align-self:flex-end;" onclick="quickPlayerZero(' + p.id + ', 'bonus')">Обнулить бонус</button>' +
+          '</div>' +
           '<div class="row" style="margin-bottom:8px;">' +
             '<div class="field-col"><label>Установить Реал (₽)</label><input id="pmSetReal" type="number" step="0.01" value="' + Number(p.realBalance).toFixed(2) + '" /></div>' +
             '<div class="field-col"><label>Бонус (₽)</label><input id="pmSetBonus" type="number" step="0.01" value="' + Number(p.bonusBalance).toFixed(2) + '" /></div>' +
@@ -1382,17 +1395,55 @@
       refreshAll();
     }
 
-    async function issueBalance() {
+    async function issueBalance(mode) {
+      const uid = Number(document.getElementById('issueUserId').value || 0);
+      if (!uid) return showToast('Укажите ID игрока', 'error');
+      const sign = mode === 'sub' ? -1 : 1;
       const body = {
-        userId: Number(document.getElementById('issueUserId').value || 0),
-        realDelta: Number(document.getElementById('issueRealDelta').value || 0),
-        bonusDelta: Number(document.getElementById('issueBonusDelta').value || 0),
-        spinsDelta: Number(document.getElementById('issueSpinsDelta').value || 0),
-        keysDelta: Number(document.getElementById('issueKeysDelta').value || 0)
+        userId: uid,
+        realDelta: sign * Math.abs(Number(document.getElementById('issueRealDelta').value || 0)),
+        bonusDelta: sign * Math.abs(Number(document.getElementById('issueBonusDelta').value || 0)),
+        spinsDelta: sign * Math.abs(parseInt(document.getElementById('issueSpinsDelta').value || 0, 10)),
+        keysDelta: sign * Math.abs(parseInt(document.getElementById('issueKeysDelta').value || 0, 10))
       };
+      if (!body.realDelta && !body.bonusDelta && !body.spinsDelta && !body.keysDelta) {
+        return showToast('Укажите сумму или количество больше 0', 'error');
+      }
       const { ok, data } = await api('/api/admin/balance', { method: 'POST', body });
       if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
-      showToast('Начислено игроку #' + body.userId, 'success');
+      showToast((mode === 'sub' ? 'Списано у игрока #' : 'Начислено игроку #') + uid, 'success');
+      refreshAll();
+    }
+
+    async function zeroIssueBalance(target) {
+      const uid = Number(document.getElementById('issueUserId').value || 0);
+      if (!uid) return showToast('Укажите ID игрока', 'error');
+      const payload = target === 'bonus' ? { userId: uid, setBonus: 0, setWagerRequired: 0 } : { userId: uid, setReal: 0 };
+      const { ok, data } = await api('/api/admin/player-update', { method: 'POST', body: payload });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast((target === 'bonus' ? 'Бонусный баланс обнулён' : 'Реальный баланс обнулён') + ' (#' + uid + ')', 'success');
+      refreshAll();
+    }
+
+    async function quickPlayerDelta(uid, mode) {
+      const amt = Math.abs(Number(document.getElementById('pmDeltaAmt').value || 0));
+      if (!amt) return showToast('Введите сумму больше 0', 'error');
+      const target = document.getElementById('pmDeltaTarget').value;
+      const delta = mode === 'sub' ? -amt : amt;
+      const body = { userId: uid, realDelta: target === 'real' ? delta : 0, bonusDelta: target === 'bonus' ? delta : 0 };
+      const { ok, data } = await api('/api/admin/balance', { method: 'POST', body });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast((mode === 'sub' ? 'Списано ' : 'Начислено ') + fmtRub(amt), 'success');
+      await openPlayerModal(uid);
+      refreshAll();
+    }
+
+    async function quickPlayerZero(uid, target) {
+      const payload = target === 'bonus' ? { userId: uid, setBonus: 0, setWagerRequired: 0 } : { userId: uid, setReal: 0 };
+      const { ok, data } = await api('/api/admin/player-update', { method: 'POST', body: payload });
+      if (!ok || !data || !data.ok) return showToast((data && data.error) || 'Ошибка', 'error');
+      showToast(target === 'bonus' ? 'Бонусный баланс обнулён' : 'Реальный баланс обнулён', 'success');
+      await openPlayerModal(uid);
       refreshAll();
     }
     async function sendUserOffer() {
