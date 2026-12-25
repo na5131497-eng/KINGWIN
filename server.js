@@ -1536,13 +1536,12 @@ app.post('/api/auth/verify-register', async (req, res) => {
     }
 
     const clientIp = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
-    const ipRows = await sql`SELECT COUNT(*)::int AS cnt FROM users WHERE reg_ip = ${clientIp}`;
-    if (ipRows[0] && Number(ipRows[0].cnt || 0) >= 3) {
-      return res.status(429).json({ ok: false, error: 'На один IP-адрес разрешено не более 3 аккаунтов' });
-    }
 
     const token = genToken();
-    const cleanRef = rec.refId ? resolvePublicIdToUserId(rec.refId) : null;
+    let cleanRef = rec.refId ? resolvePublicIdToUserId(rec.refId) : null;
+    if (cleanRef && await isReferralAbuseAtReg(sql, cleanRef, clientIp)) {
+      cleanRef = null;
+    }
     const initSpins = rec.claimRegBonus ? 2 : 1;
 
     const created = await sql`
@@ -1562,6 +1561,51 @@ app.post('/api/auth/verify-register', async (req, res) => {
     res.status(500).json({ ok: false, error: 'Ошибка завершения регистрации' });
   }
 });
+
+
+async function isReferralAbuseAtReg(sqlConn, refUserId, clientIp) {
+  if (!sqlConn || !refUserId) return false;
+  const ip = String(clientIp || '').trim();
+  if (!ip || ip === 'unknown' || ip === '::1' || ip === '127.0.0.1') return false;
+  try {
+    // 1. Запрет саморефа с того же IP, что и пригласивший
+    const refRows = await sqlConn`SELECT reg_ip FROM users WHERE id = ${Number(refUserId)} LIMIT 1`;
+    if (refRows[0] && String(refRows[0].reg_ip || '').trim() === ip) {
+      return true;
+    }
+    // 2. Запрет накрутки: не более 1 реферала с одного IP на одного пригласившего (и не более 1 реферала с одного IP всего)
+    const dupIpRows = await sqlConn`
+      SELECT id FROM users
+      WHERE reg_ip = ${ip} AND referred_by IS NOT NULL
+      LIMIT 1
+    `;
+    if (dupIpRows.length > 0) {
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+async function isReferralAbuseOnDeposit(sqlConn, refUserId, userRow) {
+  if (!sqlConn || !refUserId || !userRow) return false;
+  const ip = String(userRow.reg_ip || '').trim();
+  if (!ip || ip === 'unknown' || ip === '::1' || ip === '127.0.0.1') return false;
+  try {
+    const refRows = await sqlConn`SELECT reg_ip FROM users WHERE id = ${Number(refUserId)} LIMIT 1`;
+    if (refRows[0] && String(refRows[0].reg_ip || '').trim() === ip) {
+      return true;
+    }
+    const qualDup = await sqlConn`
+      SELECT id FROM users
+      WHERE reg_ip = ${ip} AND ref_qualified = 1 AND id <> ${Number(userRow.id)}
+      LIMIT 1
+    `;
+    if (qualDup.length > 0) {
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
 
 function isValidEmailAddress(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email || '').trim());
@@ -1590,10 +1634,6 @@ app.post('/api/auth/register-direct', async (req, res) => {
     }
 
     const clientIp = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
-    const ipRows = await sql`SELECT COUNT(*)::int AS cnt FROM users WHERE reg_ip = ${clientIp}`;
-    if (ipRows[0] && Number(ipRows[0].cnt || 0) >= 3) {
-      return res.status(429).json({ ok: false, error: 'На один IP-адрес разрешено не более 3 аккаунтов' });
-    }
 
     const normRegMail = normalizeGmailAddress(rawMail);
     const existing = normRegMail
@@ -1604,7 +1644,10 @@ app.post('/api/auth/register-direct', async (req, res) => {
     }
 
     const token = genToken();
-    const cleanRef = refId ? resolvePublicIdToUserId(refId) : null;
+    let cleanRef = refId ? resolvePublicIdToUserId(refId) : null;
+    if (cleanRef && await isReferralAbuseAtReg(sql, cleanRef, clientIp)) {
+      cleanRef = null;
+    }
     const initSpins = claimRegBonus ? 2 : 1;
 
     const created = await sql`
@@ -4127,8 +4170,9 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
           if (matched && Number(tx.amount) >= Number(matched.minDep || 0)) {
             offerSpins += Number(matched.bonusSpins || 0);
           }
-          if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 150) {
-            offerSpins += 1;
+          if (bonusIdFromDet === 'welcome100') {
+            bonusRub = Math.min(bonusRub, 3000);
+            if (Number(tx.amount) >= 150) offerSpins += 1;
           }
         } catch (e) {}
         const isUsdTx = String(tx.method || '').toLowerCase().includes('usdt') || String(tx.method || '').toLowerCase().includes('крипт');
@@ -4153,7 +4197,8 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
         );
         const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 100);
         if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef && Number(uUpd[0].referred_by) !== Number(tx.user_id)) {
-          const refRows = await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
+          const refAbuse = await isReferralAbuseOnDeposit(sql, uUpd[0].referred_by, uUpd[0]);
+          const refRows = refAbuse ? [] : await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
           if (refRows[0]) {
             const refUserId = Number(refRows[0].id);
             const firstRefDep = Number(uUpd[0].ref_qualified || 0) === 0;
@@ -6809,8 +6854,9 @@ async function approveDepositByIdAtomic(txId, sourceLabel) {
     if (matched && Number(tx.amount) >= Number(matched.minDep || 0)) {
       offerSpins += Number(matched.bonusSpins || 0);
     }
-    if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 150) {
-      offerSpins += 1;
+    if (bonusIdFromDet === 'welcome100') {
+      bonusRub = Math.min(bonusRub, 3000);
+      if (Number(tx.amount) >= 150) offerSpins += 1;
     }
   } catch (_) {}
 
@@ -6838,7 +6884,8 @@ async function approveDepositByIdAtomic(txId, sourceLabel) {
 
   const depQualifiesRef = isUsdTx ? (Number(tx.amount) >= 2) : (Number(tx.amount) >= 100);
   if (uUpd[0] && uUpd[0].referred_by && depQualifiesRef && Number(uUpd[0].referred_by) !== Number(tx.user_id)) {
-    const refRows = await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
+    const refAbuse = await isReferralAbuseOnDeposit(sql, uUpd[0].referred_by, uUpd[0]);
+    const refRows = refAbuse ? [] : await sql`SELECT id, partner_pct, referrals_count FROM users WHERE id = ${Number(uUpd[0].referred_by)} LIMIT 1`;
     if (refRows[0]) {
       const refUserId = Number(refRows[0].id);
       const firstRefDep = Number(uUpd[0].ref_qualified || 0) === 0;
@@ -7122,9 +7169,17 @@ async function handleCreateCactusPayment(req, res) {
       let bonusRub = Math.max(0, Number(body.bonusRub || 0));
       let bonusId = String(body.bonusId || '').trim();
       let promoCode = String(body.promoCode || '').trim().toUpperCase();
-      if (bonusId === 'welcome100' && equivRubCheck < 150) {
-        bonusRub = 0;
-        bonusId = '';
+      if (bonusId === 'welcome100') {
+        if (equivRubCheck > 3000) {
+          const msg = 'Максимальный депозит с бонусом +100% — 3 000 ₽';
+          return res.status(400).json({ ok: false, status: 'error', error: msg, message: msg });
+        }
+        if (equivRubCheck < 150) {
+          bonusRub = 0;
+          bonusId = '';
+        } else {
+          bonusRub = Math.min(bonusRub, 3000);
+        }
       }
       if (promoCode && equivRubCheck < 150) {
         promoCode = '';
