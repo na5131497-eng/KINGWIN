@@ -1261,6 +1261,7 @@ app.post('/api/missions/claim', requireUser, async (req, res) => {
 });
 
 app.post('/api/withdraw/cancel', requireUser, async (req, res) => {
+  return res.status(403).json({ ok: false, error: 'Для отмены вывода напишите в поддержку ONEX' });
   try {
     const txIdRaw = String((req.body && req.body.txId) || '').replace(/^WD-/i, '').trim();
     const txIdNum = parseInt(txIdRaw, 10);
@@ -2332,7 +2333,16 @@ app.get('/api/big-wins', async (req, res) => {
 
     let wins = rows.map(r => {
       const amt = Number(r.amount || 0);
+      const gKey = String(r.game_name || '').trim();
+      const gLow = gKey.toLowerCase();
+      let hzGame = hzuraCatalog.byId.get(gKey) || null;
+      if (!hzGame && gLow && hzuraCatalog.games.length) {
+        hzGame = hzuraCatalog.games.find(g => g._nameL === gLow || g.id.toLowerCase() === gLow || g._nameL.includes(gLow) || gLow.includes(g._nameL)) || null;
+      }
       return Object.assign({}, r, {
+        game_name: hzGame ? hzGame.name : gKey,
+        game_id: hzGame ? hzGame.id : '',
+        image: (hzGame && hzGame.image) ? hzGame.image : '',
         amount: amt,
         is_big: amt >= 100,
         is_high_mult: amt >= 250
@@ -4051,7 +4061,7 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
           if (matched && Number(tx.amount) >= Number(matched.minDep || 0)) {
             offerSpins += Number(matched.bonusSpins || 0);
           }
-          if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 100) {
+          if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 150) {
             offerSpins += 1;
           }
         } catch (e) {}
@@ -6732,7 +6742,7 @@ async function approveDepositByIdAtomic(txId, sourceLabel) {
     if (matched && Number(tx.amount) >= Number(matched.minDep || 0)) {
       offerSpins += Number(matched.bonusSpins || 0);
     }
-    if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 100) {
+    if (bonusIdFromDet === 'welcome100' && Number(tx.amount) >= 150) {
       offerSpins += 1;
     }
   } catch (_) {}
@@ -6905,11 +6915,12 @@ async function handleCreateCactusPayment(req, res) {
     const currency = String(body.currency || 'RUB').toUpperCase() === 'USDT' ? 'USDT' : 'RUB';
     const amount = Number(body.amount || 0);
     const bankCheckLow = String(body.bankName || body.method || '').toLowerCase();
-    const isMin200Bank = currency === 'RUB' && (
-      bankCheckLow.includes('альф') || bankCheckLow.includes('alfa') ||
-      bankCheckLow.includes('юмо') || bankCheckLow.includes('юмани') || bankCheckLow.includes('yoomoney')
+    const isMin150Bank = currency === 'RUB' && (
+      bankCheckLow.includes('втб') || bankCheckLow.includes('vtb') ||
+      bankCheckLow.includes('псб') || bankCheckLow.includes('psb') ||
+      bankCheckLow.includes('телефон') || bankCheckLow.includes('phone_sbp') || bankCheckLow.includes('по номеру')
     );
-    const minAmt = currency === 'USDT' ? 1 : (isMin200Bank ? 200 : 100);
+    const minAmt = currency === 'USDT' ? 2 : (isMin150Bank ? 150 : 100);
     if (!Number.isFinite(amount) || amount < minAmt || amount > 150000) {
       const msg = `Сумма должна быть от ${minAmt} ${currency === 'USDT' ? 'USDT' : '₽'}`;
       return res.status(400).json({ ok: false, status: 'error', error: msg, message: msg });
@@ -6977,7 +6988,7 @@ async function handleCreateCactusPayment(req, res) {
     let payUrl = '';
 
     for (const tryMethod of methodsToTry) {
-      const returnUrl = `${SITE_BASE_URL}/?payment=success&orderId=${encodeURIComponent(orderId)}`;
+      const returnUrl = `${SITE_BASE_URL}/?pay_success=1&payment=success&amount=${encodeURIComponent(amount.toFixed(2))}&order=${encodeURIComponent(orderId)}&orderId=${encodeURIComponent(orderId)}`;
       const failUrl = `${SITE_BASE_URL}/?payment=fail&orderId=${encodeURIComponent(orderId)}`;
       const webhookUrl = `${SITE_BASE_URL}/api/webhook/cactus`;
       const cactusPayload = {
@@ -7196,6 +7207,7 @@ app.post('/api/payments/check', requireUser, async (req, res) => {
     res.json({
       ok: true,
       paid: Boolean(result && result.ok),
+      creditedAmount: Number((result && (result.creditRub || (result.tx && result.tx.amount))) || 0),
       status: result && result.status ? result.status : (result && result.ok ? 'ACCEPT' : 'WAIT'),
       user: uRows[0] ? formatUserPayload(uRows[0]) : formatUserPayload(req.user)
     });
@@ -7927,7 +7939,8 @@ app.post('/api/hzura/callback', async (req, res) => {
           WHERE id = ${userId} RETURNING *
         `;
         nextUser = upd[0] || u;
-        await recordWinToFeed(u.username, String(game_id || 'Слоты'), amtRub, '4', userId).catch(() => {});
+        const hzMeta = hzuraCatalog.byId.get(String(game_id || '').trim());
+        await recordWinToFeed(u.username, hzMeta ? hzMeta.name : String(game_id || 'Слоты'), amtRub, '4', userId).catch(() => {});
       }
       const balStr = getTotalBalStr(nextUser);
       await sql`
