@@ -8507,6 +8507,16 @@
     } catch (_) {}
   }
 
+  function restoreBonusForAccount(bonusId) {
+    if (!bonusId) return;
+    appState.usedBonuses = (Array.isArray(appState.usedBonuses) ? appState.usedBonuses : []).filter(x => x !== bonusId);
+    try {
+      const set = getAccountUsedBonusesSet();
+      set.delete(bonusId);
+      localStorage.setItem(getAccountUsedBonusesKey(), JSON.stringify(Array.from(set)));
+    } catch (_) {}
+  }
+
   function getAllSelectableBonuses() {
     const usedIds = getAccountUsedBonusesSet();
     const base = DEPOSIT_BONUSES.filter(b => b && b.id && !usedIds.has(b.id));
@@ -8788,10 +8798,40 @@
 
   async function cancelPendingDepositOrder(orderId) {
     if (!orderId) return;
-    await apiCall('/api/payments/cancel', { orderId }).catch(() => {});
+    const cleanId = String(orderId).replace(/^DEP-/i, '');
+    const localPay = (appState.payments || []).find(p => {
+      const pid = String((p && (p.orderId || p.id)) || '').replace(/^DEP-/i, '');
+      return pid === cleanId || (p && (p.id === orderId || p.orderId === orderId));
+    });
+    const res = await apiCall('/api/payments/cancel', { orderId }).catch(() => null);
+    const bonusIdsToRestore = new Set();
+    const promosToRestore = new Set();
+    if (localPay && localPay.bonusId) bonusIdsToRestore.add(localPay.bonusId);
+    if (localPay && localPay.promoCode) promosToRestore.add(String(localPay.promoCode).toUpperCase());
+    if (res && Array.isArray(res.restoredBonusIds)) res.restoredBonusIds.forEach(b => { if (b) bonusIdsToRestore.add(b); });
+    if (res && Array.isArray(res.restoredPromos)) res.restoredPromos.forEach(c => { if (c) promosToRestore.add(String(c).toUpperCase()); });
+
+    bonusIdsToRestore.forEach(b => restoreBonusForAccount(b));
+    if (promosToRestore.size > 0) {
+      appState.usedPromos = (Array.isArray(appState.usedPromos) ? appState.usedPromos : []).filter(
+        c => !promosToRestore.has(String(c || '').trim().toUpperCase())
+      );
+    }
+    if (res && res.user) {
+      if (Array.isArray(res.user.usedBonuses)) appState.usedBonuses = res.user.usedBonuses;
+      if (Array.isArray(res.user.usedPromos)) appState.usedPromos = res.user.usedPromos;
+    }
+
     markPaymentCancelledLocal(orderId);
     closeModal();
-    showTopRightToast('Перевод отменён', 'Заявка отмечена крестиком в истории платежей', true);
+    const hadBonus = bonusIdsToRestore.size > 0 || promosToRestore.size > 0;
+    showTopRightToast(
+      'Перевод отменён',
+      hadBonus
+        ? 'Заявка отменена, выбранный бонус/промокод возвращён!'
+        : 'Заявка отмечена крестиком в истории платежей',
+      !hadBonus
+    );
   }
 
   async function checkCactusOrderNow(orderId) {
@@ -8904,6 +8944,8 @@
         date: getDateNowStr(),
         createdAtMs: Date.now(),
         payUrl: payUrl,
+        bonusId: bonusQualifies ? bonusId : '',
+        promoCode: bonusQualifies ? promoToSend : '',
         status: 'wait',
         statusText: 'Ожидает оплаты'
       });
