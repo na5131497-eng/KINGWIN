@@ -6725,9 +6725,8 @@
                   <div class="game-card-top">БЕЗДНА</div>
                   <div class="game-card-brand-foot">ONEX</div>
                 </div>
-                <div class="game-card onex-orig-card" data-gcat="fast" onclick="enterGameGuarded('miner.html', 'Гримуар')">
-                  <img src="5.jpg" data-base="5" onerror="tryNextExt(this)" alt="Гримуар">
-                  <div class="game-card-top">ГРИМУАР</div>
+                <div class="game-card onex-orig-card" data-gcat="fast" onclick="enterGameGuarded('miner.html', 'Минёр')">
+                  <img src="5.jpg" data-base="5" onerror="tryNextExt(this)" alt="Минёр">
                   <div class="game-card-brand-foot">ONEX</div>
                 </div>
                 <div class="game-card onex-orig-card" data-gcat="fast" onclick="enterGameGuarded('plinko.html', 'Падение Искры')">
@@ -17119,5 +17118,36 @@
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.45), inset 0 0 6px rgba(224, 242, 254, 0.35) !important;
   }
 </style>
+
+<script>
+(function() {
+  function openInitialTargetTab() {
+    try {
+      var hash = String(window.location.hash || '').replace('#', '').trim().toLowerCase();
+      var stored = '';
+      try { stored = String(localStorage.getItem('onex_open_tab_on_home') || '').trim().toLowerCase(); } catch (_) {}
+      var target = (hash === 'profile' || stored === 'profile') ? 'profile' : '';
+      if (!target) return;
+      try { localStorage.removeItem('onex_open_tab_on_home'); } catch (_) {}
+      if (typeof switchTab === 'function') {
+        switchTab('profile');
+      } else {
+        ['home', 'bonuses', 'tournaments', 'profile', 'slots', 'altar'].forEach(function(v) {
+          var sec = document.getElementById('view-' + v);
+          if (sec) sec.classList.toggle('active', v === 'profile');
+          var nav = document.getElementById('nav-' + v);
+          if (nav) nav.classList.toggle('active', v === 'profile');
+        });
+      }
+    } catch (_) {}
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', openInitialTargetTab);
+  } else {
+    openInitialTargetTab();
+  }
+  window.addEventListener('load', openInitialTargetTab);
+})();
+</script>
 </body>
 </html>
