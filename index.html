@@ -6949,7 +6949,7 @@
               <img src="10.jpg" data-base="10" onerror="tryNextExt(this)" alt="ONEX Partners" class="strip-bg">
               <div class="partners-content">
                 <h4>ONEX Partners</h4>
-                <p>Стань нашим партнёром! До 10% с депозитов наших игроков.</p>
+                <p>Стань нашим партнёром! До 18% с депозитов наших игроков.</p>
                 <button class="btn-white-pill" type="button">Стать партнёром</button>
               </div>
             </div>
@@ -7890,7 +7890,7 @@
       return (
         `<b>🤝 Партнёрская и реферальная программа</b><br>` +
         `• Личная ссылка находится в <b>Профиль → Реф. ссылка</b>.<br>` +
-        `• Вы получаете <b>10%</b> (до <b>10%</b> в <b>ONEX Partners</b>) сразу на <b>реальный баланс</b> без вейджера + <b>1 осколок руны</b> за каждого активного друга.<br>` +
+        `• Вы получаете <b>10%</b> (до <b>18%</b> в <b>ONEX Partners</b>) сразу на <b>реальный баланс</b> без вейджера + <b>1 осколок руны</b> за каждого активного друга.<br>` +
         `• Реферал засчитывается после первого депозита от <b>100 ₽</b> или <b>2 $</b>.<br>` +
         `• Для повышенного % в <b>ONEX Partners</b> напишите сюда ссылку на свой канал/профиль или «Постоянный игрок».`
       );
@@ -8371,7 +8371,7 @@
   }
 
   const DEPOSIT_BONUSES = [
-    { id: 'welcome100', title: '+100% к депозиту', short: 'За депозит от 150 ₽ • +1 ключ от зимнего кейса', percent: 100, minDep: 150, maxBonus: 5000, wager: 'x20', payout: 'x2', img: '2.jpg', imgBase: '2', badge: 'Приветственный' }
+    { id: 'welcome100', title: '+100% к депозиту', short: 'Депозит от 150 ₽ до 3 000 ₽ • +1 ключ от зимнего кейса', percent: 100, minDep: 150, maxDep: 3000, maxBonus: 3000, wager: 'x20', payout: 'x2', img: '2.jpg', imgBase: '2', badge: 'Приветственный' }
   ];
 
   function getAvailableBonuses() {
@@ -8622,11 +8622,12 @@
     let base = 0;
     if (depState.bonusToggle && depState.selectedBonusId) {
       const bObj = getAllSelectableBonuses().find(b => b.id === depState.selectedBonusId);
-      if (bObj && amtRub >= Number(bObj.minDep || 100)) {
+      const maxD = Number(bObj && bObj.maxDep || 0);
+      if (bObj && amtRub >= Number(bObj.minDep || 100) && (!maxD || amtRub <= maxD)) {
         if (Number(bObj.fixedRub || 0) > 0) {
           base = Number(bObj.fixedRub || 0);
         } else {
-          base = Math.min(Math.round(amtRub * Number(bObj.percent || 0) / 100), Number(bObj.maxBonus || 5000));
+          base = Math.min(Math.round(amtRub * Number(bObj.percent || 0) / 100), Number(bObj.maxBonus || 3000));
         }
       }
     }
@@ -8733,8 +8734,11 @@
         const equivRub = isUsd ? +(payAmt * CRYPTO_RATE_RUB).toFixed(2) : payAmt;
         const selB = getSelectedDepositBonusObj();
         const bMin = selB ? Number(selB.minDep || 150) : (depState.appliedPromoCode ? 150 : 0);
+        const bMax = selB ? Number(selB.maxDep || 0) : 0;
         const bRub = calcDepBonus(equivRub);
-        if ((selB || depState.appliedPromoCode) && equivRub < bMin) {
+        if (selB && bMax > 0 && equivRub > bMax) {
+          bonusNoteEl.innerHTML = `<div class="dep-bonus-min-warn">С бонусом +100% максимальный депозит — <b>${bMax.toLocaleString('ru-RU')} ₽</b>. Уменьшите сумму или отключите бонус.</div>`;
+        } else if ((selB || depState.appliedPromoCode) && equivRub < bMin) {
           bonusNoteEl.innerHTML = `<div class="dep-bonus-min-warn">Для бонуса/промокода нужно от <b>${bMin} ₽</b> — при сумме ниже бонус не засчитается</div>`;
         } else if (bRub > 0) {
           bonusNoteEl.innerHTML = `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С выбранным бонусом: +${bRub} ₽ на бонусный счёт</div>`;
@@ -8870,6 +8874,14 @@
     const pid = String(appState.publicId || appState.serverId || '');
     const equivRub = isUsd ? +(payAmt * CRYPTO_RATE_RUB).toFixed(2) : payAmt;
     const selBonusObj = getSelectedDepositBonusObj();
+    if (selBonusObj && Number(selBonusObj.maxDep || 0) > 0 && equivRub > Number(selBonusObj.maxDep)) {
+      showTopRightToast(
+        'Лимит депозита с бонусом',
+        `С бонусом +100% максимальный депозит — ${Number(selBonusObj.maxDep).toLocaleString('ru-RU')} ₽. Уменьшите сумму или отключите бонус.`,
+        true
+      );
+      return;
+    }
     const bonusMinDep = selBonusObj ? Number(selBonusObj.minDep || 150) : (depState.appliedPromoCode ? 150 : 0);
     const bonusQualifies = Boolean((selBonusObj || depState.appliedPromoCode) && equivRub >= bonusMinDep);
     const bonusRub = bonusQualifies ? calcDepBonus(equivRub) : 0;
@@ -9105,15 +9117,21 @@
         </div>
       ` : ''}
 
-      <div id="depBonusStatusNote">${
-        ((depState.bonusToggle && depState.selectedBonusId) || depState.appliedPromoCode) && (() => {
-          const selB = getSelectedDepositBonusObj();
-          const bMin = selB ? Number(selB.minDep || 150) : 150;
-          return equivRub < bMin;
-        })()
-          ? `<div class="dep-bonus-min-warn">Для бонуса/промокода нужно от <b>${(getSelectedDepositBonusObj() ? Number(getSelectedDepositBonusObj().minDep || 150) : 150)} ₽</b> — при сумме ниже бонус не засчитается</div>`
-          : (bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С выбранным бонусом: +${bonusRub} ₽ на бонусный счёт</div>` : '')
-      }</div>
+      <div id="depBonusStatusNote">${(() => {
+        const selB = getSelectedDepositBonusObj();
+        const bMin = selB ? Number(selB.minDep || 150) : (depState.appliedPromoCode ? 150 : 0);
+        const bMax = selB ? Number(selB.maxDep || 0) : 0;
+        if (selB && bMax > 0 && equivRub > bMax) {
+          return `<div class="dep-bonus-min-warn">С бонусом +100% максимальный депозит — <b>${bMax.toLocaleString('ru-RU')} ₽</b>. Уменьшите сумму или отключите бонус.</div>`;
+        }
+        if ((selB || depState.appliedPromoCode) && equivRub < bMin) {
+          return `<div class="dep-bonus-min-warn">Для бонуса/промокода нужно от <b>${bMin} ₽</b> — при сумме ниже бонус не засчитается</div>`;
+        }
+        if (bonusRub > 0) {
+          return `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С выбранным бонусом: +${bonusRub} ₽ на бонусный счёт</div>`;
+        }
+        return '';
+      })()}</div>
 
       <button type="button" class="hero-btn green-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Пополнить ${payAmt} ${m.unit}</button>
     `;
@@ -17009,5 +17027,38 @@
 })();
 </script>
 
+
+<style id="onexUserFixesV36">
+  /* Вторая сумма (Внести) — светло-голубой стиль ONEX вместо зелёного */
+  .amount-pay-badge strong {
+    display: inline-block !important;
+    background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 50%, #7dd3fc 100%) !important;
+    color: #06182e !important;
+    border: 1px solid rgba(224, 242, 254, 0.92) !important;
+    box-shadow: 0 3px 12px rgba(56, 189, 248, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+    font-size: 12.5px !important;
+    font-weight: 900 !important;
+    padding: 5px 11px !important;
+    border-radius: 9px !important;
+  }
+
+  /* Названия слотов на карточках — целиком, без троеточия и обрезки */
+  .slot-card-rich .slot-card-title,
+  #view-slots .all-slots-grid .slot-card-title,
+  .slot-card-title {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    line-clamp: unset !important;
+    -webkit-box-orient: initial !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: break-word !important;
+    max-height: none !important;
+    font-size: 10.5px !important;
+    line-height: 1.18 !important;
+  }
+</style>
 </body>
 </html>
