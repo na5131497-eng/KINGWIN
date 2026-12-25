@@ -8536,9 +8536,51 @@
     openModal('deposit');
   }
 
+  function findActivePendingPaymentForBank(methodId) {
+    const targetM = getMethodById(methodId);
+    const list = Array.isArray(appState.payments) ? appState.payments : [];
+    const now = Date.now();
+    const maxAgeMs = 15 * 60 * 1000;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || p.status !== 'wait' || !p.payUrl) continue;
+      if (!/^https?:\/\//i.test(String(p.payUrl))) continue;
+      const pm = getMethodById(p.methodId || '');
+      if (!pm || pm.id !== targetM.id) continue;
+      const ts = Number(p.createdAtMs || 0) || (typeof parsePaymentDateMs === 'function' ? parsePaymentDateMs(p.date) : 0);
+      if (ts > 0 && (now - ts) > maxAgeMs) continue;
+      return p;
+    }
+    return null;
+  }
+
+  function getSelectedDepositBonusObj() {
+    if (!depState.bonusToggle || !depState.selectedBonusId) return null;
+    return getAllSelectableBonuses().find(b => b.id === depState.selectedBonusId) || null;
+  }
+
   function selectPayMethod(id) {
     const m = getMethodById(id);
     depState.methodId = m.id;
+    const activePay = findActivePendingPaymentForBank(m.id);
+    if (activePay && activePay.payUrl) {
+      const oid = activePay.orderId || activePay.id;
+      depState.orderId = oid;
+      depState.amount = Number(activePay.amount || m.min);
+      const titleEl = document.getElementById('modalTitle');
+      const bodyEl = document.getElementById('modalBody');
+      if (titleEl) titleEl.textContent = 'Активная оплата';
+      if (bodyEl) {
+        bodyEl.innerHTML = renderDepositWaitHTML({
+          payAmt: activePay.amount,
+          orderId: oid,
+          payUrl: activePay.payUrl,
+          searching: false
+        });
+      }
+      window.location.assign(activePay.payUrl);
+      return;
+    }
     depState.uniqueOffset = rollPayOffset();
     depState.useUniqueOffset = m.unit !== '$';
     depState.amount = m.unit === '$' ? 10 : Math.max(500, m.min);
@@ -8582,7 +8624,7 @@
       ? getAllSelectableBonuses().find(b => b.id === depState.selectedBonusId)
       : null;
     const promoAlreadyInCard = Boolean(depState.bonusToggle && selectedObj && selectedObj.isPromo);
-    if (depState.appliedPromoCode && depState.appliedPromoPct > 0 && !promoAlreadyInCard) {
+    if (depState.appliedPromoCode && depState.appliedPromoPct > 0 && !promoAlreadyInCard && amtRub >= 150) {
       base += Math.round(amtRub * depState.appliedPromoPct / 100);
     }
     return base;
@@ -8607,7 +8649,7 @@
     if (r.isDepositPromo) {
       const pCode = String(r.code || code).toUpperCase();
       const pPct = Number(r.percent || 0);
-      const pMin = Number(r.minDep || 100);
+      const pMin = Number(r.minDep || 150);
       const cardId = 'promo_dep_' + pCode;
       appState.unlockedPromoBonuses = (Array.isArray(appState.unlockedPromoBonuses) ? appState.unlockedPromoBonuses : [])
         .filter(x => x && x.id !== cardId);
@@ -8675,6 +8717,21 @@
       const btnEl = document.getElementById('depGoPayBtn');
       if (sugEl) sugEl.textContent = payAmt + ' ' + m.unit;
       if (btnEl) btnEl.textContent = 'Пополнить ' + payAmt + ' ' + m.unit;
+      const bonusNoteEl = document.getElementById('depBonusStatusNote');
+      if (bonusNoteEl) {
+        const isUsd = m.unit === '$';
+        const equivRub = isUsd ? +(payAmt * CRYPTO_RATE_RUB).toFixed(2) : payAmt;
+        const selB = getSelectedDepositBonusObj();
+        const bMin = selB ? Number(selB.minDep || 150) : (depState.appliedPromoCode ? 150 : 0);
+        const bRub = calcDepBonus(equivRub);
+        if ((selB || depState.appliedPromoCode) && equivRub < bMin) {
+          bonusNoteEl.innerHTML = `<div class="dep-bonus-min-warn">Для бонуса/промокода нужно от <b>${bMin} ₽</b> — при сумме ниже бонус не засчитается</div>`;
+        } else if (bRub > 0) {
+          bonusNoteEl.innerHTML = `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С выбранным бонусом: +${bRub} ₽ на бонусный счёт</div>`;
+        } else {
+          bonusNoteEl.innerHTML = '';
+        }
+      }
     }
   }
 
@@ -8772,8 +8829,12 @@
     const payAmt = getFinalPayAmount();
     const pid = String(appState.publicId || appState.serverId || '');
     const equivRub = isUsd ? +(payAmt * CRYPTO_RATE_RUB).toFixed(2) : payAmt;
-    const bonusRub = calcDepBonus(equivRub);
-    const bonusId = (depState.bonusToggle && depState.selectedBonusId) ? depState.selectedBonusId : '';
+    const selBonusObj = getSelectedDepositBonusObj();
+    const bonusMinDep = selBonusObj ? Number(selBonusObj.minDep || 150) : (depState.appliedPromoCode ? 150 : 0);
+    const bonusQualifies = Boolean((selBonusObj || depState.appliedPromoCode) && equivRub >= bonusMinDep);
+    const bonusRub = bonusQualifies ? calcDepBonus(equivRub) : 0;
+    const bonusId = (bonusQualifies && selBonusObj) ? selBonusObj.id : '';
+    const promoToSend = (bonusQualifies && depState.appliedPromoCode) ? depState.appliedPromoCode : '';
     const orderId = 'CACTUS-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900);
 
     depState.submittingCactus = true;
@@ -8797,7 +8858,7 @@
           bankName: m.name,
           bonusRub,
           bonusId,
-          promoCode: (depState.bonusToggle && depState.selectedBonusId) ? (depState.appliedPromoCode || '') : '',
+          promoCode: promoToSend,
           player_id: pid,
           orderId,
           sessionToken: appState.sessionToken || ''
@@ -8816,13 +8877,13 @@
         return;
       }
 
-      if (depState.bonusToggle && depState.selectedBonusId) {
-        markBonusUsedForAccount(depState.selectedBonusId);
+      if (bonusQualifies && bonusId) {
+        markBonusUsedForAccount(bonusId);
         depState.selectedBonusId = null;
         depState.bonusToggle = false;
       }
-      if (depState.appliedPromoCode) {
-        const usedCode = String(depState.appliedPromoCode).trim().toUpperCase();
+      if (bonusQualifies && promoToSend) {
+        const usedCode = String(promoToSend).trim().toUpperCase();
         appState.usedPromos = Array.isArray(appState.usedPromos) ? appState.usedPromos : [];
         if (!appState.usedPromos.includes(usedCode)) appState.usedPromos.push(usedCode);
         appState.unlockedPromoBonuses = (appState.unlockedPromoBonuses || []).filter(
@@ -8834,12 +8895,15 @@
       }
 
       const finalOrderId = payload.orderId || orderId;
-      appState.payments = appState.payments || [];
+      appState.payments = (appState.payments || []).filter(p => (p.orderId || p.id) !== finalOrderId);
       appState.payments.unshift({
         id: finalOrderId,
+        orderId: finalOrderId,
         methodId: m.name,
-        amount: payAmt,
+        amount: Number(payload.amount || payAmt),
         date: getDateNowStr(),
+        createdAtMs: Date.now(),
+        payUrl: payUrl,
         status: 'wait',
         statusText: 'Ожидает оплаты'
       });
@@ -8879,16 +8943,21 @@
           <div class="dep-bal-mini"><span>Основной счёт</span><strong>${totalShown.toFixed(2)} ₽</strong></div>
         </div>
         <div class="method-grid-2">
-          ${PAY_METHODS.map(pm => `
-            <div class="method-tile" onclick="selectPayMethod('${pm.id}')">
+          ${PAY_METHODS.map(pm => {
+            const actPay = findActivePendingPaymentForBank(pm.id);
+            return `
+            <div class="method-tile ${actPay ? 'has-active-pay' : ''}" onclick="selectPayMethod('${pm.id}')">
               <div class="method-card-art-wrap">
                 <img src="${pm.img}.jpg" data-base="${pm.img}" onerror="tryNextExt(this)" alt="${pm.name}">
-                ${pm.rec ? '<span class="method-badge-rec">Советуем</span>' : ''}
+                ${actPay
+                  ? '<span class="method-badge-active-pay">Активная оплата</span>'
+                  : (pm.rec ? '<span class="method-badge-rec">Советуем</span>' : '')}
               </div>
               <div class="method-tile-name">${pm.name}</div>
-              <div class="method-tile-min">Мин. депозит ${pm.min} ${pm.unit}</div>
+              <div class="method-tile-min">${actPay ? ('Открыть счёт ' + actPay.amount + ' ' + pm.unit) : ('Мин. депозит ' + pm.min + ' ' + pm.unit)}</div>
             </div>
-          `).join('')}
+          `;
+          }).join('')}
         </div>
       `;
     }
@@ -8994,7 +9063,15 @@
         </div>
       ` : ''}
 
-      ${bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С выбранным бонусом: +${bonusRub} ₽ на бонусный счёт</div>` : ''}
+      <div id="depBonusStatusNote">${
+        ((depState.bonusToggle && depState.selectedBonusId) || depState.appliedPromoCode) && (() => {
+          const selB = getSelectedDepositBonusObj();
+          const bMin = selB ? Number(selB.minDep || 150) : 150;
+          return equivRub < bMin;
+        })()
+          ? `<div class="dep-bonus-min-warn">Для бонуса/промокода нужно от <b>${(getSelectedDepositBonusObj() ? Number(getSelectedDepositBonusObj().minDep || 150) : 150)} ₽</b> — при сумме ниже бонус не засчитается</div>`
+          : (bonusRub > 0 ? `<div style="font-size:12px;color:var(--gold-bright);text-align:center;margin-bottom:10px;">С выбранным бонусом: +${bonusRub} ₽ на бонусный счёт</div>` : '')
+      }</div>
 
       <button type="button" class="hero-btn green-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Пополнить ${payAmt} ${m.unit}</button>
     `;
@@ -10358,14 +10435,23 @@
         appState.activeBonuses = [];
       }
       if (Array.isArray(d.payments)) {
-        appState.payments = d.payments.map(p => ({
-          id: 'DEP-' + p.id,
-          methodId: p.method || 'VTB',
-          amount: Number(p.amount || 0),
-          date: p.created_at || '',
-          status: p.status === 'approved' ? 'ok' : (p.status === 'rejected' ? 'err' : 'wait'),
-          statusText: p.status === 'approved' ? 'Зачислено' : (p.status === 'rejected' ? 'Отклонено' : 'На проверке')
-        }));
+        appState.payments = d.payments.map(p => {
+          let det = {};
+          try { det = JSON.parse(p.details || '{}') || {}; } catch (_) { det = {}; }
+          const st = p.status === 'approved' ? 'ok' : ((p.status === 'rejected' || p.status === 'cancelled') ? 'err' : 'wait');
+          const stText = p.status === 'approved' ? 'Зачислено' : (p.status === 'cancelled' ? 'Отменено' : (p.status === 'rejected' ? 'Отклонено' : 'Ожидает оплаты'));
+          return {
+            id: det.orderId || ('DEP-' + p.id),
+            orderId: det.orderId || ('DEP-' + p.id),
+            methodId: det.bankName || p.method || 'ВТБ',
+            amount: Number(p.amount || 0),
+            date: p.created_at || '',
+            createdAtMs: Number(det.createdAtMs || 0),
+            payUrl: st === 'wait' ? String(det.payUrl || '') : '',
+            status: st,
+            statusText: stText
+          };
+        });
       }
       if (Array.isArray(d.withdrawals)) {
         appState.withdrawals = d.withdrawals
@@ -11473,7 +11559,7 @@
     appState.payments = (appState.payments || []).map(p => {
       const pid = String(p.id || '').replace(/^DEP-/i, '');
       if (pid === cleanId || p.id === orderId) {
-        return Object.assign({}, p, { status: 'err', statusText: 'Отменено' });
+        return Object.assign({}, p, { status: 'err', statusText: 'Отменено', payUrl: '' });
       }
       return p;
     });
@@ -16519,6 +16605,33 @@
     opacity: 0.62 !important;
     border-color: rgba(148, 163, 184, 0.35) !important;
     box-shadow: none !important;
+  }
+    .dep-bonus-min-warn {
+    font-size: 11.5px;
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(245, 158, 11, 0.5);
+    border-radius: 10px;
+    padding: 8px 10px;
+    text-align: center;
+    margin-bottom: 10px;
+    line-height: 1.35;
+  }
+  .method-tile.has-active-pay {
+    border-color: #38bdf8 !important;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.35);
+  }
+  .method-badge-active-pay {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 900;
+    padding: 2.5px 7px;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
   }
   .dep-bonus-pct-card {
     position: absolute;
