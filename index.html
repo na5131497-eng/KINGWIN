@@ -6354,11 +6354,52 @@
 
 
 <style id="onexSlotDirectAndPureFullscreen">
-  #slotStageLoader,
-  .slot-stage-loader {
-    display: none !important;
-    opacity: 0 !important;
-    pointer-events: none !important;
+  /* Pulsing/blinking slot loader screen while game initializes */
+  #slotStageLoader.slot-stage-loader {
+    position: absolute !important;
+    inset: 0 !important;
+    z-index: 25 !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 50% 42%, rgba(28, 56, 110, 0.72) 0%, rgba(7, 12, 26, 0.98) 72%) !important;
+    overflow: hidden;
+    animation: onexSlotScreenBlink 1.35s ease-in-out infinite !important;
+  }
+  #slotStageLoader.slot-stage-loader::before {
+    content: "";
+    position: absolute;
+    inset: -40%;
+    background: linear-gradient(115deg, transparent 36%, rgba(56, 189, 248, 0.22) 50%, rgba(250, 204, 21, 0.16) 54%, transparent 66%);
+    animation: onexSlotShimmerSweep 1.6s linear infinite;
+    pointer-events: none;
+  }
+  #slotStageLoader .onex-loader-card {
+    position: relative;
+    z-index: 2;
+    animation: onexLoaderCardPulse 1.35s ease-in-out infinite;
+  }
+  #slotStageLoader .onex-loader-bar-fill {
+    background: linear-gradient(90deg, #38bdf8, #fde047, #38bdf8) !important;
+    background-size: 200% 100% !important;
+    animation: onexBarFlow 1.2s linear infinite !important;
+  }
+  @keyframes onexSlotScreenBlink {
+    0%, 100% { filter: brightness(0.92); background-color: #060b18; }
+    50%      { filter: brightness(1.22); background-color: #0e1c3a; }
+  }
+  @keyframes onexSlotShimmerSweep {
+    0%   { transform: translateX(-65%); }
+    100% { transform: translateX(65%); }
+  }
+  @keyframes onexLoaderCardPulse {
+    0%, 100% { transform: scale(0.985); box-shadow: 0 0 22px rgba(56, 189, 248, 0.25); }
+    50%      { transform: scale(1.015); box-shadow: 0 0 38px rgba(56, 189, 248, 0.55), 0 0 18px rgba(250, 204, 21, 0.3); }
+  }
+  @keyframes onexBarFlow {
+    0%   { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
   }
   .slot-stage-overlay.fullscreen {
     position: fixed !important;
@@ -6810,17 +6851,6 @@
               <button class="btn-all" onclick="switchTab('tournaments')">Все</button>
             </div>
             <div class="swipe-row" id="homeTournTrack"></div>
-          </section>
-            <section class="section-box onex-tabbed-sec" id="high-wins-sec">
-            <div class="onex-sec-head-row">
-              <div class="onex-sec-tab">
-                <span>Последние выигрыши</span>
-              </div>
-              
-            </div>
-            <div class="track-outer">
-              <div class="swipe-row" id="liveHighWinsRow"></div>
-            </div>
           </section>
             <section class="section-box onex-tabbed-sec onex-live-sec" id="live-games-sec">
             <div class="onex-sec-head-row">
@@ -15220,7 +15250,7 @@
 </style>
 
 
-<style id="onexHomeRedesignV30">
+<style id="onexHomeRedesignV31">
   /* ===== 1. HORIZONTAL RECTANGULAR HERO CAROUSEL WITH PEEK & SLEEK ARROWS ===== */
   #view-home #heroSliderWrap.hero-v29-wrap {
     position: relative !important;
@@ -15729,7 +15759,7 @@
   }
 </style>
 
-<script id="onexHomeBehaviorV30">
+<script id="onexHomeBehaviorV31">
 (function() {
   // ===== 1. CIRCULAR PEEK HERO SLIDER + AUTO-SCROLL + EDGE SWIPE =====
   function getHeroCards() {
@@ -15813,17 +15843,24 @@
   var LIVE_GAME_REGEX = /(live|roulette|blackjack|baccarat|crazy time|monopoly|ice fishing|mega wheel|candyland|dream catcher|funky time)/i;
 
   function buildRealBigWinHTML(w, isNew) {
+    var digitsOnly = String(w.masked_user || '').replace(/\D/g, '').slice(0, 3) || '751';
     var gName = String(w.game_name || 'Слот');
-    var isLive = LIVE_GAME_REGEX.test(gName);
+    var isGrimoireSlot = /гримуар затмен/i.test(gName);
+    var imgBase = isGrimoireSlot ? '4' : (w.img_base || '4');
+    var imgSrc = (w.image && /^https?:\/\//i.test(String(w.image))) ? String(w.image) : (imgBase + '.jpg');
+    var coeffNum = Number(w.coeff || 0);
+    var coeffHtml = coeffNum > 0
+      ? '<span class="win-mult-badge">x' + coeffNum.toFixed(2) + '</span>'
+      : '';
     var amt = Number(w.amount || 0);
-    var formattedAmt = amt.toLocaleString('ru-RU', { minimumFractionDigits: amt % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ₽';
     return (
-      '<div class="win-card real-big-win-card' + (isNew ? ' win-fly-in' : '') + '" data-win-id="rbw_' + w.id + '">' +
-        '<div class="rbw-top">' +
-          '<span class="rbw-pill ' + (isLive ? 'live' : '') + '">' + (isLive ? 'LIVE' : 'СЛОТ') + '</span>' +
-          '<span class="rbw-amount">' + formattedAmt + '</span>' +
+      '<div class="win-card' + (isNew ? ' win-fly-in' : '') + '" data-win-id="rbw_' + w.id + '">' +
+        '<img src="' + imgSrc + '" data-base="' + imgBase + '" onerror="tryNextExt(this)" alt="' + gName.replace(/"/g, '&quot;') + '" class="win-thumb">' +
+        '<div class="win-info">' +
+          '<span class="win-user">' + digitsOnly + '****</span>' +
+          '<span class="win-game">' + gName + '</span>' +
+          '<div>' + coeffHtml + '<span class="win-amount">' + amt.toFixed(1) + ' ₽</span></div>' +
         '</div>' +
-        '<div class="rbw-game">' + gName + '</div>' +
       '</div>'
     );
   }
