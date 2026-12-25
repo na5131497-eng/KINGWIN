@@ -999,6 +999,115 @@
       gap: 6px;
       margin-bottom: 12px;
     }
+
+    /* Split icy-blue (left) / crimson-red (right) arena theme */
+    .arena-card {
+      background:
+        radial-gradient(circle at 18% 45%, rgba(56, 189, 248, 0.28) 0%, transparent 52%),
+        radial-gradient(circle at 82% 45%, rgba(239, 68, 68, 0.26) 0%, transparent 52%),
+        linear-gradient(105deg, #0b1e3d 0%, #0a1224 50%, #240c16 100%) !important;
+      border-image: linear-gradient(90deg, rgba(56, 189, 248, 0.72), rgba(229, 184, 92, 0.45), rgba(239, 68, 68, 0.72)) 1 !important;
+      border-radius: 18px !important;
+      box-shadow:
+        0 12px 32px rgba(0, 0, 0, 0.75),
+        -10px 0 28px rgba(56, 189, 248, 0.16),
+        10px 0 28px rgba(239, 68, 68, 0.16) !important;
+    }
+    .rtp-plain-txt {
+      font-family: 'Montserrat', sans-serif;
+      font-size: 13px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: 0.6px;
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+    }
+    .counter-icon {
+      width: 38px !important;
+      height: 38px !important;
+    }
+    .counter-icon img {
+      width: 38px !important;
+      height: 38px !important;
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.65));
+    }
+    .counter-pill {
+      font-size: 17px !important;
+    }
+    .tile.safe .tile-art,
+    .tile.trap .tile-art {
+      inset: 1px !important;
+      width: calc(100% - 2px) !important;
+      height: calc(100% - 2px) !important;
+      transform: scale(1.06);
+      object-fit: contain !important;
+    }
+    .step-card-lam {
+      min-height: 44px !important;
+      flex: 0 0 70px !important;
+      padding: 6px 8px !important;
+    }
+    .step-card-lam .sc-mult {
+      font-size: 13px !important;
+    }
+    .h-rank-img-only {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      object-fit: cover;
+      border: 1px solid rgba(229, 184, 92, 0.45);
+      flex-shrink: 0;
+      display: block;
+    }
+    .m-dep-rec {
+      position: absolute;
+      top: 5px;
+      right: 5px;
+      background: linear-gradient(135deg, #15803d, #22c55e);
+      color: #041b0c;
+      font-size: 9px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.6);
+    }
+    .m-dep-art { position: relative; }
+    .m-dep-selbar {
+      background: rgba(15, 29, 58, 0.92);
+      border: 1.5px solid rgba(125, 211, 252, 0.72);
+      border-radius: 13px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      cursor: pointer;
+    }
+    .m-dep-mini {
+      width: 48px;
+      height: 32px;
+      object-fit: contain;
+      background: #070d1c;
+      border-radius: 7px;
+      border: 1.5px solid rgba(186, 230, 253, 0.8);
+    }
+    .m-dep-darkbox {
+      background: linear-gradient(160deg, rgba(16, 30, 58, 0.95) 0%, rgba(8, 14, 28, 0.98) 100%);
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .m-dep-field {
+      background: #060b16;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 11px;
+      padding: 9px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
   </style>
 </head>
 <body>
@@ -1085,14 +1194,14 @@
       <div class="left-col">
         <section class="arena-card">
           <div class="counters-bar">
-            <div class="counter-pill">
-              <span class="counter-icon"><img src="miner_safe.png" data-base="miner_safe" onerror="tryNextExt(this)" alt="" onerror="this.style.display='none'"></span>
+            <div class="counter-pill counter-left">
+              <span class="counter-icon"><img src="miner_safe.png" data-base="miner_safe" onerror="tryNextExt(this)" alt="Руны"></span>
               <span id="safeLeftVal">22</span>
             </div>
-            <div class="rtp-badge-lam">RTP 97%</div>
-            <div class="counter-pill">
-              <span class="counter-icon"><img src="miner_trap.png" data-base="miner_trap" onerror="tryNextExt(this)" alt="" onerror="this.style.display='none'"></span>
+            <span class="rtp-plain-txt">RTP 97%</span>
+            <div class="counter-pill counter-right">
               <span id="trapsLeftVal">3</span>
+              <span class="counter-icon"><img src="miner_trap.png" data-base="miner_trap" onerror="tryNextExt(this)" alt="Бомбы"></span>
             </div>
           </div>
 
@@ -1198,18 +1307,34 @@
       90.00, 285.00
     ];
 
-    function calcMult(openedCount, trapsCount) {
-      if (openedCount <= 0) return 1.0;
-      if (trapsCount === 3 && openedCount <= MULTS_3.length) return MULTS_3[openedCount - 1];
+    const MINER_MAX_CAPS = { 2: 120.00, 3: 285.00, 5: 650.00, 10: 1500.00, 24: 23.75 };
+
+    function calcMinerRaw(openedCount, trapsCount) {
       let prob = 1.0;
       for (let i = 0; i < openedCount; i++) {
         prob *= (25 - trapsCount - i) / (25 - i);
       }
-      let raw = 0.95 / prob;
-      if (raw > 12) {
-        raw = 12 + Math.pow(raw - 12, 0.72);
+      return 0.95 / prob;
+    }
+
+    function calcMult(openedCount, trapsCount) {
+      const tr = Number(trapsCount);
+      if (openedCount <= 0) return 1.0;
+      if (tr === 3 && openedCount <= MULTS_3.length) return MULTS_3[openedCount - 1];
+      const cap = MINER_MAX_CAPS[tr] || 285.00;
+      const maxSteps = 25 - tr;
+      const raw = calcMinerRaw(openedCount, tr);
+      const rawMax = calcMinerRaw(maxSteps, tr);
+      if (rawMax <= cap) {
+        return Math.max(1.01, +raw.toFixed(2));
       }
-      return Math.min(285.00, Math.max(1.01, +raw.toFixed(2)));
+      const knee = 6.0;
+      if (raw <= knee || rawMax <= knee) {
+        return Math.min(cap, Math.max(1.01, +raw.toFixed(2)));
+      }
+      const t = Math.log(raw / knee) / Math.log(rawMax / knee);
+      const val = knee * Math.pow(cap / knee, t);
+      return Math.min(cap, Math.max(1.01, +val.toFixed(2)));
     }
 
     function getSessionToken() {
@@ -1258,20 +1383,36 @@
     }
 
     const MINER_PAY_METHODS = [
-      { id: 'vtb',         name: 'ВТБ',                        cactusMethod: 'link_vtb',   min: 150, max: 150000, unit: '₽', img: '26' },
-      { id: 'link_tbank',  name: 'Т-Банк',                     cactusMethod: 'link_tbank', min: 100, max: 150000, unit: '₽', img: '20' },
-      { id: 'psb',         name: 'ПСБ',                        cactusMethod: 'card',       min: 150, max: 150000, unit: '₽', img: '24' },
-      { id: 'phone_sbp',   name: 'Перевод по номеру телефона', cactusMethod: 'sbp',        min: 150, max: 150000, unit: '₽', img: '25' },
-      { id: 'other_banks', name: 'Другие банки',               cactusMethod: 'sbp',        min: 100, max: 150000, unit: '₽', img: '21' },
-      { id: 'crypto',      name: 'Криптовалюта',               cactusMethod: 'usdt-trc20', min: 2,   max: 5000,   unit: '$', img: '28' }
+      { id: 'vtb',         name: 'ВТБ',                        cactusMethod: 'link_vtb',   min: 150, max: 150000, unit: '₽', rec: true,  img: '26' },
+      { id: 'link_tbank',  name: 'Т-Банк',                     cactusMethod: 'link_tbank', min: 100, max: 150000, unit: '₽', rec: true,  img: '20' },
+      { id: 'psb',         name: 'ПСБ',                        cactusMethod: 'card',       min: 150, max: 150000, unit: '₽', rec: false, img: '24' },
+      { id: 'phone_sbp',   name: 'Перевод по номеру телефона', cactusMethod: 'sbp',        min: 150, max: 150000, unit: '₽', rec: true,  img: '25' },
+      { id: 'other_banks', name: 'Другие банки',               cactusMethod: 'sbp',        min: 100, max: 150000, unit: '₽', rec: false, img: '21' },
+      { id: 'crypto',      name: 'Криптовалюта',               cactusMethod: 'usdt-trc20', min: 2,   max: 5000,   unit: '$', rec: false, img: '28' }
     ];
     let minerDepStep = 1;
     let minerDepMethod = MINER_PAY_METHODS[0];
+    let minerDepAmt = 500;
+    let minerDepOffset = 1 + Math.floor(Math.random() * 9);
+    let minerDepPromoOpen = false;
+    let minerDepPromoCode = '';
     let minerDepBusy = false;
+
+    function getMinerFinalPayAmt() {
+      const pm = minerDepMethod;
+      const base = Math.max(0, Number(minerDepAmt || 0));
+      if (base <= 0) return 0;
+      if (pm.unit === '$') return +base.toFixed(2);
+      const fl = Math.floor(base);
+      return (fl % 10 === 0) ? (fl + minerDepOffset) : fl;
+    }
 
     function openMinerDepositModal() {
       minerDepStep = 1;
       minerDepBusy = false;
+      minerDepPromoOpen = false;
+      minerDepPromoCode = '';
+      minerDepOffset = 1 + Math.floor(Math.random() * 9);
       renderMinerDepModal();
       document.getElementById('minerDepModal').classList.add('open');
     }
@@ -1280,41 +1421,132 @@
     }
     function pickMinerDepMethod(id) {
       minerDepMethod = MINER_PAY_METHODS.find(x => x.id === id) || MINER_PAY_METHODS[0];
+      minerDepOffset = 1 + Math.floor(Math.random() * 9);
+      minerDepAmt = minerDepMethod.unit === '$' ? 10 : Math.max(500, minerDepMethod.min);
       minerDepStep = 2;
       renderMinerDepModal();
     }
-    function setMinerDepQuick(v) {
-      const inp = document.getElementById('minerDepAmtInput');
-      if (inp) inp.value = v;
+    function setMinerDepAmt(val, rerender) {
+      const pm = minerDepMethod;
+      let n = parseFloat(String(val || '0').replace(',', '.'));
+      if (isNaN(n)) n = 0;
+      minerDepAmt = pm.unit === '$'
+        ? Math.max(0, Math.min(pm.max, +n.toFixed(2)))
+        : Math.max(0, Math.min(pm.max, Math.floor(n)));
+      if (rerender) {
+        renderMinerDepModal();
+      } else {
+        const payAmt = getMinerFinalPayAmt();
+        const sugEl = document.getElementById('mDepSuggestVal');
+        const btnEl = document.getElementById('minerDepSubmitBtn');
+        if (sugEl) sugEl.textContent = payAmt + ' ' + pm.unit;
+        if (btnEl) btnEl.textContent = 'Пополнить ' + payAmt + ' ' + pm.unit;
+      }
+    }
+    function toggleMinerDepPromo() {
+      minerDepPromoOpen = !minerDepPromoOpen;
+      renderMinerDepModal();
+    }
+    async function applyMinerDepPromo() {
+      const inp = document.getElementById('mDepPromoInp');
+      const code = String((inp && inp.value) || '').trim().toUpperCase();
+      if (!code) { showToast('Введите промокод', 'err'); return; }
+      const tok = getSessionToken();
+      try {
+        const res = await fetch('/api/promo/redeem', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { 'x-session-token': tok } : {}),
+          body: JSON.stringify({ code })
+        });
+        const d = await res.json().catch(() => null);
+        if (!d || !d.ok) { showToast((d && d.error) || 'Промокод не найден', 'err'); return; }
+        if (d.isDepositPromo) {
+          minerDepPromoCode = d.code || code;
+          showToast(`Промокод ${minerDepPromoCode} применён (+${d.percent}%)`, 'ok');
+        } else {
+          if (d.user) syncUserBalance(d.user);
+          showToast(d.message || 'Промокод активирован!', 'ok');
+        }
+        minerDepPromoOpen = false;
+        renderMinerDepModal();
+      } catch (e) {
+        showToast('Ошибка проверки промокода', 'err');
+      }
     }
     function renderMinerDepModal() {
       const title = document.getElementById('minerDepTitle');
       const body = document.getElementById('minerDepBody');
       if (!title || !body) return;
+      const totalShown = Number(currentBalance || 0).toFixed(2);
       if (minerDepStep === 1) {
         title.textContent = 'Пополнение счёта';
-        body.innerHTML = `<div class="m-dep-grid">` + MINER_PAY_METHODS.map(pm => `
+        body.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <img src="ny_logo.png?v=3" alt="ONEX" style="height:36px;width:auto;object-fit:contain;" onerror="this.style.display='none'">
+            <div style="text-align:right;line-height:1.2;">
+              <span style="display:block;font-size:10px;color:#94a3b8;">Основной счёт</span>
+              <strong style="font-size:13px;color:#fff;">${totalShown} ₽</strong>
+            </div>
+          </div>
+          <div class="m-dep-grid">` + MINER_PAY_METHODS.map(pm => `
           <div class="m-dep-tile" onclick="pickMinerDepMethod('${pm.id}')">
-            <div class="m-dep-art"><img src="${pm.img}.jpg" alt="${pm.name}" onerror="this.style.display='none'"></div>
+            <div class="m-dep-art">
+              <img src="${pm.img}.jpg" alt="${pm.name}" onerror="this.style.display='none'">
+              ${pm.rec ? '<span class="m-dep-rec">Советуем</span>' : ''}
+            </div>
             <div class="m-dep-name">${pm.name}</div>
-            <div class="m-dep-min">От ${pm.min} ${pm.unit}</div>
+            <div class="m-dep-min">Мин. депозит ${pm.min} ${pm.unit}</div>
           </div>
         `).join('') + `</div>`;
       } else {
         const pm = minerDepMethod;
         const isUsd = pm.unit === '$';
-        const qList = isUsd ? [2, 5, 10, 25] : [pm.min, 500, 1000, 2500];
-        title.textContent = pm.name;
+        const payAmt = getMinerFinalPayAmt();
+        const qTop4 = isUsd ? [2, 5, 10, 25] : [pm.min, 500, 1000, 2500];
+        const qWide = isUsd ? 50 : 5000;
+        title.textContent = 'Сумма и оплата';
         body.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-            <button type="button" class="q-btn" style="padding:6px 12px;" onclick="minerDepStep=1;renderMinerDepModal();">‹ Способы</button>
-            <span style="font-size:12px;color:#94a3b8;">От ${pm.min} ${pm.unit} до ${pm.max.toLocaleString('ru-RU')} ${pm.unit}</span>
+            <button type="button" class="dep-close-x" onclick="minerDepStep=1;renderMinerDepModal();">‹</button>
+            <div style="text-align:right;line-height:1.2;">
+              <span style="display:block;font-size:10px;color:#94a3b8;">Основной счёт</span>
+              <strong style="font-size:13px;color:#fff;">${totalShown} ₽</strong>
+            </div>
           </div>
-          <input type="number" id="minerDepAmtInput" class="m-dep-input" min="${pm.min}" max="${pm.max}" step="${isUsd ? '0.5' : '1'}" value="${isUsd ? 10 : Math.max(500, pm.min)}" />
-          <div class="m-dep-quick">
-            ${qList.map(v => `<button type="button" class="q-btn" onclick="setMinerDepQuick(${v})">${v} ${pm.unit}</button>`).join('')}
+          <div class="m-dep-selbar" onclick="minerDepStep=1;renderMinerDepModal();">
+            <div style="display:flex;align-items:center;gap:10px;">
+              <img src="${pm.img}.jpg" alt="${pm.name}" class="m-dep-mini" onerror="this.style.display='none'">
+              <div>
+                <strong style="display:block;font-size:13.5px;color:#fff;">${pm.name}</strong>
+                <span style="font-size:11px;color:#94a3b8;">От ${pm.min} ${pm.unit} до ${pm.max.toLocaleString('ru-RU')} ${pm.unit}</span>
+              </div>
+            </div>
+            <span style="color:#ffd982;font-size:12px;font-weight:700;">Изменить ▾</span>
           </div>
-          <button type="button" id="minerDepSubmitBtn" class="act-btn cash" style="min-height:46px;" onclick="submitMinerDeposit()">ПЕРЕЙТИ К ОПЛАТЕ</button>
+          <div class="m-dep-darkbox">
+            <div class="m-dep-field">
+              <div style="flex:1;min-width:0;">
+                <label style="display:block;font-size:10.5px;color:#94a3b8;margin-bottom:2px;">Сумма пополнения</label>
+                <div style="display:flex;align-items:center;gap:4px;">
+                  <input type="number" id="minerDepAmtInput" min="${pm.min}" max="${pm.max}" step="${isUsd ? '0.5' : '1'}" value="${minerDepAmt}" oninput="setMinerDepAmt(this.value, false)" style="width:100%;background:none;border:none;color:#fff;font-family:'Montserrat',sans-serif;font-size:20px;font-weight:800;outline:none;" />
+                  <span style="font-size:18px;font-weight:800;color:#94a3b8;">${pm.unit}</span>
+                </div>
+              </div>
+              ${!isUsd ? `<div style="text-align:right;cursor:pointer;" onclick="setMinerDepAmt(${payAmt}, true)"><span style="display:block;font-size:10px;color:#94a3b8;margin-bottom:3px;">Внести</span><strong id="mDepSuggestVal" style="display:inline-block;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;font-size:12.5px;font-weight:800;padding:4px 10px;border-radius:8px;">${payAmt} ${pm.unit}</strong></div>` : ''}
+            </div>
+            <div style="font-size:11.5px;color:#cbd5e1;margin-bottom:6px;">Сумма депозита от <b>${pm.min} ${pm.unit}</b> до <b>${pm.max.toLocaleString('ru-RU')} ${pm.unit}</b></div>
+            ${!isUsd ? `<div style="font-size:11px;color:#facc15;display:flex;align-items:center;gap:6px;margin-bottom:9px;"><span style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:#facc15;color:#140d02;font-size:10px;font-weight:900;flex-shrink:0;">i</span><span>Суммы, кратные 10, могут зачисляться дольше</span></div>` : ''}
+            <div class="m-dep-quick">
+              ${qTop4.map(v => `<button type="button" class="q-btn ${minerDepAmt === v ? 'active' : ''}" onclick="setMinerDepAmt(${v}, true)">${v} ${pm.unit}</button>`).join('')}
+            </div>
+            <button type="button" class="q-btn" style="width:100%;padding:9px;margin-top:-6px;" onclick="setMinerDepAmt(${qWide}, true)">${qWide} ${pm.unit}</button>
+          </div>
+          <div style="text-align:center;margin:2px 0 10px;">
+            <button type="button" style="background:none;border:none;color:#bae6fd;font-size:12px;font-weight:700;cursor:pointer;text-decoration:underline dotted;" onclick="toggleMinerDepPromo()">🎁 У меня есть промокод${minerDepPromoCode ? ' (' + minerDepPromoCode + ')' : ''}</button>
+          </div>
+          ${minerDepPromoOpen ? `<div style="display:flex;gap:7px;margin-bottom:10px;"><input type="text" id="mDepPromoInp" placeholder="Введите промокод" style="flex:1;background:#060b16;border:1px solid rgba(56,189,248,0.45);border-radius:10px;padding:8px 10px;color:#fff;font-size:13px;outline:none;" /><button type="button" class="q-btn" style="padding:0 12px;background:#d97706;color:#fff;border:none;" onclick="applyMinerDepPromo()">Применить</button></div>` : ''}
+          <button type="button" id="minerDepSubmitBtn" class="act-btn cash" style="min-height:48px;" onclick="submitMinerDeposit()">Пополнить ${payAmt} ${pm.unit}</button>
         `;
       }
     }
@@ -1322,8 +1554,8 @@
       if (minerDepBusy) return;
       const pm = minerDepMethod;
       const isUsd = pm.unit === '$';
-      const amt = Number((document.getElementById('minerDepAmtInput') || {}).value || 0);
-      if (!Number.isFinite(amt) || amt < pm.min || amt > pm.max) {
+      const payAmt = getMinerFinalPayAmt();
+      if (!Number.isFinite(minerDepAmt) || minerDepAmt < pm.min || minerDepAmt > pm.max) {
         showToast(`Сумма от ${pm.min} ${pm.unit} до ${pm.max.toLocaleString('ru-RU')} ${pm.unit}`, 'err');
         return;
       }
@@ -1337,10 +1569,11 @@
           credentials: 'same-origin',
           headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { 'x-session-token': tok } : {}),
           body: JSON.stringify({
-            amount: amt,
+            amount: payAmt,
             currency: isUsd ? 'USDT' : 'RUB',
             method: pm.cactusMethod,
             bankName: pm.name,
+            promoCode: minerDepPromoCode || '',
             sessionToken: tok
           })
         });
@@ -1348,13 +1581,13 @@
         const payUrl = (d && (d.payUrl || (d.data && d.data.url) || (d.response && d.response.url))) || '';
         if (!res.ok || !payUrl) {
           showToast((d && (d.error || d.message)) || 'Не удалось создать счёт', 'err');
-          if (btn) { btn.disabled = false; btn.textContent = 'ПЕРЕЙТИ К ОПЛАТЕ'; }
+          if (btn) { btn.disabled = false; btn.textContent = 'Пополнить ' + payAmt + ' ' + pm.unit; }
           return;
         }
         window.location.assign(payUrl);
       } catch (e) {
         showToast('Ошибка соединения с сервером оплаты', 'err');
-        if (btn) { btn.disabled = false; btn.textContent = 'ПЕРЕЙТИ К ОПЛАТЕ'; }
+        if (btn) { btn.disabled = false; btn.textContent = 'Пополнить ' + payAmt + ' ' + pm.unit; }
       } finally {
         minerDepBusy = false;
       }
@@ -1563,7 +1796,6 @@
         items.push(`
           <div class="step-card-lam ${cls}" data-step="${step}">
             <div class="sc-mult">${m.toFixed(2)}x</div>
-            <div class="sc-hit">${step} ${step === 1 ? 'руна' : (step < 5 ? 'руны' : 'рун')}</div>
           </div>
         `);
       }
@@ -1717,13 +1949,8 @@
             <div class="hist-row ${isWin ? 'win' : ''}">
               <div class="h-user">
                 <span class="h-ava"><img src="19.jpg" alt="" onerror="this.remove()" /></span>
-                <div class="h-user-meta">
-                  <span class="h-name">${userSafe}</span>
-                  <span class="h-rank-tag" style="color:${rColorSafe};border-color:${rColorSafe}55;">
-                    <img src="${rImg}.jpg" data-base="${rImg}" onerror="tryNextExt(this)" alt="" class="h-rank-img" />
-                    <span>${rNameSafe}</span>
-                  </span>
-                </div>
+                <span class="h-name">${userSafe}</span>
+                <img src="${rImg}.jpg" data-base="${rImg}" onerror="tryNextExt(this)" alt="${rNameSafe}" title="${rNameSafe}" class="h-rank-img-only" />
               </div>
               <div class="h-bet">${Number(h.bet || 0).toFixed(0)} ₽</div>
               <div class="h-traps">${Number(h.traps || 3)}</div>
