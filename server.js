@@ -2429,17 +2429,22 @@ async function checkDepositAntiSpam(sqlConn, { userId, ip, amount, method, order
       matchingOrderTx = { row: r, det };
     }
 
-    // Если у игрока уже есть активный счёт с ссылкой на ту же сумму и метод (< 10 мин) — переиспользуем его
+    // Если у игрока уже есть активный счёт с ссылкой для того же банка (< 15 мин) или на ту же сумму (< 10 мин) — переиспользуем ту же сессию оплаты
+    const rowBankNorm = normalizeBankName(r.method, det.bankName);
+    const reqBankNorm = normalizeBankName(method, method);
     if (
       !reusableSameTx &&
       r.status === 'pending' &&
-      ts >= tenMinAgo &&
-      Math.abs(Number(r.amount) - numAmount) < 0.01 &&
-      det.payUrl
+      det.payUrl &&
+      (
+        (ts >= thirtyMinAgo && rowBankNorm === reqBankNorm) ||
+        (ts >= tenMinAgo && Math.abs(Number(r.amount) - numAmount) < 0.01)
+      )
     ) {
       reusableSameTx = {
         reuse: true,
         txId: r.id,
+        amount: Number(r.amount || numAmount),
         payUrl: det.payUrl,
         orderId: det.orderId || cleanOrderId
       };
@@ -6960,6 +6965,7 @@ async function handleCreateCactusPayment(req, res) {
         status: 'success',
         orderId: spamCheck.orderId,
         txId: spamCheck.txId,
+        amount: spamCheck.amount || amount,
         payUrl: spamCheck.payUrl,
         data: { url: spamCheck.payUrl, order_id: spamCheck.orderId },
         response: { url: spamCheck.payUrl, order_id: spamCheck.orderId }
@@ -7050,9 +7056,18 @@ async function handleCreateCactusPayment(req, res) {
         WHERE id = ${txRow.id} AND status = 'pending'
       `.catch(() => {});
     } else {
+      const equivRubCheck = currency === 'USDT' ? +(amount * 74.67).toFixed(2) : amount;
       let bonusRub = Math.max(0, Number(body.bonusRub || 0));
-      const bonusId = String(body.bonusId || '').trim();
-      const promoCode = String(body.promoCode || '').trim().toUpperCase();
+      let bonusId = String(body.bonusId || '').trim();
+      let promoCode = String(body.promoCode || '').trim().toUpperCase();
+      if (bonusId === 'welcome100' && equivRubCheck < 150) {
+        bonusRub = 0;
+        bonusId = '';
+      }
+      if (promoCode && equivRubCheck < 150) {
+        promoCode = '';
+        if (!bonusId) bonusRub = 0;
+      }
       let appliedPromoCode = '';
       if (promoCode) {
         const usedPromos = parseJsonArr(user.used_promos);
