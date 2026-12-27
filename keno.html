@@ -32,7 +32,11 @@
     html, body {
       width: 100%;
       min-height: 100%;
-      background: radial-gradient(circle at 50% 0%, #1c1036 0%, #07050c 68%);
+      background:
+        radial-gradient(ellipse 85% 45% at 50% -8%, rgba(30, 64, 140, 0.45), transparent 68%),
+        radial-gradient(ellipse 55% 35% at 85% 22%, rgba(14, 116, 144, 0.22), transparent 65%),
+        #040710;
+      background-attachment: fixed;
       color: var(--text-main);
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       overflow-x: clip;
@@ -113,14 +117,16 @@
     /* ===== KENO ARENA ===== */
     .arena-card {
       position: relative;
-      background: radial-gradient(circle at 50% 35%, #1d1438 0%, #0d0a18 76%);
-      border: 1px solid var(--border-rune);
+      background:
+        radial-gradient(circle at 50% 25%, rgba(28, 54, 108, 0.45) 0%, rgba(10, 17, 34, 0.96) 72%),
+        #070d1c;
+      border: 1.5px solid rgba(229, 184, 92, 0.48);
       border-radius: 18px;
-      padding: 14px 12px 12px;
-      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), inset 0 0 36px rgba(139, 92, 246, 0.14);
+      padding: 14px 10px 12px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78), inset 0 0 32px rgba(56, 189, 248, 0.12);
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
     }
 
     .arena-hud {
@@ -171,49 +177,113 @@
       padding: 2px 0 4px;
     }
     .k-tile {
+      position: relative;
       aspect-ratio: 1 / 1;
-      border-radius: 50%;
-      border: 2px solid rgba(155, 114, 242, 0.28);
-      background: radial-gradient(circle at 35% 30%, #34295c 0%, #1d1638 62%, #130e26 100%);
-      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55), inset 0 0 0 3px rgba(10, 7, 20, 0.45);
-      color: #f3effa;
-      font-family: 'Montserrat', sans-serif;
-      font-size: 14px;
-      font-weight: 800;
+      border-radius: 10px;
+      border: 1.5px solid rgba(212, 168, 83, 0.45);
+      background:
+        radial-gradient(circle at 30% 22%, rgba(56, 189, 248, 0.14), transparent 55%),
+        linear-gradient(160deg, #27314a 0%, #171e30 58%, #0e1320 100%);
+      box-shadow:
+        0 4px 0 #070b14,
+        0 6px 12px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 224, 150, 0.28),
+        inset 0 0 0 2px rgba(9, 14, 28, 0.72);
+      color: #f3e8c8;
+      font-family: 'Cinzel', 'Montserrat', serif;
+      font-size: 15px;
+      font-weight: 900;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: transform 0.1s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+      overflow: hidden;
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
       font-variant-numeric: tabular-nums;
+      user-select: none;
+    }
+    /* Engraved inner frame + subtle top sheen */
+    .k-tile::before {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 6px;
+      border: 1px solid rgba(229, 184, 92, 0.22);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0) 48%);
+      pointer-events: none;
+    }
+    /* Flash burst ring on select */
+    .k-tile::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border-radius: 12px;
+      background: radial-gradient(circle, rgba(125, 211, 252, 0.85) 0%, rgba(56, 189, 248, 0) 70%);
+      opacity: 0;
+      transform: scale(0.4);
+      pointer-events: none;
+    }
+    .k-tile.just-picked::after {
+      animation: slabSpark 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes slabSpark {
+      0%   { opacity: 0.95; transform: scale(0.45); }
+      100% { opacity: 0; transform: scale(1.38); }
     }
     .k-tile:hover:not(:disabled) {
-      border-color: var(--gold);
+      border-color: var(--gold-bright);
       transform: translateY(-1px);
     }
-    .k-tile:active:not(:disabled) { transform: scale(0.94); }
+    .k-tile:active:not(:disabled) {
+      transform: translateY(2px) scale(0.94);
+      box-shadow: 0 1px 0 #070b14, 0 2px 6px rgba(0, 0, 0, 0.7);
+    }
 
+    /* Selected Rune Slab — glowing ice-blue crystal energy */
     .k-tile.picked {
-      background: linear-gradient(155deg, #6d28d9 0%, #4c1d95 100%);
-      border-color: var(--gold-bright);
-      color: #fff;
-      box-shadow: 0 0 14px rgba(139, 92, 246, 0.5), 0 3px 0 #1e1038;
+      background:
+        radial-gradient(circle at 50% 45%, #38bdf8 0%, #0284c7 52%, #0c2b59 100%);
+      border-color: #bae6fd;
+      color: #ffffff;
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.9), 0 2px 4px rgba(3, 21, 46, 0.9);
+      box-shadow:
+        0 3px 0 #062142,
+        0 0 18px rgba(56, 189, 248, 0.75),
+        inset 0 0 12px rgba(224, 242, 254, 0.55);
+      transform: translateY(-1px);
     }
+    .k-tile.picked::before {
+      border-color: rgba(224, 242, 254, 0.65);
+    }
+
+    /* Hit Slab — fiery golden-amber victory glow */
     .k-tile.hit {
-      background: radial-gradient(circle at 50% 45%, #22c55e, #15803d) !important;
-      border-color: #bbf7d0 !important;
-      color: #052e16 !important;
-      box-shadow: 0 0 18px rgba(34, 197, 94, 0.72) !important;
-      animation: popHit 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+      background:
+        radial-gradient(circle at 50% 42%, #fef08a 0%, #f59e0b 48%, #b45309 100%) !important;
+      border-color: #fef9c3 !important;
+      color: #1c0f02 !important;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.65) !important;
+      box-shadow:
+        0 3px 0 #78350f,
+        0 0 22px rgba(251, 191, 36, 0.92),
+        inset 0 0 14px rgba(255, 255, 255, 0.6) !important;
+      animation: popHit 0.34s cubic-bezier(0.22, 1, 0.36, 1);
     }
+    .k-tile.hit::before {
+      border-color: rgba(255, 255, 255, 0.78);
+    }
+
+    /* Drawn but not picked — dark crimson rune */
     .k-tile.miss-draw {
-      background: rgba(239, 68, 68, 0.22);
-      border-color: rgba(248, 113, 113, 0.55);
-      color: #fca5a5;
+      background: linear-gradient(160deg, rgba(153, 27, 27, 0.65) 0%, rgba(69, 10, 10, 0.85) 100%);
+      border-color: rgba(248, 113, 113, 0.72);
+      color: #fecaca;
+      box-shadow: 0 3px 0 #2a0606, inset 0 0 10px rgba(239, 68, 68, 0.35);
     }
     @keyframes popHit {
-      0% { transform: scale(0.8); }
-      60% { transform: scale(1.08); }
+      0%   { transform: scale(0.84); }
+      55%  { transform: scale(1.1); }
       100% { transform: scale(1); }
     }
 
@@ -740,28 +810,65 @@
       updateSoundUI();
     }
 
-    function playTone(f1, f2, dur, type = 'sine', vol = 0.07) {
-      if (soundMuted) return;
+    function ensureAudio() {
+      if (soundMuted) return null;
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      return audioCtx;
+    }
+
+    function playTone(f1, f2, dur, type = 'triangle', vol = 0.18, delay = 0) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
       try {
-        if (!audioCtx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (AC) audioCtx = new AC();
-        }
-        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-        if (!audioCtx) return;
-        const t = audioCtx.currentTime;
-        const o = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
+        const t = ctx.currentTime + delay;
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
         o.type = type;
         o.frequency.setValueAtTime(f1, t);
-        o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-        g.gain.setValueAtTime(vol, t);
+        o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + dur);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.008);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         o.connect(g);
-        g.connect(audioCtx.destination);
+        g.connect(ctx.destination);
         o.start(t);
-        o.stop(t + dur);
+        o.stop(t + dur + 0.01);
       } catch (e) {}
+    }
+
+    // Crisp crystal-stone click when selecting a slab
+    function playSelectSound(count) {
+      const base = 520 + Math.min(10, count) * 32;
+      playTone(base, base * 1.38, 0.085, 'triangle', 0.22, 0);
+      playTone(base * 2, base * 2.2, 0.055, 'sine', 0.11, 0.015);
+    }
+
+    // Soft deeper stone tap when deselecting
+    function playDeselectSound() {
+      playTone(340, 210, 0.075, 'triangle', 0.18, 0);
+    }
+
+    // Bright resonant chime when a picked slab hits
+    function playHitSound(hitNum) {
+      const f = 660 + hitNum * 55;
+      playTone(f, f * 1.25, 0.14, 'triangle', 0.24, 0);
+      playTone(f * 1.5, f * 1.52, 0.18, 'sine', 0.14, 0.03);
+    }
+
+    // Low stone thud when an unpicked slab is drawn
+    function playMissDrawSound() {
+      playTone(190, 115, 0.07, 'sine', 0.13, 0);
+    }
+
+    // Clear victory arpeggio
+    function playWinFanfare() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+        playTone(freq, freq * 1.02, 0.24, i % 2 === 0 ? 'triangle' : 'sine', 0.2, i * 0.06);
+      });
     }
 
     function showToast(msg, type = 'info') {
@@ -853,13 +960,21 @@
       clearDrawVisuals();
       if (selectedPicks.has(n)) {
         selectedPicks.delete(n);
+        playDeselectSound();
       } else {
         if (selectedPicks.size >= 10) {
           showToast('Можно выбрать максимум 10 рун', 'err');
+          playTone(220, 160, 0.1, 'sawtooth', 0.14);
           return;
         }
         selectedPicks.add(n);
-        playTone(460, 560, 0.05, 'triangle', 0.05);
+        playSelectSound(selectedPicks.size);
+        const tileEl = document.getElementById('ktile-' + n);
+        if (tileEl) {
+          tileEl.classList.remove('just-picked');
+          void tileEl.offsetWidth;
+          tileEl.classList.add('just-picked');
+        }
       }
       syncBoardPicks();
     }
@@ -904,7 +1019,7 @@
         const idx = Math.floor(Math.random() * pool.length);
         selectedPicks.add(pool.splice(idx, 1)[0]);
       }
-      playTone(480, 660, 0.07, 'triangle', 0.06);
+      playTone(520, 740, 0.09, 'triangle', 0.2, 0); playTone(740, 980, 0.1, 'sine', 0.15, 0.05);
       syncBoardPicks();
     }
 
@@ -912,6 +1027,7 @@
       if (playing) return;
       hideWinOverlay();
       clearDrawVisuals();
+      if (selectedPicks.size > 0) playDeselectSound();
       selectedPicks.clear();
       syncBoardPicks();
     }
@@ -953,7 +1069,7 @@
       hideWinOverlay();
       clearDrawVisuals();
       setControlsLocked(true);
-      playTone(400, 560, 0.08, 'triangle', 0.06);
+      playTone(440, 620, 0.1, 'triangle', 0.2);
 
       try {
         const res = await fetch('/api/keno/play', {
@@ -983,10 +1099,10 @@
               if (selectedPicks.has(num)) {
                 liveHits++;
                 el.classList.add('hit');
-                playTone(580 + liveHits * 40, 820 + liveHits * 45, 0.09, 'sine', 0.07);
+                playHitSound(liveHits);
               } else {
                 el.classList.add('miss-draw');
-                playTone(260, 220, 0.04, 'triangle', 0.03);
+                playMissDrawSound();
               }
             }
             document.getElementById('hitsVal').textContent = String(liveHits);
@@ -999,7 +1115,7 @@
               if (r.user) syncUserBalance(r.user);
 
               if (Number(r.win || 0) > 0) {
-                playTone(640, 980, 0.18, 'sine', 0.09);
+                playWinFanfare();
                 showWinOverlay(r.win, r.mult);
                 showToast(`Победа! +${Number(r.win).toFixed(2)} ₽ (x${Number(r.mult).toFixed(2)})`, 'ok');
               } else {
