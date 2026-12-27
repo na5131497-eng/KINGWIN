@@ -1151,7 +1151,7 @@ async function addWagerProgress(userId, betAmt) {
   const nextProg = +(Number(u.wager_progress || 0) + Number(betAmt)).toFixed(2);
   if (nextProg >= Number(u.wager_required)) {
     const bonusCur = Math.max(0, Number(u.bonus_balance || 0));
-    const payoutReal = +(bonusCur * 2).toFixed(2);
+    const payoutReal = +bonusCur.toFixed(2);
     const upd = await sql`
       UPDATE users
       SET real_balance = ROUND((real_balance + ${payoutReal})::numeric, 2),
@@ -1160,7 +1160,7 @@ async function addWagerProgress(userId, betAmt) {
           wager_progress = 0
       WHERE id = ${u.id} RETURNING *
     `;
-    await pushUserNotification(u.id, 'Вейджер x20 выполнен!', `Бонус ${bonusCur.toFixed(2)} ₽ списан, на реальный баланс зачислено +${payoutReal.toFixed(2)} ₽ (x2).`);
+    await pushUserNotification(u.id, 'Вейджер выполнен!', `Отыгрыш завершён: +${payoutReal.toFixed(2)} ₽ переведены на реальный баланс.`);
     return { converted: payoutReal, user: upd[0] };
   } else {
     const upd = await sql`
@@ -1371,20 +1371,41 @@ const TOWER_FLOORS = TOWER_ROW_COLS.length;
 const ALLOWED_TOWER_TRAPS = [1, 2, 3, 6, 7];
 
 const MINER_3_MULTS = [
-  1.08, 1.23, 1.40, 1.63, 1.90, 2.24, 2.67, 3.21, 3.90, 4.80, 6.00,
-  7.63, 9.92, 13.24, 18.20, 26.01, 39.01, 61.40, 109.20, 217.30, 546.25, 2120.00
+  1.08, 1.23, 1.40, 1.63, 1.90, 2.24, 2.67, 3.21, 3.90, 4.80,
+  5.90, 7.30, 9.10, 11.40, 14.50, 18.60, 24.20, 32.00, 44.00, 62.00,
+  90.00, 285.00
 ];
 
-function calcMinerMult(openedCount, trapsCount) {
-  if (openedCount <= 0) return 1.0;
-  if (Number(trapsCount) === 3 && openedCount <= MINER_3_MULTS.length) {
-    return MINER_3_MULTS[openedCount - 1];
-  }
+const MINER_MAX_CAPS = { 2: 120.00, 3: 285.00, 5: 650.00, 10: 1500.00, 24: 23.75 };
+
+function calcMinerRaw(openedCount, trapsCount) {
   let prob = 1.0;
   for (let i = 0; i < openedCount; i++) {
     prob *= (25 - trapsCount - i) / (25 - i);
   }
-  return Math.max(1.01, +(0.95 / prob).toFixed(2));
+  return 0.95 / prob;
+}
+
+function calcMinerMult(openedCount, trapsCount) {
+  const tr = Number(trapsCount);
+  if (openedCount <= 0) return 1.0;
+  if (tr === 3 && openedCount <= MINER_3_MULTS.length) {
+    return MINER_3_MULTS[openedCount - 1];
+  }
+  const cap = MINER_MAX_CAPS[tr] || 285.00;
+  const maxSteps = 25 - tr;
+  const raw = calcMinerRaw(openedCount, tr);
+  const rawMax = calcMinerRaw(maxSteps, tr);
+  if (rawMax <= cap) {
+    return Math.max(1.01, +raw.toFixed(2));
+  }
+  const knee = 6.0;
+  if (raw <= knee || rawMax <= knee) {
+    return Math.min(cap, Math.max(1.01, +raw.toFixed(2)));
+  }
+  const t = Math.log(raw / knee) / Math.log(rawMax / knee);
+  const val = knee * Math.pow(cap / knee, t);
+  return Math.min(cap, Math.max(1.01, +val.toFixed(2)));
 }
 
 function calcTowerMult(trapsCount, step1Based) {
@@ -1999,7 +2020,7 @@ app.post('/api/promo/redeem', requireUser, async (req, res) => {
       UPDATE users
       SET real_balance = COALESCE(real_balance, 0) + ${realAdd},
           bonus_balance = COALESCE(bonus_balance, 0) + ${bonusAdd},
-          wager_required = COALESCE(wager_required, 0) + ${+(bonusAdd * 3).toFixed(2)},
+          wager_required = COALESCE(wager_required, 0) + ${+(bonusAdd * 5).toFixed(2)},
           spins = COALESCE(spins, 0) + ${spinsAdd},
           purchased_chest_keys = COALESCE(purchased_chest_keys, 0) + ${keysAdd},
           rune_winter = COALESCE(rune_winter, 0) + ${winterAdd},
@@ -4182,7 +4203,7 @@ app.post('/api/admin/tx-status', requireAdmin, async (req, res) => {
           UPDATE users
           SET real_balance = real_balance + ${creditRub},
               bonus_balance = bonus_balance + ${totalBonusRub},
-              wager_required = wager_required + ${+(totalBonusRub * 2).toFixed(2)},
+              wager_required = wager_required + ${+(totalBonusRub * 10).toFixed(2)},
               spins = spins + ${addSpins}
           WHERE id = ${Number(tx.user_id)}
           RETURNING *
@@ -5357,7 +5378,7 @@ app.post('/api/crash/bet', requireUser, async (req, res) => {
     const rawAuto = Number((req.body && req.body.autoCashout) || 0);
     const autoCashout = (Number.isFinite(rawAuto) && rawAuto >= 1.01) ? Math.min(99.99, +rawAuto.toFixed(2)) : 0;
 
-    if (amt < 1 || amt > 200) return res.status(400).json({ ok: false, error: 'Ставка в Краше от 1 ₽ до 200 ₽' });
+    if (amt < 1 || amt > 10000) return res.status(400).json({ ok: false, error: 'Ставка в Краше от 1 ₽ до 10 000 ₽' });
 
     const isCurrentBetPhase = (GLOBAL_CRASH.phase === 'waiting' || GLOBAL_CRASH.phase === 'countdown');
     if (isCurrentBetPhase) {
@@ -6868,7 +6889,7 @@ async function approveDepositByIdAtomic(txId, sourceLabel) {
     UPDATE users
     SET real_balance = real_balance + ${creditRub},
         bonus_balance = bonus_balance + ${totalBonusRub},
-        wager_required = wager_required + ${+(totalBonusRub * 2).toFixed(2)},
+        wager_required = wager_required + ${+(totalBonusRub * 10).toFixed(2)},
         spins = spins + ${addSpins}
     WHERE id = ${Number(tx.user_id)}
     RETURNING *
