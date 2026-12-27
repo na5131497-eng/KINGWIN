@@ -1,3 +1,4 @@
+<!-- ONEX Crash -->
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -100,6 +101,24 @@
       animation: plusPulseGlow 2.4s ease-in-out infinite;
     }
     .deposit-plus:active { animation: none; transform: scale(0.92); }
+    .top-profile-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1.5px solid #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.45), inset 0 0 8px rgba(186, 230, 253, 0.25);
+      background: #0a1426;
+      padding: 0;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.14s ease;
+    }
+    .top-profile-circle:active { transform: scale(0.92); }
+    .top-profile-circle img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
     .main-grid { display: flex; flex-direction: column; gap: 10px; flex: 1; }
     .left-col, .right-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -167,19 +186,7 @@
         linear-gradient(180deg, #060d1f 0%, #050a18 55%, #03060f 100%);
       box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75), inset 0 0 40px rgba(56, 189, 248, 0.08);
     }
-    @keyframes stageShake {
-      0%, 100% { transform: translate3d(0, 0, 0); }
-      15% { transform: translate3d(-6px, 4px, 0); }
-      30% { transform: translate3d(6px, -5px, 0); }
-      45% { transform: translate3d(-5px, -3px, 0); }
-      60% { transform: translate3d(4px, 3px, 0); }
-      75% { transform: translate3d(-2px, 2px, 0); }
-    }
-    .stage-card.shaking {
-      animation: stageShake 0.48s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-      border-color: rgba(248, 113, 113, 0.8);
-      box-shadow: 0 0 34px rgba(239, 68, 68, 0.38), inset 0 0 50px rgba(239, 68, 68, 0.2);
-    }
+
     #bgCanvas { width: 100%; height: 100%; display: block; position: relative; z-index: 1; }
 
     /* Clean Prep Ring (nothing inside the circle) */
@@ -401,11 +408,12 @@
     .p-row.won { background: rgba(22, 101, 52, 0.22); border-color: rgba(34, 197, 94, 0.5); }
     .p-user { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; }
     .p-ava {
-      width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
-      background: var(--bg-btn); border: 1px solid var(--border-rune);
-      color: var(--gold-bright); font-size: 10px; font-weight: 800;
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      background: #0a1426; border: 1.5px solid rgba(56, 189, 248, 0.65);
+      overflow: hidden; padding: 0;
       display: inline-flex; align-items: center; justify-content: center;
     }
+    .p-ava img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .p-name {
       color: #e2e8f0; font-weight: 700;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
@@ -589,7 +597,7 @@
         <a href="/" class="back-btn">‹ Назад</a>
         <div class="game-title">КРАШ</div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div style="display:flex;align-items:center;gap:7px;">
         <button id="soundToggleBtn" class="back-btn" style="padding:6px 10px;cursor:pointer;" onclick="toggleGameSound()">🔊</button>
         <div class="wallet-pill">
           <span class="balance-val" onclick="loadMe()" title="Обновить баланс">
@@ -597,6 +605,9 @@
           </span>
           <button type="button" class="deposit-plus" onclick="openDepositModal()" title="Пополнить баланс">+</button>
         </div>
+        <button type="button" class="top-profile-circle" title="Профиль игрока" aria-label="Профиль игрока" onclick="goToProfile()">
+          <img src="19.jpg" alt="Профиль" />
+        </button>
       </div>
     </header>
 
@@ -617,16 +628,15 @@
           <!-- Rocket & Explosion Sprites -->
           <div class="actor-layer">
             <div id="rocketBox" class="rocket-actor">
-              <img src="crash_rocket.png" alt="ONEX Rocket" onerror="this.style.display='none'" />
+              <img src="crash_rocket.png" data-base="crash_rocket" data-ext="0" alt="ONEX Rocket" onerror="tryImgExt(this)" />
             </div>
             <div id="explosionBox" class="explosion-actor">
-              <img src="crash_explosion.png" alt="Explosion" onerror="this.style.display='none'" />
+              <img src="crash_explosion.png" data-base="crash_explosion" data-ext="0" alt="Explosion" onerror="tryImgExt(this)" />
             </div>
           </div>
 
           <div class="mult-center" id="multCenter" style="display:none;">
             <div class="mult-val" id="multVal">1.00x</div>
-            <div class="crash-caption" id="crashCaption" style="display:none;">ВЗРЫВ • РАКЕТА УНИЧТОЖЕНА</div>
           </div>
         </section>
 
@@ -797,11 +807,151 @@
       } catch (_) {}
     }
 
+    const IMG_EXTS = ['png', 'jpg', 'jpeg', 'webp'];
+    function tryImgExt(img) {
+      const base = img.getAttribute('data-base');
+      const next = parseInt(img.getAttribute('data-ext') || '0', 10) + 1;
+      if (!base || next >= IMG_EXTS.length) return;
+      img.setAttribute('data-ext', String(next));
+      img.src = base + '.' + IMG_EXTS[next];
+    }
+
+    function goToProfile() {
+      try { localStorage.setItem('onex_open_tab_on_home', 'profile'); } catch (_) {}
+      window.location.href = '/#profile';
+    }
+
+    function playBetSound() {
+      if (soundMuted) return;
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.075);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.14, now + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+      } catch (_) {}
+    }
+
+    function playCashoutSound() {
+      if (soundMuted) return;
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        [587.33, 739.99, 880, 1174.66].forEach((freq, idx) => {
+          const t = now + idx * 0.055;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+          g.gain.setValueAtTime(0.001, t);
+          g.gain.linearRampToValueAtTime(0.11, t + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+          osc.connect(g);
+          g.connect(ctx.destination);
+          osc.start(t);
+          osc.stop(t + 0.26);
+        });
+      } catch (_) {}
+    }
+
+    // Soft, non-annoying ambient space flight music (only during flight)
+    let flightMusic = null;
+    function startFlightMusic() {
+      if (soundMuted || flightMusic) return;
+      const ctx = ensureAudioCtx();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime;
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(0.0001, now);
+        master.gain.linearRampToValueAtTime(0.055, now + 0.7);
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(620, now);
+
+        filter.connect(master);
+        master.connect(ctx.destination);
+
+        // Warm ambient fifth/ninth pad (A2, E3, B3)
+        const padOscs = [110, 164.81, 246.94].map((f, i) => {
+          const o = ctx.createOscillator();
+          o.type = i === 0 ? 'sine' : 'triangle';
+          o.frequency.setValueAtTime(f, now);
+          const og = ctx.createGain();
+          og.gain.setValueAtTime(i === 0 ? 0.55 : 0.22, now);
+          o.connect(og);
+          og.connect(filter);
+          o.start(now);
+          return o;
+        });
+
+        // Gentle soft arp notes every 360ms
+        const arpNotes = [220, 261.63, 329.63, 392.00, 329.63, 261.63];
+        let step = 0;
+        const arpTimer = setInterval(() => {
+          if (soundMuted || !flightMusic) return;
+          try {
+            const t = ctx.currentTime;
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = 'sine';
+            o.frequency.setValueAtTime(arpNotes[step % arpNotes.length], t);
+            step++;
+            g.gain.setValueAtTime(0.0001, t);
+            g.gain.linearRampToValueAtTime(0.14, t + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.0008, t + 0.32);
+            o.connect(g);
+            g.connect(filter);
+            o.start(t);
+            o.stop(t + 0.34);
+          } catch (_) {}
+        }, 360);
+
+        flightMusic = { master, padOscs, arpTimer };
+      } catch (_) {}
+    }
+
+    function stopFlightMusic() {
+      if (!flightMusic) return;
+      const fm = flightMusic;
+      flightMusic = null;
+      clearInterval(fm.arpTimer);
+      try {
+        const ctx = audioCtx;
+        if (ctx) {
+          const now = ctx.currentTime;
+          fm.master.gain.cancelScheduledValues(now);
+          fm.master.gain.setValueAtTime(Math.max(0.0001, fm.master.gain.value), now);
+          fm.master.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+        }
+        setTimeout(() => {
+          fm.padOscs.forEach(o => { try { o.stop(); } catch (_) {} });
+        }, 210);
+      } catch (_) {}
+    }
+
     function toggleGameSound() {
       soundMuted = !soundMuted;
       localStorage.setItem('onex_crash_muted', soundMuted ? '1' : '0');
       document.getElementById('soundToggleBtn').textContent = soundMuted ? '🔇' : '🔊';
-      if (!soundMuted) ensureAudioCtx();
+      if (soundMuted) {
+        stopFlightMusic();
+      } else {
+        ensureAudioCtx();
+        if (state.phase === 'flying') startFlightMusic();
+      }
     }
     document.getElementById('soundToggleBtn').textContent = soundMuted ? '🔇' : '🔊';
 
@@ -844,23 +994,17 @@
         };
       });
 
+      stopFlightMusic();
+
       // Show explosion sprite at rocket position
       const expBox = document.getElementById('explosionBox');
       if (expBox) {
+        expBox.style.display = '';
         expBox.classList.remove('boom');
         expBox.style.left = rocketPos.leftPct + '%';
         expBox.style.top = rocketPos.topPct + '%';
         void expBox.offsetWidth;
         expBox.classList.add('boom');
-      }
-
-      // Stage shake
-      const stage = document.getElementById('stageCard');
-      if (stage) {
-        stage.classList.remove('shaking');
-        void stage.offsetWidth;
-        stage.classList.add('shaking');
-        setTimeout(() => stage.classList.remove('shaking'), 520);
       }
 
       playExplosionSound();
@@ -975,25 +1119,33 @@
         seenCashouts.clear();
         explosion.active = false;
         exhaustParticles.length = 0;
+        smoothProgress = 0;
         const expBox = document.getElementById('explosionBox');
-        if (expBox) { expBox.classList.remove('boom'); expBox.style.display = 'none'; }
+        if (expBox) { expBox.classList.remove('boom'); expBox.style.display = ''; }
       }
 
       if (d.phase === 'waiting' || d.phase === 'countdown') {
-        flyRoundId = -1; flyStartPerf = 0; shownMult = 1.0;
+        stopFlightMusic();
+        flyRoundId = -1; flyStartPerf = 0; shownMult = 1.0; smoothProgress = 0;
         exhaustParticles.length = 0;
       } else if (d.phase === 'flying') {
         const srvM = Math.max(1.0, Number(d.mult || 1.0));
         const targetStart = performance.now() - Number(d.flyElapsedMs || 0);
         if (flyRoundId !== d.roundId) {
           flyRoundId = d.roundId; flyStartPerf = targetStart; shownMult = srvM;
+          smoothProgress = Math.min(1, Math.max(0, Math.log10(Math.max(1, srvM)) / 0.88));
         } else {
-          if (Math.abs(flyStartPerf - targetStart) > 250) flyStartPerf = targetStart;
+          if (Math.abs(flyStartPerf - targetStart) > 350) flyStartPerf = targetStart;
           shownMult = Math.max(shownMult, srvM);
         }
+        startFlightMusic();
       } else if (d.phase === 'crashed') {
+        stopFlightMusic();
         const finalPt = Number((d.lastRevealed && d.lastRevealed.crashPoint !== undefined) ? d.lastRevealed.crashPoint : d.mult);
         shownMult = Number.isFinite(finalPt) ? finalPt : Number(d.mult || shownMult);
+        if (flyRoundId !== d.roundId) {
+          rocketPos = { leftPct: 50, topPct: 48, angleDeg: 0 };
+        }
         triggerExplosion(d.roundId);
       }
 
@@ -1002,7 +1154,7 @@
           const key = `${d.roundId}_${b.userId}`;
           if (!seenCashouts.has(key)) {
             seenCashouts.add(key);
-            showToast(`Забрано +${Number(b.win || 0).toFixed(2)} ₽ (${Number(b.cashMult || 0).toFixed(2)}x)`, 'ok');
+            playCashoutSound(); showToast(`Забрано +${Number(b.win || 0).toFixed(2)} ₽ (${Number(b.cashMult || 0).toFixed(2)}x)`, 'ok');
             loadMe();
           }
         }
@@ -1040,7 +1192,6 @@
       const prepRing = document.getElementById('prepRing');
       const multCenter = document.getElementById('multCenter');
       const multVal = document.getElementById('multVal');
-      const crashCaption = document.getElementById('crashCaption');
       const rBox = document.getElementById('rocketBox');
       const btn = document.getElementById('actBtn');
       const myBet = betsArr.find(b => b.userId === myUserId);
@@ -1054,7 +1205,6 @@
         prepWrap.style.display = 'flex';
         prepRing.classList.toggle('idle', betsArr.length === 0);
         multCenter.style.display = 'none';
-        crashCaption.style.display = 'none';
         multVal.classList.remove('crashed');
         document.getElementById('prepStatus').textContent = betsArr.length === 0 ? 'ОЖИДАЕМ ПЕРВУЮ СТАВКУ...' : 'ЗАПУСК РАКЕТЫ ЧЕРЕЗ...';
         document.getElementById('prepTimer').textContent = betsArr.length === 0 ? '' : (Number(state.countdownLeftMs || 0) / 1000).toFixed(1) + 'с';
@@ -1065,7 +1215,6 @@
       } else if (state.phase === 'flying') {
         prepWrap.style.display = 'none';
         multCenter.style.display = 'flex';
-        crashCaption.style.display = 'none';
         multVal.classList.remove('crashed');
         multVal.textContent = shownMult.toFixed(2) + 'x';
         if (rBox) rBox.style.display = 'flex';
@@ -1081,7 +1230,6 @@
       } else {
         prepWrap.style.display = 'none';
         multCenter.style.display = 'flex';
-        crashCaption.style.display = 'block';
         multVal.classList.add('crashed');
         multVal.textContent = Number(state.mult || 0).toFixed(2) + 'x';
         if (rBox) rBox.style.display = 'none';
@@ -1107,7 +1255,7 @@
             : (state.phase === 'crashed' ? '0 ₽' : '—');
           return `<div class="p-row ${isMe ? 'me' : ''} ${b.cashedOut ? 'won' : ''}">
             <div class="p-user">
-              <span class="p-ava">${escapeHtml(pubIdStr.slice(0, 2))}</span>
+              <span class="p-ava"><img src="19.jpg" alt="" /></span>
               <span class="p-name">${escapeHtml(pubIdStr.slice(0, 3) + '****')}${isMe ? ' (Вы)' : ''}</span>
             </div>
             <div class="p-bet">${formatMoneyShort(b.amount)} ₽</div>
@@ -1129,7 +1277,7 @@
           body: JSON.stringify({})
         });
         const d = await res.json();
-        if (d && d.ok && d.user) { syncUserBalance(d.user); showToast(`Забрано +${Number(d.win || 0).toFixed(2)} ₽`, 'ok'); }
+        if (d && d.ok && d.user) { playCashoutSound(); syncUserBalance(d.user); showToast(`Забрано +${Number(d.win || 0).toFixed(2)} ₽`, 'ok'); }
         else if (d && d.error) showToast(d.error, 'err');
       } finally { cashoutSubmitting = false; }
     }
@@ -1154,7 +1302,7 @@
           body: JSON.stringify({ amount: amt, autoCashout })
         });
         const d = await res.json();
-        if (d && d.ok && d.user) { syncUserBalance(d.user); showToast(`Ставка ${amt} ₽ принята`, 'info'); }
+        if (d && d.ok && d.user) { playBetSound(); syncUserBalance(d.user); showToast(`Ставка ${amt} ₽ принята`, 'info'); }
         else if (d && d.error) showToast(d.error, 'err');
       } finally { betSubmitting = false; }
     }
@@ -1495,6 +1643,7 @@
 
     // ===== MAIN ANIMATION LOOP (60 FPS) =====
     let prevFrameMs = performance.now();
+    let smoothProgress = 0;
 
     function frameLoop(now) {
       const dt = Math.min(0.05, Math.max(0.001, (now - prevFrameMs) / 1000));
@@ -1549,13 +1698,13 @@
           const multVal = document.getElementById('multVal');
           if (multVal) multVal.textContent = shownMult.toFixed(2) + 'x';
 
-          const progress = Math.min(1, Math.max(0, Math.log10(Math.max(1, shownMult)) / 0.88));
-          const wave = Math.sin(now * 0.0055) * 2.6;
+          const targetProgress = Math.min(1, Math.max(0, Math.log10(Math.max(1, shownMult)) / 0.88));
+          smoothProgress += (targetProgress - smoothProgress) * (1 - Math.exp(-9 * dt));
 
           const startX = W * 0.08;
           const startY = H * 0.88;
-          const endX = W * (0.18 + progress * 0.62);
-          const endY = H * (0.82 - progress * 0.56) + wave;
+          const endX = W * (0.18 + smoothProgress * 0.62);
+          const endY = H * (0.82 - smoothProgress * 0.56);
           const ctrlX = startX + (endX - startX) * 0.62;
           const ctrlY = startY - (startY - endY) * 0.16;
 
