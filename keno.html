@@ -604,6 +604,124 @@
       .grid-6x6 { gap: 8px; }
       .hist-list { max-height: 620px; overflow-y: auto; }
     }
+
+    /* ===== DEPOSIT MODAL (1:1 FROM MAIN PAGE) ===== */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 3, 8, 0.82); backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px); z-index: 9999;
+      display: flex; align-items: flex-end; justify-content: center;
+      opacity: 0; visibility: hidden; pointer-events: none;
+      transition: opacity 0.24s ease, visibility 0.24s ease;
+    }
+    .modal-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; }
+    .modal-sheet {
+      width: 100%; max-width: 440px; max-height: 90dvh;
+      background: linear-gradient(180deg, #101a32 0%, #090e1c 100%);
+      border-top: 1.5px solid rgba(56, 189, 248, 0.5);
+      border-radius: 24px 24px 0 0;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 -16px 50px rgba(0, 0, 0, 0.88);
+      transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-backdrop.open .modal-sheet { transform: translateY(0); }
+    .sheet-handle { width: 42px; height: 4px; border-radius: 99px; background: rgba(229, 184, 92, 0.38); margin: 10px auto 2px; flex-shrink: 0; }
+    .modal-header { padding: 10px 16px 12px; border-bottom: 1px solid rgba(56, 189, 248, 0.24); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .modal-header h3 { font-family: 'Cinzel', serif; font-size: 16px; color: var(--gold-bright); }
+    .modal-close { width: 32px; height: 32px; border-radius: 9px; background: #14203b; border: 1px solid rgba(56, 189, 248, 0.28); color: #f3effa; font-size: 18px; cursor: pointer; flex-shrink: 0; }
+    .modal-body { padding: 16px; overflow-y: auto; font-size: 13px; line-height: 1.5; color: #d6cee8; padding-bottom: calc(24px + var(--safe-bottom)); }
+    .brand-logo-ny-wrap { display: inline-flex; align-items: center; max-width: 136px; height: 40px; }
+    .brand-logo-ny-img { height: 100%; width: auto; max-width: 100%; object-fit: contain; display: block; }
+    .dep-bal-mini { text-align: right; line-height: 1.2; }
+    .dep-bal-mini span { display: block; font-size: 10px; color: var(--text-muted); }
+    .dep-bal-mini strong { font-size: 13px; color: #fff; }
+    .method-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+    .method-tile {
+      background: linear-gradient(155deg, #162240 0%, #0e162b 100%);
+      border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 14px; padding: 10px;
+      position: relative; cursor: pointer; display: flex; flex-direction: column; gap: 7px; overflow: hidden;
+    }
+    .method-tile:hover { border-color: var(--gold); }
+    .method-card-art-wrap { width: 100%; aspect-ratio: 3 / 2; border-radius: 10px; overflow: hidden; background: #08060e; border: 1px solid rgba(229, 184, 92, 0.18); position: relative; }
+    .method-card-art-wrap img { width: 100%; height: 100%; object-fit: contain; display: block; background: #08060e; }
+    .method-badge-rec { position: absolute; top: 6px; right: 6px; background: linear-gradient(135deg, #15803d, #22c55e); color: #041b0c; font-size: 9.5px; font-weight: 900; padding: 2px 7px; border-radius: 6px; }
+    .method-tile-name { font-size: 13px; font-weight: 700; color: #fff; line-height: 1.2; }
+    .method-tile-min { font-size: 11px; color: var(--text-muted); margin-top: -3px; }
+    .dep-back-btn { width: 32px; height: 32px; border-radius: 9px; background: #14203b; border: 1px solid rgba(56, 189, 248, 0.28); color: var(--gold); font-size: 16px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .selected-method-bar { background: #14203b; border: 1px solid rgba(229, 184, 92, 0.42); border-radius: 13px; padding: 9px 12px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; cursor: pointer; }
+    .selected-method-left { display: flex; align-items: center; gap: 10px; }
+    .bank-card-mini { width: 52px; height: 34px; object-fit: contain; background: #08060e; border-radius: 7px; border: 1px solid rgba(229, 184, 92, 0.42); flex-shrink: 0; }
+    .bonus-toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .bonus-toggle-row span { font-size: 14px; font-weight: 700; color: #fff; }
+    .ios-switch { width: 46px; height: 26px; border-radius: 99px; background: #2c263f; border: 1px solid rgba(56, 189, 248, 0.28); position: relative; cursor: pointer; transition: background 0.24s ease; }
+    .ios-switch.on { background: linear-gradient(135deg, #d97706, #eab308); border-color: var(--gold-bright); }
+    .ios-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 0.24s ease; }
+    .ios-switch.on::after { transform: translateX(20px); }
+    .dep-bonus-swipe { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 6px; margin-bottom: 10px; }
+    .dep-bonus-swipe::-webkit-scrollbar { display: none; }
+    .dep-bonus-banner { flex: 0 0 88%; position: relative; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--gold); min-height: 82px; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; background: #1a122e; }
+    .dep-bonus-banner.off { filter: grayscale(100%); opacity: 0.55; border-color: rgba(56, 189, 248, 0.28); }
+    .dep-bonus-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.52; z-index: 0; }
+    .dep-bonus-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(16, 11, 30, 0.96) 0%, rgba(16, 11, 30, 0.72) 55%, rgba(16, 11, 30, 0.2) 100%); z-index: 1; }
+    .dep-bonus-banner-text { position: relative; z-index: 2; max-width: 66%; }
+    .dep-bonus-banner-text strong { display: block; font-size: 13.5px; color: #fff; margin-bottom: 3px; }
+    .dep-bonus-banner-text span { font-size: 11.5px; color: #d6cee8; }
+    .dep-selected-pill { position: relative; z-index: 2; background: #fff; color: #16101f; font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 99px; }
+    .amount-dark-box { background: linear-gradient(160deg, #131f3b 0%, #0b1226 100%); border: 1px solid rgba(229, 184, 92, 0.42); border-radius: 16px; padding: 13px; margin-bottom: 12px; }
+    .amount-inner-field { background: #070d1c; border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
+    .amount-inner-left { flex: 1; min-width: 0; }
+    .amount-inner-left label { display: block; font-size: 10.5px; color: var(--text-muted); margin-bottom: 2px; }
+    .amount-inner-left input { width: 100%; background: none; border: none; color: #fff; font-family: 'Inter', sans-serif; font-size: 20px; font-weight: 800; outline: none; }
+    .amount-pay-badge { text-align: right; flex-shrink: 0; cursor: pointer; }
+    .amount-pay-badge span { display: block; font-size: 10px; color: var(--text-muted); margin-bottom: 3px; }
+    .amount-pay-badge strong { display: inline-block; background: linear-gradient(135deg, #16a34a, #15803d); color: #fff; font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 8px; }
+    .quick-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
+    .quick-btn-dark { background: #182747; border: 1px solid rgba(56, 189, 248, 0.24); border-radius: 9px; padding: 8px 4px; color: #e2daf0; font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: center; }
+    .quick-btn-dark.active { border-color: var(--gold); color: var(--gold-bright); background: rgba(229, 184, 92, 0.16); }
+    .dep-promo-toggle-btn { background: none; border: none; color: #7dd3fc; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+    .promo-input-box { display: flex; gap: 8px; background: rgba(7, 13, 28, 0.9); border: 1px solid rgba(229, 184, 92, 0.42); border-radius: 13px; padding: 5px 5px 5px 12px; margin-bottom: 10px; align-items: center; }
+    .promo-input-box input { flex: 1; min-width: 0; background: none; border: none; color: #fff; font-size: 13px; outline: none; }
+    .promo-apply-btn { background: linear-gradient(135deg, #d97706, #b45309); color: #fff; border: none; border-radius: 9px; padding: 9px 14px; font-size: 12px; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+    .hero-btn { width: 100%; padding: 12px; border-radius: 12px; border: 1px solid rgba(255, 224, 150, 0.4); color: #fff; font-weight: 800; font-size: 14px; cursor: pointer; }
+    .hero-btn.green-btn { background: linear-gradient(135deg, #15803d 0%, #16a34a 55%, #166534 100%); border-color: rgba(134, 239, 172, 0.45); }
+    .hero-btn.gold-btn { background: linear-gradient(135deg, #b45309 0%, #d97706 55%, #92400e 100%); }
+    .hero-btn.dark-btn { background: #14203b; border-color: rgba(229, 184, 92, 0.42); color: var(--gold-bright); }
+    .btn-cancel-bonus { background: rgba(225, 29, 72, 0.14); border: 1px solid rgba(225, 29, 72, 0.45); color: #fda4af; border-radius: 12px; padding: 11px; font-size: 13px; font-weight: 700; cursor: pointer; width: 100%; }
+    .onex-pay-wait-card { background: linear-gradient(160deg, rgba(16, 26, 48, 0.96) 0%, rgba(9, 14, 28, 0.99) 100%); border: 1.5px solid rgba(56, 189, 248, 0.55); border-radius: 18px; padding: 20px 16px; text-align: center; }
+    .onex-pay-badge-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 10px; }
+    .onex-pay-sum { font-family: 'Cinzel', serif; font-size: 24px; font-weight: 900; color: #fde68a; }
+    .onex-pay-steps { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 16px; text-align: left; }
+    .onex-pay-step { padding: 9px 12px; border-radius: 12px; background: rgba(8, 13, 26, 0.85); border: 1px solid rgba(56, 189, 248, 0.25); font-size: 12px; color: #cbd5e1; }
+    .onex-pay-step.done { border-color: rgba(74, 222, 128, 0.55); color: #dcfce7; }
+    .onex-pay-step.active { border-color: var(--gold); color: var(--gold-bright); background: rgba(217, 119, 6, 0.12); }
+    .rune-spinner { width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(229, 184, 92, 0.18); border-top-color: var(--gold-bright); border-right-color: var(--ice); animation: spinRune 0.85s linear infinite; margin: 12px auto; }
+    @keyframes spinRune { to { transform: rotate(360deg); } }
+    @media (min-width: 860px) {
+      .modal-backdrop { align-items: center; padding: 20px; }
+      .modal-sheet { max-width: 520px; border-radius: 22px; border: 1.5px solid var(--border-ice); transform: scale(0.96); }
+      .modal-backdrop.open .modal-sheet { transform: scale(1); }
+    }
+
+    /* Smooth, lag-free tile transitions (no heavy box-shadow animations or backdrop-filter) */
+    .k-tile {
+      transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease !important;
+      will-change: transform;
+    }
+    .k-tile::after, .k-tile.just-picked::after {
+      display: none !important;
+      animation: none !important;
+    }
+    .k-tile.picked {
+      transform: scale(0.97) !important;
+      animation: none !important;
+    }
+    .k-tile.hit {
+      animation: none !important;
+      transform: scale(1.03) !important;
+    }
+    .win-overlay {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
   </style>
 </head>
 <body>
@@ -619,7 +737,7 @@
       <div class="top-right">
         <div class="wallet-pill">
           <span class="bal-val" onclick="loadMe()"><span id="balVal">0.00</span> ₽</span>
-          <button type="button" class="dep-plus" onclick="openDepositOnHome()" title="Пополнить">+</button>
+          <button type="button" class="dep-plus" onclick="openDepositModal()" title="Пополнить">+</button>
         </div>
         <button type="button" class="top-profile-circle" title="Профиль" onclick="goToProfile()">
           <img src="19.jpg" alt="Профиль" />
@@ -709,9 +827,8 @@
       <div class="rules-body">
         <p>Выбери от <b>1 до 10</b> чисел на поле 6×6 (от 1 до 36) и нажми «Играть».</p>
         <ul>
-          <li><b>Ставка:</b> от 1 ₽ до 100 ₽.</li>
           <li>В каждом раунде случайно выпадает <b>10 чисел</b>.</li>
-          <li>Чем больше совпадений — тем выше множитель (до <b>100x</b>).</li>
+          <li>Чем больше совпадений — тем выше множитель.</li>
           <li><b>Горячие клавиши (ПК):</b> <b>Пробел</b> — играть, <b>R</b> — автовыбор, <b>C</b> — очистить.</li>
         </ul>
       </div>
@@ -730,6 +847,19 @@
         <div style="font-size:11px;color:var(--text-muted);">Последний сыгранный раунд:</div>
         <div class="fair-code-box" id="fmLastReveal">Сыграйте раунд, чтобы увидеть проверку SHA-256</div>
       </div>
+    </div>
+  </div>
+
+
+  <!-- DEPOSIT MODAL (1:1 FROM MAIN PAGE) -->
+  <div class="modal-backdrop" id="depModalBackdrop" onclick="closeDepModal()">
+    <div class="modal-sheet" onclick="event.stopPropagation()">
+      <div class="sheet-handle"></div>
+      <div class="modal-header">
+        <h3 id="depModalTitle">Пополнение счёта</h3>
+        <button type="button" class="modal-close" onclick="closeDepModal()">×</button>
+      </div>
+      <div class="modal-body" id="depModalBody"></div>
     </div>
   </div>
 
@@ -1075,39 +1205,37 @@
 
         const drawn = Array.isArray(r.drawn) ? r.drawn : [];
         let liveHits = 0;
-        drawn.forEach((num, idx) => {
-          setTimeout(() => {
-            const el = document.getElementById('ktile-' + num);
-            if (el) {
-              if (selectedPicks.has(num)) {
-                liveHits++;
-                el.classList.add('hit');
-                playHitSound(liveHits);
-              } else {
-                el.classList.add('miss-draw');
-                playMissDrawSound();
-              }
+        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+        for (let idx = 0; idx < drawn.length; idx++) {
+          const num = drawn[idx];
+          await sleep(170);
+          const el = document.getElementById('ktile-' + num);
+          if (el) {
+            if (selectedPicks.has(num)) {
+              liveHits++;
+              el.classList.add('hit');
+              playHitSound(liveHits);
+            } else {
+              el.classList.add('miss-draw');
+              playMissDrawSound();
             }
-            document.getElementById('hitsVal').textContent = `${liveHits} / ${selectedPicks.size}`;
-
-            if (idx === drawn.length - 1) {
-              playing = false;
-              setControlsLocked(false);
-              lastHits = Number(r.hits || liveHits);
-              renderPayStrip();
-              if (r.user) syncUserBalance(r.user);
-
-              if (Number(r.win || 0) > 0) {
-                playWinFanfare();
-                showWinOverlay(r.win, r.mult);
-                showToast(`Победа! +${Number(r.win).toFixed(2)} ₽ (x${Number(r.mult).toFixed(2)})`, 'ok');
-              } else {
-                showToast(`Совпадений: ${lastHits} — попробуйте ещё`, 'info');
-              }
-              loadKenoHistory();
-            }
-          }, idx * 80);
-        });
+          }
+          document.getElementById('hitsVal').textContent = `${liveHits} / ${selectedPicks.size}`;
+        }
+        await sleep(180);
+        playing = false;
+        setControlsLocked(false);
+        lastHits = Number(r.hits || liveHits);
+        renderPayStrip();
+        if (r.user) syncUserBalance(r.user);
+        if (Number(r.win || 0) > 0) {
+          playWinFanfare();
+          showWinOverlay(r.win, r.mult);
+          showToast(`Победа! +${Number(r.win).toFixed(2)} ₽ (x${Number(r.mult).toFixed(2)})`, 'ok');
+        } else {
+          showToast(`Совпадений: ${lastHits} — попробуйте ещё`, 'info');
+        }
+        loadKenoHistory();
       } catch (e) {
         playing = false;
         setControlsLocked(false);
@@ -1183,12 +1311,263 @@
       }
     });
 
+
+    // ===== 1:1 DEPOSIT MODAL FROM MAIN PAGE =====
+    const CRYPTO_RATE_RUB = 74.67;
+    const PAY_METHODS = [
+      { id: 'vtb',         name: 'ВТБ',                        cactusMethod: 'link_vtb',   min: 150, max: 150000, unit: '₽', rec: true,  img: '26' },
+      { id: 'link_tbank',  name: 'Т-Банк',                     cactusMethod: 'link_tbank', min: 100, max: 150000, unit: '₽', rec: true,  img: '20' },
+      { id: 'psb',         name: 'ПСБ',                        cactusMethod: 'card',       min: 150, max: 150000, unit: '₽', rec: false, img: '24' },
+      { id: 'phone_sbp',   name: 'Перевод по номеру телефона', cactusMethod: 'sbp',        min: 150, max: 150000, unit: '₽', rec: true,  img: '25' },
+      { id: 'other_banks', name: 'Другие банки',               cactusMethod: 'sbp',        min: 100, max: 150000, unit: '₽', rec: false, img: '21' },
+      { id: 'crypto',      name: 'Криптовалюта',               cactusMethod: 'usdt-trc20', min: 2,   max: 5000,   unit: '$', rec: false, img: '28' }
+    ];
+    const DEPOSIT_BONUSES = [
+      { id: 'welcome100', title: '+100% к депозиту', short: 'Депозит от 150 ₽ до 3 000 ₽ • +1 ключ от зимнего кейса', percent: 100, minDep: 150, maxDep: 3000, maxBonus: 3000, img: '2.jpg' }
+    ];
+    let myUsedBonuses = [];
+    function rollPayOffset() { return 1 + Math.floor(Math.random() * 9); }
+    const depState = {
+      step: 1, methodId: 'vtb', amount: 500, uniqueOffset: rollPayOffset(),
+      bonusToggle: true, selectedBonusId: null, promoOpen: false,
+      appliedPromoCode: null, appliedPromoPct: 0, submittingCactus: false
+    };
+    function getMethodById(id) { return PAY_METHODS.find(m => m.id === id) || PAY_METHODS[0]; }
+    function getAvailBonuses() { return DEPOSIT_BONUSES.filter(b => !myUsedBonuses.includes(b.id)); }
+    function getFinalPayAmount() {
+      const m = getMethodById(depState.methodId);
+      const base = Math.max(0, Number(depState.amount || 0));
+      if (base <= 0) return 0;
+      if (m.unit === '$') return +base.toFixed(2);
+      const floored = Math.floor(base);
+      return (floored % 10 === 0) ? (floored + depState.uniqueOffset) : floored;
+    }
+    function openDepositModal() {
+      depState.step = 1; depState.methodId = 'vtb'; depState.amount = 500;
+      depState.uniqueOffset = rollPayOffset();
+      const av = getAvailBonuses();
+      depState.selectedBonusId = av.length ? av[0].id : null;
+      depState.promoOpen = false; depState.appliedPromoCode = null; depState.appliedPromoPct = 0; depState.submittingCactus = false;
+      refreshDepModal();
+      document.getElementById('depModalBackdrop').classList.add('open');
+    }
+    function closeDepModal() { document.getElementById('depModalBackdrop').classList.remove('open'); }
+    function selectPayMethod(id) {
+      const m = getMethodById(id);
+      depState.methodId = m.id; depState.uniqueOffset = rollPayOffset();
+      depState.amount = m.unit === '$' ? 10 : Math.max(500, m.min);
+      depState.step = 2; refreshDepModal();
+    }
+    function backToMethods() { depState.step = 1; refreshDepModal(); }
+    function toggleDepBonusSwitch() { depState.bonusToggle = !depState.bonusToggle; refreshDepModal(); }
+    function toggleDepPromoRow() { depState.promoOpen = !depState.promoOpen; refreshDepModal(); }
+    function setDepAmount(val, rerender) {
+      const m = getMethodById(depState.methodId);
+      let n = parseFloat(String(val || '0').replace(',', '.'));
+      if (isNaN(n)) n = 0;
+      depState.amount = m.unit === '$' ? Math.max(0, Math.min(m.max, +n.toFixed(2))) : Math.max(0, Math.min(m.max, Math.floor(n)));
+      if (rerender) refreshDepModal();
+      else {
+        const payAmt = getFinalPayAmount();
+        const sEl = document.getElementById('depSuggestVal');
+        const bEl = document.getElementById('depGoPayBtn');
+        if (sEl) sEl.textContent = payAmt + ' ' + m.unit;
+        if (bEl) bEl.textContent = 'Пополнить ' + payAmt + ' ' + m.unit;
+      }
+    }
+    async function applyDepositPromo() {
+      const inp = document.getElementById('depPromoInput');
+      const code = String((inp && inp.value) || '').trim().toUpperCase();
+      if (!code) return showToast('Введите промокод', 'err');
+      const tok = getSessionToken();
+      try {
+        const res = await fetch('/api/promo/redeem', {
+          method: 'POST', credentials: 'same-origin',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { 'x-session-token': tok } : {}),
+          body: JSON.stringify({ code })
+        });
+        const r = await res.json().catch(() => null);
+        if (!r || !r.ok) return showToast((r && r.error) || 'Промокод не найден', 'err');
+        if (r.isDepositPromo) {
+          depState.appliedPromoCode = String(r.code || code).toUpperCase();
+          depState.appliedPromoPct = Number(r.percent || 0);
+          depState.promoOpen = false;
+          showToast(`Промокод ${depState.appliedPromoCode} (+${depState.appliedPromoPct}%) применён`, 'ok');
+        } else {
+          if (r.user) syncUserBalance(r.user);
+          depState.promoOpen = false;
+          showToast(r.message || 'Промокод активирован!', 'ok');
+        }
+        refreshDepModal();
+      } catch (_) { showToast('Ошибка проверки промокода', 'err'); }
+    }
+    function renderDepWaitHTML({ payAmt, orderId, payUrl, searching, errMsg }) {
+      const m = getMethodById(depState.methodId);
+      return `
+        <div class="onex-pay-wait-card">
+          <div class="onex-pay-badge-row">
+            <img src="${m.img}.jpg" alt="${m.name}" class="bank-card-mini">
+            <span style="font-family:'Cinzel',serif;font-size:15px;font-weight:900;color:#fff;">${m.name}</span>
+          </div>
+          <div class="onex-pay-sum">${payAmt} ${m.unit}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">Заказ: <b>${orderId}</b></div>
+          ${searching ? `
+            <div class="rune-spinner"></div>
+            <div style="font-size:13px;font-weight:800;color:var(--gold-bright);">Подбираем реквизиты ${m.name}...</div>
+            <div class="onex-pay-steps">
+              <div class="onex-pay-step done">✓ Заявка зафиксирована в системе ONEX</div>
+              <div class="onex-pay-step active">⏳ Запрос реквизитов у шлюза CactusPay</div>
+              <div class="onex-pay-step">○ Переход на страницу перевода</div>
+            </div>
+          ` : (errMsg ? `
+            <div class="onex-pay-steps"><div class="onex-pay-step" style="border-color:rgba(248,113,113,0.6);color:#fca5a5;">✕ ${errMsg}</div></div>
+            <button type="button" class="hero-btn gold-btn" onclick="refreshDepModal()">Выбрать другой способ</button>
+          ` : `
+            <div class="onex-pay-steps">
+              <div class="onex-pay-step done">✓ Реквизиты получены</div>
+              <div class="onex-pay-step done">✓ Страница перевода открыта</div>
+              <div class="onex-pay-step active">⏳ Ожидаем подтверждение оплаты (до 3 мин)</div>
+            </div>
+            <div style="display:grid;gap:8px;">
+              ${payUrl ? `<a href="${payUrl}" target="_blank" rel="noopener noreferrer" class="hero-btn gold-btn" style="text-decoration:none;text-align:center;">Открыть перевод снова</a>` : ''}
+              <button type="button" class="hero-btn green-btn" onclick="checkCactusOrder('${orderId}')">Я оплатил — проверить</button>
+              <button type="button" class="btn-cancel-bonus" onclick="cancelDepOrder('${orderId}')">Отмена перевода</button>
+              <button type="button" class="hero-btn dark-btn" onclick="closeDepModal()">Закрыть</button>
+            </div>
+          `)}
+        </div>
+      `;
+    }
+    async function checkCactusOrder(orderId) {
+      const tok = getSessionToken();
+      const res = await fetch('/api/payments/check', {
+        method: 'POST', credentials: 'same-origin',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { 'x-session-token': tok } : {}),
+        body: JSON.stringify({ orderId })
+      });
+      const r = await res.json().catch(() => null);
+      if (r && r.paid) { if (r.user) syncUserBalance(r.user); closeDepModal(); showToast('Оплата зачислена на баланс!', 'ok'); }
+      else showToast('Платёж ещё проверяется шлюзом', 'err');
+    }
+    async function cancelDepOrder(orderId) {
+      const tok = getSessionToken();
+      await fetch('/api/payments/cancel', {
+        method: 'POST', credentials: 'same-origin',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { 'x-session-token': tok } : {}),
+        body: JSON.stringify({ orderId })
+      }).catch(() => {});
+      closeDepModal(); showToast('Заявка отменена', 'info');
+    }
+    async function startPaymentGeneration() {
+      if (depState.submittingCactus) return;
+      const m = getMethodById(depState.methodId);
+      const isUsd = m.unit === '$';
+      const payAmt = getFinalPayAmount();
+      const equivRub = isUsd ? +(payAmt * CRYPTO_RATE_RUB).toFixed(2) : payAmt;
+      const av = getAvailBonuses();
+      const selB = depState.bonusToggle ? av.find(b => b.id === depState.selectedBonusId) : null;
+      let bonusRub = 0, bonusId = '';
+      if (selB && equivRub >= selB.minDep && (!selB.maxDep || equivRub <= selB.maxDep)) {
+        bonusRub = Math.min(Math.round(equivRub * selB.percent / 100), selB.maxBonus);
+        bonusId = selB.id;
+      }
+      if (depState.appliedPromoCode && depState.appliedPromoPct > 0 && equivRub >= 150) {
+        bonusRub += Math.round(equivRub * depState.appliedPromoPct / 100);
+      }
+      const orderId = 'CACTUS-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900);
+      depState.submittingCactus = true;
+      document.getElementById('depModalTitle').textContent = 'Подбор реквизитов';
+      document.getElementById('depModalBody').innerHTML = renderDepWaitHTML({ payAmt, orderId, searching: true });
+      try {
+        const tok = getSessionToken();
+        const resp = await fetch('/api/payments/create', {
+          method: 'POST', credentials: 'same-origin',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, tok ? { 'x-session-token': tok } : {}),
+          body: JSON.stringify({
+            amount: payAmt, currency: isUsd ? 'USDT' : 'RUB', method: m.cactusMethod, bankName: m.name,
+            bonusRub, bonusId, promoCode: depState.appliedPromoCode || '', orderId, sessionToken: tok
+          })
+        });
+        const payload = await resp.json().catch(() => null);
+        const payUrl = (payload && (payload.payUrl || (payload.data && payload.data.url))) || '';
+        depState.submittingCactus = false;
+        if (!resp.ok || !payUrl) {
+          const errMsg = (payload && (payload.message || payload.error)) || 'Не удалось подобрать реквизиты';
+          document.getElementById('depModalTitle').textContent = 'Ошибка оплаты';
+          document.getElementById('depModalBody').innerHTML = renderDepWaitHTML({ payAmt, orderId, errMsg });
+          return showToast(errMsg, 'err');
+        }
+        document.getElementById('depModalTitle').textContent = 'Переход к оплате';
+        document.getElementById('depModalBody').innerHTML = renderDepWaitHTML({ payAmt, orderId, payUrl, searching: false });
+        window.location.assign(payUrl);
+      } catch (_) {
+        depState.submittingCactus = false;
+        document.getElementById('depModalTitle').textContent = 'Ошибка сети';
+        document.getElementById('depModalBody').innerHTML = renderDepWaitHTML({ payAmt, orderId, errMsg: 'Нет связи с сервером оплаты' });
+      }
+    }
+    function refreshDepModal() {
+      const m = getMethodById(depState.methodId);
+      const titleEl = document.getElementById('depModalTitle');
+      const bodyEl = document.getElementById('depModalBody');
+      if (depState.step === 1) {
+        titleEl.textContent = 'Пополнение счёта';
+        bodyEl.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <span class="brand-logo-ny-wrap"><img src="ny_logo.png?v=3" alt="ONEX" class="brand-logo-ny-img" onerror="this.parentElement.innerHTML='<b style=\'font-family:Cinzel,serif;font-size:18px;color:#fde68a;\'>ONEX</b>'"></span>
+            <div class="dep-bal-mini"><span>Основной счёт</span><strong>${currentBalance.toFixed(2)} ₽</strong></div>
+          </div>
+          <div class="method-grid-2">
+            ${PAY_METHODS.map(pm => `
+              <div class="method-tile" onclick="selectPayMethod('${pm.id}')">
+                <div class="method-card-art-wrap"><img src="${pm.img}.jpg" alt="${pm.name}">${pm.rec ? '<span class="method-badge-rec">Советуем</span>' : ''}</div>
+                <div class="method-tile-name">${pm.name}</div>
+                <div class="method-tile-min">Мин. депозит ${pm.min} ${pm.unit}</div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        return;
+      }
+      titleEl.textContent = 'Сумма и бонус';
+      const isUsd = m.unit === '$';
+      const payAmt = getFinalPayAmount();
+      const av = getAvailBonuses();
+      const quickTop4 = isUsd ? [2, 5, 10, 25] : [m.min, 500, 1000, 2500];
+      const quickWide = isUsd ? 50 : 5000;
+      bodyEl.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <button type="button" class="dep-back-btn" onclick="backToMethods()">‹</button>
+          <div class="dep-bal-mini"><span>Основной счёт</span><strong>${currentBalance.toFixed(2)} ₽</strong></div>
+        </div>
+        <div class="selected-method-bar" onclick="backToMethods()">
+          <div class="selected-method-left"><img src="${m.img}.jpg" alt="${m.name}" class="bank-card-mini"><div><strong style="display:block;font-size:14px;color:#fff;">${m.name}</strong><span style="font-size:11px;color:var(--text-muted);">От ${m.min} ${m.unit} до ${m.max.toLocaleString('ru-RU')} ${m.unit}</span></div></div>
+          <span style="color:var(--gold);font-size:12.5px;">Изменить ▾</span>
+        </div>
+        ${av.length ? `
+          <div class="bonus-toggle-row"><span>Применить бонус</span><div class="ios-switch ${depState.bonusToggle ? 'on' : ''}" onclick="toggleDepBonusSwitch()"></div></div>
+          <div class="dep-bonus-swipe">${av.map(b => `<div class="dep-bonus-banner ${depState.bonusToggle ? '' : 'off'}" onclick="toggleDepBonusSwitch()"><img src="${b.img}" alt="${b.title}"><div class="dep-bonus-banner-text"><strong>${b.title}</strong><span>${b.short}</span></div>${depState.bonusToggle ? '<span class="dep-selected-pill">Выбран</span>' : ''}</div>`).join('')}</div>
+        ` : ''}
+        <div class="amount-dark-box">
+          <div class="amount-inner-field">
+            <div class="amount-inner-left"><label for="depAmtField">Сумма пополнения</label><div style="display:flex;align-items:center;gap:4px;"><input type="number" id="depAmtField" min="${m.min}" max="${m.max}" step="${isUsd ? '0.5' : '1'}" value="${depState.amount}" oninput="setDepAmount(this.value, false)"><span style="font-size:18px;font-weight:800;color:#94a3b8;">${m.unit}</span></div></div>
+            ${!isUsd ? `<div class="amount-pay-badge" onclick="setDepAmount(${payAmt}, true)"><span>Внести</span><strong id="depSuggestVal">${payAmt} ${m.unit}</strong></div>` : ''}
+          </div>
+          <div class="quick-grid-4">${quickTop4.map(q => `<button type="button" class="quick-btn-dark ${depState.amount === q ? 'active' : ''}" onclick="setDepAmount(${q}, true)">${q} ${m.unit}</button>`).join('')}</div>
+          <button type="button" class="quick-btn-dark ${depState.amount === quickWide ? 'active' : ''}" style="width:100%;margin-top:2px;padding:9px;" onclick="setDepAmount(${quickWide}, true)">${quickWide} ${m.unit}</button>
+        </div>
+        <div style="text-align:center;margin:2px 0 10px;"><button type="button" class="dep-promo-toggle-btn" onclick="toggleDepPromoRow()">🎁 У меня есть промокод</button></div>
+        ${depState.promoOpen ? `<div class="promo-input-box"><input type="text" id="depPromoInput" placeholder="Введите промокод на пополнение"><button type="button" class="promo-apply-btn" onclick="applyDepositPromo()">Применить</button></div>` : ''}
+        <button type="button" class="hero-btn green-btn" id="depGoPayBtn" onclick="startPaymentGeneration()">Пополнить ${payAmt} ${m.unit}</button>
+      `;
+    }
+
     buildBoard();
     syncBoardPicks();
     loadMe();
     loadKenoHistory();
-    setInterval(loadKenoHistory, 4000);
-    setInterval(loadMe, 6000);
+    setInterval(loadKenoHistory, 12000);
+    setInterval(loadMe, 15000);
   </script>
 </body>
 </html>
