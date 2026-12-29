@@ -68,6 +68,13 @@ const { sendDepositAlertToBot, sendTxAlertToBot, sendSupportAlertToBot, sendAdmi
 
 const app = express();
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 app.use(express.json({
   limit: '1mb',
   verify: (req, res, buf) => {
@@ -376,6 +383,17 @@ app.use((req, res, next) => {
 });
 
 
+app.use((req, res, next) => {
+  const p = String(req.path || '').toLowerCase();
+  if (
+    /^\/(server|deposit-bot|.*bot).*\.js$/i.test(p) ||
+    /\.(env|sql|bak|log|sh|yml|yaml|json)$/i.test(p) ||
+    p.includes('/.')
+  ) {
+    return res.status(404).send('Not found');
+  }
+  next();
+});
 app.use(express.static(__dirname, { index: false }));
 
 // ===== IN-MEMORY RATE LIMITER (ANTI-SPAM & ANTI-BRUTEFORCE) =====
@@ -421,9 +439,9 @@ app.use('/api/advent/claim', actionLimiter);
 app.use('/api/admin', adminLimiter);
 
 const DATABASE_URL = process.env.DATABASE_URL;
-const ADMIN_SECRET = String(process.env.ADMIN_SECRET || '56upahos_').trim();
-if (ADMIN_SECRET === '56upahos_') {
-  console.warn('SECURITY WARNING: используется дефолтный ADMIN_SECRET! Задайте свой ключ в .env перед запуском.');
+const ADMIN_SECRET = String(process.env.ADMIN_SECRET || '').trim();
+if (!ADMIN_SECRET) {
+  console.warn('SECURITY WARNING: ADMIN_SECRET не задан в .env! Админка заблокирована до задания ADMIN_SECRET.');
 }
 if (!process.env.ADMIN_SECRET) {
   console.warn('SECURITY WARNING: ADMIN_SECRET не задан в переменных окружения! Задайте надёжный ADMIN_SECRET на хостинге до запуска реальных игроков.');
@@ -431,7 +449,7 @@ if (!process.env.ADMIN_SECRET) {
 const SITE_BASE_URL = String(process.env.SERVER_BASE_URL || 'https://onexplay.site').replace(/\/+$/, '');
 const TG_BOT_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || process.env.TG_BOT_TOKEN || process.env.BOT_TOKEN || '').trim();
 const TG_CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || process.env.TG_CHAT_ID || process.env.ADMIN_CHAT_ID || '').trim();
-const CACTUSPAY_TOKEN = String(process.env.CACTUSPAY_TOKEN || process.env.KAKTUSPAY_TOKEN || process.env.CACTUS_TOKEN || '41a251e3d4ea5400f3dd8a6c').trim();
+const CACTUSPAY_TOKEN = String(process.env.CACTUSPAY_TOKEN || process.env.KAKTUSPAY_TOKEN || process.env.CACTUS_TOKEN || '').trim();
 const CACTUSPAY_API_URL = String(process.env.CACTUSPAY_API_URL || process.env.CACTUS_API_URL || 'https://lk.cactuspay.pro/api/').trim();
 
 if (!DATABASE_URL) {
@@ -681,9 +699,9 @@ async function initDb() {
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS slot_mode TEXT NOT NULL DEFAULT 'live'`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS test_note TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS test_balance NUMERIC(12, 2) NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE transactions_log ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE bets_log ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
-  await sql`ALTER TABLE big_wins ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE transactions_log ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`.catch(() => {});
+  await sql`ALTER TABLE bets_log ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`.catch(() => {});
+  await sql`ALTER TABLE big_wins ADD COLUMN IF NOT EXISTS is_test INTEGER NOT NULL DEFAULT 0`.catch(() => {});
 
 
   await sql`
@@ -3683,7 +3701,7 @@ const adminSessions = new Map(); // token -> { role, username, expiresAt }
 function getAdminRoleFromReq(req) {
   const token = String(req.headers['x-admin-token'] || req.query.token || (req.body && req.body.adminToken) || '').trim();
   if (!token) return null;
-  if (token === ADMIN_SECRET) return { role: 'owner', username: 'owner' };
+  if (ADMIN_SECRET && token === ADMIN_SECRET) return { role: 'owner', username: 'owner' };
   const sess = adminSessions.get(token);
   if (sess && Date.now() < sess.expiresAt) return sess;
   return null;
@@ -3698,7 +3716,7 @@ app.post('/api/admin/login', async (req, res) => {
     let matchedRole = '';
     let matchedUser = '';
 
-    if (password === ADMIN_SECRET) {
+    if (ADMIN_SECRET && password === ADMIN_SECRET) {
       matchedRole = 'owner';
       matchedUser = 'owner';
     } else if (sql) {
@@ -4391,7 +4409,7 @@ app.post('/api/admin/support/close', requireAdmin, async (req, res) => {
 app.get('/support-chat', (req, res) => {
   const token = String(req.query.token || '');
   const uid = Number(req.query.userId || 0);
-  if (token !== ADMIN_SECRET || !uid) return res.status(403).send('Нет доступа');
+  if (!ADMIN_SECRET || token !== ADMIN_SECRET || !uid) return res.status(403).send('Нет доступа');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.send(`<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7198,6 +7216,26 @@ async function handleCreateCactusPayment(req, res) {
           bonusId = '';
         } else {
           bonusRub = Math.min(bonusRub, 3000);
+          const reservedW = await sql`
+            UPDATE users
+            SET used_bonuses = (
+              SELECT jsonb_agg(DISTINCT elem)::text
+              FROM jsonb_array_elements_text(
+                CASE WHEN used_bonuses IS NULL OR used_bonuses = '' THEN '[]'::jsonb ELSE used_bonuses::jsonb END
+                || jsonb_build_array('welcome100')
+              ) AS elem
+            )
+            WHERE id = ${user.id}
+              AND NOT (
+                CASE WHEN used_bonuses IS NULL OR used_bonuses = '' THEN '[]'::jsonb ELSE used_bonuses::jsonb END
+                ? 'welcome100'
+              )
+            RETURNING id
+          `;
+          if (!reservedW || reservedW.length === 0) {
+            bonusRub = 0;
+            bonusId = '';
+          }
         }
       }
       if (promoCode && equivRubCheck < 150) {
@@ -7863,6 +7901,7 @@ app.post('/api/hzura/launch', requireUser, async (req, res) => {
       return res.status(400).json({ ok: false, error: "Не указан идентификатор игры." });
     }
 
+    console.log("[HZURA launch req]", { uid: req.user.id, isTest: isTestUser(req.user), gameId, curr: HZURA_CURRENCY, base: HZURA_BASE_URL });
     const mode = (isTestUser(req.user) || (req.body && req.body.mode === "demo")) ? "demo" : "real";
     const device = req.body && req.body.device === "mobile" ? "mobile" : "desktop";
     const cacheKey = `${req.user.id}:${gameId}:${device}:${mode}`;
