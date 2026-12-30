@@ -17929,133 +17929,167 @@
 </script>
 
 
-<script id="onexHzuraCatalogAndLangPatch">
+
+
+<script id="onexCleanRuntimePatch">
 (function() {
-  const I18N = {
-    en: {
-      'Главная': 'Home',
-      'Казино': 'Casino',
-      'Турниры': 'Tournaments',
-      'Бонусы': 'Bonuses',
-      'Ранги': 'Ranks',
-      'Игры от ONEX': 'ONEX Games',
-      'Зимний сундук': 'Winter Chest',
-      'Задания': 'Missions',
-      'Алтарь Рун': 'Altar of Runes',
-      'Поддержка': 'Support',
-      'Кэшбэк': 'Cashback',
-      'VIP': 'VIP',
-      'Стать VIP': 'Become VIP',
-      'Профиль': 'Profile',
-      'Пополнить': 'Deposit',
-      'Вывести': 'Withdraw',
-      'Все игры': 'All Games',
-      'Слоты': 'Slots',
-      'Live игры': 'Live Games',
-      'Популярные': 'Popular',
-      'Новые игры': 'New Games',
-      'Последние выигрыши': 'Recent Wins',
-      'Крупные выигрыши': 'Big Wins',
-      'Топ слоты': 'Top Slots',
-      'Войти': 'Log In',
-      'Рег': 'Sign Up',
-      'Открыть': 'Open',
-      'Перейти': 'Go',
-      'Участвовать': 'Join',
-      'Советуем': 'Recommended',
-      'Категории': 'Categories',
-      'Информация': 'Information'
+  try {
+    if (localStorage.getItem('onex_lang') === 'en') {
+      localStorage.setItem('onex_lang', 'ru');
     }
+  } catch (_) {}
+
+  if (typeof window.openSideDrawer !== 'function') {
+    window.openSideDrawer = function() {
+      var bd = document.getElementById('sideDrawerBackdrop');
+      var sd = document.getElementById('sideDrawer');
+      if (bd) bd.classList.add('open');
+      if (sd) sd.classList.add('open');
+    };
+  }
+  if (typeof window.closeSideDrawer !== 'function') {
+    window.closeSideDrawer = function() {
+      var bd = document.getElementById('sideDrawerBackdrop');
+      var sd = document.getElementById('sideDrawer');
+      if (bd) bd.classList.remove('open');
+      if (sd) sd.classList.remove('open');
+    };
+  }
+  if (typeof window.openAuthModal !== 'function') {
+    window.openAuthModal = function(mode) {
+      if (typeof window.openModal === 'function') {
+        window.openModal(mode === 'register' ? 'register' : 'login');
+      }
+    };
+  }
+
+  var I18N_EN = {
+    'Главная': 'Home',
+    'Казино': 'Casino',
+    'Турниры': 'Tournaments',
+    'Бонусы': 'Bonuses',
+    'Ранги': 'Ranks',
+    'Игры от ONEX': 'ONEX Games',
+    'Зимний сундук': 'Winter Chest',
+    'Задания': 'Missions',
+    'Алтарь Рун': 'Altar of Runes',
+    'Поддержка': 'Support',
+    'Кэшбэк': 'Cashback',
+    'VIP': 'VIP',
+    'Стать VIP': 'Become VIP',
+    'Профиль': 'Profile',
+    'Пополнить': 'Deposit',
+    'Вывести': 'Withdraw',
+    'Все игры': 'All Games',
+    'Слоты': 'Slots',
+    'Live игры': 'Live Games',
+    'Популярные': 'Popular',
+    'Новые игры': 'New Games',
+    'Последние выигрыши': 'Recent Wins',
+    'Крупные выигрыши': 'Big Wins',
+    'Топ слоты': 'Top Slots',
+    'Войти': 'Log In',
+    'Рег': 'Sign Up',
+    'Открыть': 'Open',
+    'Перейти': 'Go',
+    'Участвовать': 'Join'
   };
-  let curLang = localStorage.getItem('onex_lang') || 'ru';
-  function applyLang(lang) {
+  var curLang = (function() {
+    try { return localStorage.getItem('onex_lang') === 'en' ? 'en' : 'ru'; } catch (_) { return 'ru'; }
+  })();
+
+  function applySiteLanguage(lang) {
     curLang = lang === 'en' ? 'en' : 'ru';
     try { localStorage.setItem('onex_lang', curLang); } catch (_) {}
-    const lbl = document.getElementById('sdLangLabel');
+    var lbl = document.getElementById('sdLangLabel');
     if (lbl) lbl.textContent = curLang.toUpperCase();
-    const map = I18N[curLang] || {};
-    document.querySelectorAll('button, a, span, h2, h3, h4, h5, label, div').forEach(el => {
-      if (el.children.length > 0) return;
-      if (el.closest('.slot-card-rich') || el.closest('.game-card')) return;
-      const txt = (el.textContent || '').trim();
-      if (!txt) return;
+    var nodes = document.querySelectorAll('button, a, span, h2, h3, h4, h5, label');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (el.children.length > 0) continue;
+      if (el.closest && (el.closest('.slot-card-rich') || el.closest('.game-card'))) continue;
+      var txt = (el.textContent || '').trim();
+      if (!txt) continue;
       if (!el.dataset.ruText) el.dataset.ruText = txt;
-      if (curLang === 'en' && map[el.dataset.ruText]) {
-        el.textContent = map[el.dataset.ruText];
+      if (curLang === 'en' && I18N_EN[el.dataset.ruText]) {
+        el.textContent = I18N_EN[el.dataset.ruText];
       } else if (curLang === 'ru' && el.dataset.ruText) {
         el.textContent = el.dataset.ruText;
       }
-    });
+    }
   }
+
   window.toggleSiteLanguage = function() {
-    applyLang(curLang === 'ru' ? 'en' : 'ru');
-    if (typeof showTopRightToast === 'function') {
-      showTopRightToast('Language', curLang === 'en' ? 'Interface switched to English' : 'Язык переключён на русский');
+    applySiteLanguage(curLang === 'ru' ? 'en' : 'ru');
+    if (typeof window.showTopRightToast === 'function') {
+      window.showTopRightToast('Language', curLang === 'en' ? 'Interface switched to English' : 'Язык переключён на русский');
     }
   };
 
   async function hydrateHzuraShelves() {
     try {
-      const res = await fetch('/api/hzura/games?limit=48', { cache: 'no-store' });
-      const data = await res.json();
-      const games = (data && Array.isArray(data.games)) ? data.games : [];
+      var res = await fetch('/api/hzura/games?limit=48', { cache: 'no-store' });
+      var data = await res.json();
+      var games = (data && Array.isArray(data.games)) ? data.games : [];
       if (!games.length) return;
-      const renderCards = (list, tag) => list.map((g, i) => {
-        const img = g.image || g.thumb || '';
-        const name = String(g.name || 'Slot').replace(/'/g, '');
-        const prov = String(g.provider_name || g.provider || 'HZURA').replace(/'/g, '');
-        const id = String(g.id || g.game_id || i).replace(/'/g, '');
-        return `<div class="slot-card-rich" onclick="launchHzuraSlot('${id}','${name}','${prov}')">` +
-          (tag ? `<span class="slot-hot-tr">${tag}</span>` : '') +
-          `<img src="${img}" alt="${name}" class="slot-art" style="background:#1e222b;" onerror="this.removeAttribute('src');this.style.background='#1e222b';">` +
-          `<div class="slot-card-meta"><div class="slot-card-title">${name}</div><div class="slot-provider-pill">${prov}</div></div></div>`;
-      }).join('');
-
-      const newTrack = document.getElementById('novinkiSlotsTrack');
-      if (newTrack) {
-        const sub = games.slice(0, 12);
-        if (sub.length) newTrack.innerHTML = renderCards(sub, 'NEW');
-      }
-      const bbTrack = document.getElementById('fisherBigBassTrack');
+      var renderCards = function(list, tag) {
+        return list.map(function(g, i) {
+          var img = g.image || g.thumb || '';
+          var name = String(g.name || 'Slot').replace(/'/g, '');
+          var prov = String(g.provider_name || g.provider || 'HZURA').replace(/'/g, '');
+          var id = String(g.id || g.game_id || i).replace(/'/g, '');
+          return '<div class="slot-card-rich" onclick="launchHzuraSlot(\'' + id + '\',\'' + name + '\',\'' + prov + '\')">' +
+            (tag ? '<span class="slot-hot-tr">' + tag + '</span>' : '') +
+            '<img src="' + img + '" alt="' + name + '" class="slot-art" style="background:#1e222b;" onerror="this.removeAttribute(\'src\');this.style.background=\'#1e222b\';">' +
+            '<div class="slot-card-meta"><div class="slot-card-title">' + name + '</div><div class="slot-provider-pill">' + prov + '</div></div></div>';
+        }).join('');
+      };
+      var newTrack = document.getElementById('novinkiSlotsTrack');
+      if (newTrack) newTrack.innerHTML = renderCards(games.slice(0, 12), 'NEW');
+      var bbTrack = document.getElementById('fisherBigBassTrack');
       if (bbTrack) {
-        const bb = games.filter(g => /big bass|fish/i.test(String(g.name || ''))).slice(0, 12);
+        var bb = games.filter(function(g) { return /big bass|fish/i.test(String(g.name || '')); }).slice(0, 12);
         if (bb.length) bbTrack.innerHTML = renderCards(bb, 'HOT');
       }
-      if (curLang === 'en') applyLang('en');
+      if (curLang === 'en') applySiteLanguage('en');
     } catch (_) {}
   }
 
   window.buyRunePack = async function(runeKey, count) {
-    if (typeof requireAuth === 'function' && !requireAuth('Покупка рун')) return;
-    const qty = Math.max(1, Number(count || 1));
-    const cost = qty * 50;
-    if (typeof apiCall === 'function' && appState && appState.sessionToken) {
-      const r = await apiCall('/api/altar/buy-rune', { runeKey, count: qty }).catch(() => null);
+    if (typeof window.requireAuth === 'function' && !window.requireAuth('Покупка рун')) return;
+    var qty = Math.max(1, Number(count || 1));
+    var cost = qty * 50;
+    if (typeof window.apiCall === 'function' && window.appState && window.appState.sessionToken) {
+      var r = await window.apiCall('/api/altar/buy-rune', { runeKey: runeKey, count: qty }).catch(function() { return null; });
       if (r && r.ok && r.user) {
-        appState.realBalance = Number(r.user.realBalance || 0);
-        if (r.user.runeCounts) appState.runeCounts = r.user.runeCounts;
-        saveState();
-        if (typeof showTopRightToast === 'function') showTopRightToast('Алтарь Рун', 'Руны куплены и добавлены на столбы');
+        window.appState.realBalance = Number(r.user.realBalance || 0);
+        if (r.user.runeCounts) window.appState.runeCounts = r.user.runeCounts;
+        if (typeof window.saveState === 'function') window.saveState();
+        if (typeof window.showTopRightToast === 'function') window.showTopRightToast('Алтарь Рун', 'Руны куплены и добавлены на столбы');
         return;
       }
     }
-    if (Number(appState.realBalance || 0) < cost) {
-      if (typeof showTopRightToast === 'function') showTopRightToast('Недостаточно средств', `Нужно ${cost} ₽ на основном балансе`, true);
+    if (Number(window.appState.realBalance || 0) < cost) {
+      if (typeof window.showTopRightToast === 'function') window.showTopRightToast('Недостаточно средств', 'Нужно ' + cost + ' ₽ на основном балансе', true);
       return;
     }
-    appState.realBalance = +(Number(appState.realBalance || 0) - cost).toFixed(2);
-    appState.runeCounts = appState.runeCounts || { fire: 0, shadow: 0, blood: 0, abyss: 0, winter: 0 };
-    appState.runeCounts[runeKey] = Number(appState.runeCounts[runeKey] || 0) + qty;
-    saveState();
-    if (typeof showTopRightToast === 'function') showTopRightToast('Алтарь Рун', `Куплено: +${qty} руна (-${cost} ₽)`);
+    window.appState.realBalance = +(Number(window.appState.realBalance || 0) - cost).toFixed(2);
+    window.appState.runeCounts = window.appState.runeCounts || { fire: 0, shadow: 0, blood: 0, abyss: 0, winter: 0 };
+    window.appState.runeCounts[runeKey] = Number(window.appState.runeCounts[runeKey] || 0) + qty;
+    if (typeof window.saveState === 'function') window.saveState();
+    if (typeof window.showTopRightToast === 'function') window.showTopRightToast('Алтарь Рун', 'Куплено: +' + qty + ' руна (-' + cost + ' ₽)');
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() {
+      hydrateHzuraShelves();
+      if (curLang === 'en') applySiteLanguage('en');
+    });
+  } else {
     hydrateHzuraShelves();
-    if (curLang === 'en') applyLang('en');
-  });
+    if (curLang === 'en') applySiteLanguage('en');
+  }
 })();
 </script>
-
 </body>
 </html>
