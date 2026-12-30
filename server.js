@@ -1279,7 +1279,6 @@ app.post('/api/missions/claim', requireUser, async (req, res) => {
 });
 
 app.post('/api/withdraw/cancel', requireUser, async (req, res) => {
-  return res.status(403).json({ ok: false, error: 'Для отмены вывода напишите в поддержку ONEX' });
   try {
     const txIdRaw = String((req.body && req.body.txId) || '').replace(/^WD-/i, '').trim();
     const txIdNum = parseInt(txIdRaw, 10);
