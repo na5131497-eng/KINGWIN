@@ -1279,47 +1279,7 @@ app.post('/api/missions/claim', requireUser, async (req, res) => {
 });
 
 app.post('/api/withdraw/cancel', requireUser, async (req, res) => {
-  try {
-    const txIdRaw = String((req.body && req.body.txId) || '').replace(/^WD-/i, '').trim();
-    const txIdNum = parseInt(txIdRaw, 10);
-    let tx = null;
-    if (txIdNum) {
-      const rows = await sql`SELECT * FROM transactions_log WHERE id = ${txIdNum} AND user_id = ${req.user.id} AND type = 'withdraw' LIMIT 1`;
-      tx = rows[0] || null;
-    }
-    if (!tx && txIdRaw) {
-      const rowsByDet = await sql`SELECT * FROM transactions_log WHERE user_id = ${req.user.id} AND type = 'withdraw' AND status = 'pending' AND details LIKE ${'%' + txIdRaw + '%'} ORDER BY id DESC LIMIT 1`;
-      tx = rowsByDet[0] || null;
-    }
-    if (!tx) return res.status(404).json({ ok: false, error: 'Заявка на вывод не найдена' });
-    if (tx.status !== 'pending') return res.status(400).json({ ok: false, error: 'Заявку уже нельзя отменить' });
-    let creditBack = Number(tx.amount || 0);
-    const detStr = String(tx.details || '');
-    const mDebit = detStr.match(/Списано[:\s]+([0-9]+(?:\.[0-9]+)?)/i);
-    const mFee = detStr.match(/Комиссия\s+(7|20)%:\s*-([0-9]+(?:\.[0-9]+)?)/i);
-    if (mDebit) {
-      creditBack = +Number(mDebit[1]).toFixed(2);
-    } else if (mFee) {
-      creditBack = +(Number(tx.amount || 0) + Number(mFee[2])).toFixed(2);
-    } else {
-      const isCryptoTx = /крипт|usdt|bsc|0x[a-fA-F0-9]{40}|T[1-9A-HJ-NP-Za-km-z]{33}/i.test(String(tx.method || '') + ' ' + detStr);
-      const ratio = isCryptoTx ? 0.93 : 0.80;
-      creditBack = +(Number(tx.amount || 0) / ratio).toFixed(2);
-    }
-    if (!Number.isFinite(creditBack) || creditBack <= 0) creditBack = Number(tx.amount || 0);
-    const cancelledRows = await sql`
-      UPDATE transactions_log SET status = 'cancelled'
-      WHERE id = ${tx.id} AND user_id = ${req.user.id} AND status = 'pending'
-      RETURNING id
-    `;
-    if (!cancelledRows || cancelledRows.length === 0) {
-      return res.status(409).json({ ok: false, error: 'Заявка уже была отменена или обработана' });
-    }
-    const upd = await sql`UPDATE users SET real_balance = real_balance + ${creditBack} WHERE id = ${req.user.id} RETURNING *`;
-    res.json({ ok: true, cancelledTxId: tx.id, user: formatUserPayload(upd[0]) });
-  } catch (err) {
-    res.status(500).json({ ok: false, error: 'Ошибка отмены вывода' });
-  }
+  return res.status(403).json({ ok: false, error: 'Для отмены вывода напишите в поддержку ONEX' });
 });
 
 async function recordWinToFeed(username, gameName, winAmount, imgBase, userId = 1) {
@@ -5496,9 +5456,9 @@ async function getSlotRtpSetting() {
 app.get('/api/grimoire/config', async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
-    const отдача = await getSlotRtpSetting();
+    const rtpVal = await getSlotRtpSetting();
     const cashboxBalance = await getCashboxBalance();
-    res.json({ ok: true, rtp: отдача, отдача, cashboxBalance, maxWinMult: 100 });
+    res.json({ ok: true, rtp: rtpVal, отдача: rtpVal, cashboxBalance, maxWinMult: 100 });
   } catch (err) {
     res.json({ ok: true, rtp: 92, отдача: 92, cashboxBalance: 1000, maxWinMult: 100 });
   }
@@ -8263,6 +8223,7 @@ app.post('/api/altar/buy-rune', requireUser, async (req, res) => {
     return res.status(500).json({ ok: false, error: 'Ошибка покупки руны' });
   }
 });
+
 
 app.listen(PORT, () => {
       console.log('ONEX Full Server v7 (Neon + Buff + Advent + Notifs + Missions) running on port ' + PORT);
