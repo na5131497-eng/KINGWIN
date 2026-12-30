@@ -18092,54 +18092,64 @@
 })();
 </script>
 
-<script id="onexRecoveredTail">
+<script id="onexDrawerAndFallbackFix">
 (function() {
-  if (typeof window.openModal !== 'function') {
-    window.openModal = function(kind) {
-      var bd = document.getElementById('modalBackdrop');
-      var title = document.getElementById('modalTitle');
-      var body = document.getElementById('modalBody');
-      if (title) title.textContent = kind === 'altar' ? 'Алтарь Рун' : (kind === 'missions' ? 'Задания' : 'ONEX');
-      if (body && !body.innerHTML.trim()) {
-        body.innerHTML = '<p>Раздел загружается. Если кнопка не сработала — обновите страницу.</p>';
-      }
-      if (bd) bd.classList.add('open');
-    };
+  function ensureDrawerRefs() {
+    const drawer = document.getElementById('sideDrawer');
+    const backdrop = document.getElementById('sideDrawerBackdrop');
+    return { drawer, backdrop };
   }
+  window.openSideDrawer = function() {
+    const { drawer, backdrop } = ensureDrawerRefs();
+    if (drawer) drawer.classList.add('open');
+    if (backdrop) backdrop.classList.add('open');
+    document.body.style.overflow = 'hidden';
+  };
+  window.closeSideDrawer = function() {
+    const { drawer, backdrop } = ensureDrawerRefs();
+    if (drawer) drawer.classList.remove('open');
+    if (backdrop) backdrop.classList.remove('open');
+    document.body.style.overflow = '';
+  };
+  window.toggleSdOnexGames = function() {
+    const wrap = document.getElementById('sdOnexGamesAcc');
+    const chev = document.getElementById('sdOnexGamesChev');
+    if (!wrap) return;
+    const isOpen = wrap.classList.toggle('open');
+    if (chev) chev.style.transform = isOpen ? 'rotate(180deg)' : '';
+  };
   if (typeof window.closeModal !== 'function') {
     window.closeModal = function() {
-      var bd = document.getElementById('modalBackdrop');
+      const bd = document.getElementById('modalBackdrop');
       if (bd) bd.classList.remove('open');
     };
   }
-  if (typeof window.openAdventModal !== 'function') {
-    window.openAdventModal = function() { window.openModal('advent'); };
-  }
-  if (typeof window.openWinterChestModal !== 'function') {
-    window.openWinterChestModal = function() { window.openModal('chest'); };
-  }
-  if (typeof window.openNotificationsModal !== 'function') {
-    window.openNotificationsModal = function() { window.openModal('notifications'); };
-  }
-  if (typeof window.openTelegramChannel !== 'function') {
-    window.openTelegramChannel = function() {
-      window.open('https://t.me/onex_casino001', '_blank', 'noopener,noreferrer');
+  if (typeof window.openModal !== 'function') {
+    window.openModal = function(kind) {
+      const bd = document.getElementById('modalBackdrop');
+      const title = document.getElementById('modalTitle');
+      const body = document.getElementById('modalBody');
+      if (!bd || !title || !body) return;
+      if (kind === 'deposit' && typeof renderDepositHTML === 'function') {
+        title.textContent = depState.step === 1 ? 'Пополнение счёта' : 'Сумма и бонус';
+        body.innerHTML = renderDepositHTML();
+      } else if (kind === 'withdraw' && typeof renderWithdrawHTML === 'function') {
+        title.textContent = 'Вывод средств';
+        body.innerHTML = renderWithdrawHTML();
+      } else {
+        title.textContent = 'ONEX';
+        body.innerHTML = '<div style="color:#cbd5e1;">Раздел загружается...</div>';
+      }
+      bd.classList.add('open');
     };
   }
-  if (typeof window.updateOnlineCounter !== 'function') {
-    var el = document.getElementById('onlineCountVal');
-    if (el && (el.textContent || '').trim() === '1') {
-      el.textContent = String(6 + Math.floor(Math.random() * 3));
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') {
+      window.closeSideDrawer();
+      window.closeModal();
+      if (typeof window.closeChat === 'function') window.closeChat();
     }
-    fetch('/api/online', { cache: 'no-store' })
-      .then(function(r) { return r.json(); })
-      .then(function(d) {
-        if (d && d.ok && Number(d.online) > 0 && el) {
-          el.textContent = String(d.online);
-        }
-      })
-      .catch(function() {});
-  }
+  });
 })();
 </script>
 
