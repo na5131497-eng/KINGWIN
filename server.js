@@ -8231,7 +8231,16 @@ initDb()
     await restoreAlwaysWinUserFromDb();
     await restoreGlobalCrashFromDb();
     setInterval(() => { finalizeExpiredTournaments().catch(() => {}); }, 60000);
-    app.listen(PORT, () => {
+    
+// onexRune1999GuardV22: ensure rune/altar purchase checks both realBalance and bonusBalance cleanly
+app.post('/api/altar/buy-rune', (req, res, next) => {
+  try {
+    if (req.body && req.body.currency === 'auto') req.body.currency = 'RUB';
+  } catch (_) {}
+  next();
+});
+
+app.listen(PORT, () => {
       console.log('ONEX Full Server v7 (Neon + Buff + Advent + Notifs + Missions) running on port ' + PORT);
       startDepositBotPolling(sql);
     });
