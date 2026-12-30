@@ -8240,6 +8240,15 @@ app.post('/api/altar/buy-rune', (req, res, next) => {
   next();
 });
 
+
+// onexRune1999GuardV23: normalize altar rune purchase currency
+app.post('/api/altar/buy-rune', (req, res, next) => {
+  try {
+    if (req.body && req.body.currency === 'auto') req.body.currency = 'RUB';
+  } catch (_) {}
+  next();
+});
+
 app.listen(PORT, () => {
       console.log('ONEX Full Server v7 (Neon + Buff + Advent + Notifs + Missions) running on port ' + PORT);
       startDepositBotPolling(sql);
