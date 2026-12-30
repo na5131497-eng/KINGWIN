@@ -2654,7 +2654,7 @@ app.post('/api/deposit-request', requireUser, async (req, res) => {
     const mStr = normalizeBankName(method, bankName);
     const isCrypto = mStr.toLowerCase().includes('usdt') || mStr.toLowerCase().includes('крипт') || mStr.toLowerCase().includes('bsc');
     if (isCrypto) {
-      if (amt < 2) return res.status(400).json({ ok: false, error: 'Минимальное пополнение в BSC USDT — 2$' });
+      if (amt < 2 || amt > 150000) return res.status(400).json({ ok: false, error: 'Пополнение в USDT — от 2$ до 150 000 ₽' });
     } else {
       if (amt < 50) return res.status(400).json({ ok: false, error: 'Минимальное пополнение — 50 ₽' });
     }
@@ -8232,21 +8232,37 @@ initDb()
     await restoreGlobalCrashFromDb();
     setInterval(() => { finalizeExpiredTournaments().catch(() => {}); }, 60000);
     
-// onexRune1999GuardV22: ensure rune/altar purchase checks both realBalance and bonusBalance cleanly
-app.post('/api/altar/buy-rune', (req, res, next) => {
-  try {
-    if (req.body && req.body.currency === 'auto') req.body.currency = 'RUB';
-  } catch (_) {}
-  next();
-});
 
-
-// onexRune1999GuardV23: normalize altar rune purchase currency
-app.post('/api/altar/buy-rune', (req, res, next) => {
+app.post('/api/altar/buy-rune', requireUser, async (req, res) => {
   try {
-    if (req.body && req.body.currency === 'auto') req.body.currency = 'RUB';
-  } catch (_) {}
-  next();
+    const runeKey = String((req.body && req.body.runeKey) || '').trim();
+    const qty = Math.max(1, Math.min(20, parseInt((req.body && req.body.count) || 1, 10) || 1));
+    const colMap = {
+      fire: 'rune_fire',
+      shadow: 'rune_shadow',
+      blood: 'rune_blood',
+      abyss: 'rune_abyss',
+      winter: 'rune_winter'
+    };
+    const col = colMap[runeKey];
+    if (!col) return res.status(400).json({ ok: false, error: 'Неизвестная руна' });
+    const priceRub = +(qty * 50).toFixed(2);
+    const spent = await spendUserBalance(req.user.id, priceRub);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+    const upd = await sql`
+      UPDATE users
+      SET rune_fire = rune_fire + ${runeKey === 'fire' ? qty : 0},
+          rune_shadow = rune_shadow + ${runeKey === 'shadow' ? qty : 0},
+          rune_blood = rune_blood + ${runeKey === 'blood' ? qty : 0},
+          rune_abyss = rune_abyss + ${runeKey === 'abyss' ? qty : 0},
+          rune_winter = rune_winter + ${runeKey === 'winter' ? qty : 0}
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    await adjustCashbox(priceRub).catch(() => {});
+    return res.json({ ok: true, runeKey, count: qty, priceRub, user: formatUserPayload(upd[0]) });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка покупки руны' });
+  }
 });
 
 app.listen(PORT, () => {
