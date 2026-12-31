@@ -7862,6 +7862,14 @@ app.post('/api/hzura/launch', requireUser, async (req, res) => {
 
     console.log("[HZURA launch req]", { uid: req.user.id, isTest: isTestUser(req.user), gameId, curr: HZURA_CURRENCY, base: HZURA_BASE_URL });
     const mode = (isTestUser(req.user) || (req.body && req.body.mode === "demo")) ? "demo" : "real";
+    const realBalRub = Number(req.user.real_balance || 0);
+    if (!isTestUser(req.user) && mode !== "demo" && (!Number.isFinite(realBalRub) || realBalRub < 10)) {
+      return res.status(402).json({
+        ok: false,
+        code: "INSUFFICIENT_REAL_BALANCE",
+        error: "Пополните баланс! Для входа в слоты и Live нужно минимум 10 ₽ на основном балансе (бонусный баланс не учитывается)."
+      });
+    }
     const device = req.body && req.body.device === "mobile" ? "mobile" : "desktop";
     const cacheKey = `${req.user.id}:${gameId}:${device}:${mode}`;
     const cached = hzuraLaunchCache.get(cacheKey);
