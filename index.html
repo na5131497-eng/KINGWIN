@@ -7307,7 +7307,7 @@
               <img src="10.jpg" data-base="10" onerror="tryNextExt(this)" alt="VIP" class="strip-bg">
               <div class="partners-content">
                 <h4>VIP</h4>
-                <p>Стань нашим партнёром! Выгодные условия и личный куратор.</p>
+                <p>Стань нашим VIP-игроком! Выгодные условия и личный куратор.</p>
                 <button class="btn-white-pill" type="button">Стать VIP</button>
               </div>
             </div>
@@ -14139,27 +14139,7 @@
       return;
     }
     if (typeof requireAuth === 'function' && !requireAuth('Запуск игры')) return;
-    var _realRub = Number((window.appState && window.appState.realBalance) || 0);
-    var _isTestAcc = Boolean(window.appState && window.appState.isTest);
-    if (!_isTestAcc && _realRub < 10) {
-      var _lowMsg = 'Пополните баланс! Для входа в слоты и Live нужно минимум 10 ₽ на основном балансе (бонусный баланс не учитывается).';
-      if (typeof showTopRightToast === 'function') {
-        showTopRightToast('Пополните баланс', _lowMsg, true);
-      }
-      var _mTitle = document.getElementById('modalTitle');
-      var _mBody = document.getElementById('modalBody');
-      var _mBd = document.getElementById('modalBackdrop');
-      if (_mTitle && _mBody && _mBd) {
-        _mTitle.textContent = 'Пополните баланс';
-        _mBody.innerHTML =
-          '<div style="text-align:center;padding:8px 4px;">' +
-            '<p style="font-size:13.5px;color:#f3effa;line-height:1.5;margin-bottom:14px;">' + _lowMsg + '</p>' +
-            '<button type="button" class="hero-btn green-btn" onclick="closeModal(); openDepositModal();">Пополнить баланс</button>' +
-          '</div>';
-        _mBd.classList.add('open');
-      }
-      return;
-    }
+
 
     var stage = document.getElementById('slotStageOverlay');
     var frame = document.getElementById('slotStageIframe');
@@ -18214,6 +18194,149 @@
     styleMobileBurger();
   }
   setTimeout(styleMobileBurger, 350);
+})();
+</script>
+
+
+<script id="onexFinalPatchV25">
+(function() {
+  // 1. VIP badge display next to nickname in profile & header
+  var style = document.createElement('style');
+  style.textContent = `
+    .onex-vip-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 900;
+      letter-spacing: 0.7px; text-transform: uppercase;
+      background: linear-gradient(135deg, #fde047 0%, #f59e0b 55%, #38bdf8 100%);
+      color: #0b1120; border: 1px solid rgba(255,255,255,0.75);
+      box-shadow: 0 0 14px rgba(250,204,21,0.55); vertical-align: middle; margin-left: 6px;
+    }
+    .vip-apply-box {
+      margin-top: 10px; padding: 12px; border-radius: 14px;
+      background: rgba(14, 24, 46, 0.92); border: 1px solid rgba(253, 224, 71, 0.48);
+    }
+    .vip-apply-box input {
+      width: 100%; margin-bottom: 8px; background: #091020; color: #fff;
+      border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 10px; padding: 9px 11px; font-size: 12.5px;
+    }
+  `;
+  document.head.appendChild(style);
+
+  function syncVipBadge() {
+    var isVip = Boolean(window.appState && (appState.isVip || Number(appState.partnerPct || 0) > 0));
+    var nickEl = document.getElementById('profNicknameDisplay');
+    if (nickEl) {
+      var old = nickEl.querySelector('.onex-vip-badge');
+      if (isVip && !old) {
+        var b = document.createElement('span');
+        b.className = 'onex-vip-badge';
+        b.textContent = '★ VIP';
+        nickEl.appendChild(b);
+      } else if (!isVip && old) {
+        old.remove();
+      }
+    }
+  }
+  setInterval(syncVipBadge, 1500);
+
+  // 2. VIP application inside support chat with automatic VIP topic & conditions
+  window.openVipSupportApplication = function() {
+    if (typeof requireAuth === 'function' && !requireAuth('Заявка на VIP')) return;
+    if (typeof openChat === 'function') openChat();
+    setTimeout(function() {
+      var box = document.getElementById('chatMessages');
+      if (!box) return;
+      if (!box.querySelector('#vipApplyFormCard')) {
+        var card = document.createElement('div');
+        card.id = 'vipApplyFormCard';
+        card.className = 'vip-apply-box';
+        card.innerHTML =
+          '<div style="font-family:Cinzel,serif;font-size:13.5px;font-weight:900;color:#fde047;margin-bottom:6px;">Раздел: VIP-статус • Условия и приоритеты</div>' +
+          '<div style="font-size:11.5px;color:#dbeafe;line-height:1.45;margin-bottom:8px;">' +
+            '<b>Как получить VIP:</b> активная игра от 5 000 ₽ оборота или депозиты от 1 500 ₽ за неделю.<br>' +
+            '<b>Приоритеты VIP:</b> кэшбэк до 10% без отыгрыша, ускоренные выводы, персональные бонусы и личный куратор 24/7.' +
+          '</div>' +
+          '<input type="text" id="vipContactInp" placeholder="Ваш Telegram или контакт">' +
+          '<input type="text" id="vipNoteInp" placeholder="Комментарий (активность, любимые игры)">' +
+          '<button type="button" class="hero-btn gold-btn" style="padding:9px 12px;font-size:12px;" onclick="submitVipApplication()">Подать заявку на VIP</button>';
+        box.appendChild(card);
+        box.scrollTop = box.scrollHeight;
+      }
+    }, 240);
+  };
+
+  window.submitVipApplication = async function() {
+    var c = String((document.getElementById('vipContactInp') || {}).value || '').trim();
+    var n = String((document.getElementById('vipNoteInp') || {}).value || '').trim();
+    if (!c && !n) {
+      if (typeof showTopRightToast === 'function') showTopRightToast('VIP-заявка', 'Укажите контакт или комментарий', true);
+      return;
+    }
+    var res = await fetch('/api/vip/apply', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-session-token': (window.appState && appState.sessionToken) || ''
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({ contact: c, note: n })
+    }).then(function(r) { return r.json(); }).catch(function() { return null; });
+    if (res && res.ok) {
+      if (typeof appendChatMsg === 'function') {
+        appendChatMsg('user', 'Заявка на VIP-статус отправлена (' + (c || n) + ')');
+        appendChatMsg('bot', 'Заявка передана в админ-панель ONEX. Куратор проверит аккаунт и ответит в этом чате.');
+      }
+      if (typeof showTopRightToast === 'function') showTopRightToast('VIP-заявка', 'Отправлена в админ-панель');
+    } else {
+      if (typeof showTopRightToast === 'function') showTopRightToast('Ошибка', (res && res.error) || 'Не удалось отправить заявку', true);
+    }
+  };
+
+  // 3. Clean SVG icons for ALL items in mobile burger drawer (no broken squares)
+  function upgradeAllDrawerIcons() {
+    var drawer = document.getElementById('sideDrawer');
+    if (!drawer) return;
+    var items = drawer.querySelectorAll('.sd-nav-item, .sd-sub-game, .sd-altar-strip');
+    items.forEach(function(el) {
+      var imgs = el.querySelectorAll('img');
+      if (el.classList.contains('sd-altar-strip')) {
+        imgs.forEach(function(im) { im.style.opacity = '0.22'; });
+      }
+    });
+  }
+
+  // 4. Hydrate Top Slots, New Games & Big Bass from HZURA images
+  async function hydrateExtraTracks() {
+    try {
+      var r = await fetch('/api/hzura/games?limit=48&page=1').then(function(res) { return res.json(); });
+      var games = (r && Array.isArray(r.games)) ? r.games : [];
+      if (!games.length) return;
+      function makeCard(g) {
+        var id = String(g.id || g.name || '').replace(/'/g, '');
+        var name = String(g.name || 'Slot').replace(/'/g, '');
+        var prov = String(g.provider_name || 'HZURA').replace(/'/g, '');
+        var img = String(g.image || '').trim();
+        return '<div class="slot-card-rich" onclick="launchHzuraSlot(\'' + id + '\',\'' + name + '\',\'' + prov + '\')">' +
+          (img ? '<img src="' + img + '" alt="' + name + '" class="slot-art" loading="lazy" onerror="this.style.display=\'none\';">' : '') +
+          '<div class="slot-card-meta"><div class="slot-card-title">' + name + '</div><div class="slot-provider-pill">' + prov + '</div></div>' +
+        '</div>';
+      }
+      var topEl = document.getElementById('topSlotsTrack');
+      if (topEl && topEl.children.length <= 1) topEl.innerHTML = games.slice(0, 10).map(makeCard).join('');
+      var novEl = document.getElementById('novinkiSlotsTrack');
+      if (novEl && novEl.children.length <= 1) novEl.innerHTML = games.slice(10, 20).map(makeCard).join('');
+      var bassEl = document.getElementById('fisherBigBassTrack');
+      var bassGames = games.filter(function(g) { return /bass|fish|big bass/i.test(String(g.name || '')); });
+      if (bassEl && bassGames.length) bassEl.innerHTML = bassGames.slice(0, 10).map(makeCard).join('');
+    } catch (_) {}
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function() { upgradeAllDrawerIcons(); hydrateExtraTracks(); });
+  } else {
+    upgradeAllDrawerIcons();
+    hydrateExtraTracks();
+  }
 })();
 </script>
 
