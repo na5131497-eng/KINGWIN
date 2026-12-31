@@ -6807,6 +6807,77 @@
   }
 </style>
 
+
+<style id="onexPhotoAndBurgerFixV31">
+  .slot-card-rich {
+    overflow: hidden !important;
+  }
+  .slot-card-rich .slot-art-wrap {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+  }
+  .slot-card-rich img.slot-art {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    object-fit: cover !important;
+    object-position: center 22% !important;
+    opacity: 1 !important;
+  }
+  .sd-altar-strip-v31 {
+    position: relative;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    min-height: 62px;
+    padding: 10px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #0d172c;
+    cursor: pointer;
+    margin-bottom: 8px;
+    text-align: left;
+    width: 100%;
+  }
+  .sd-altar-strip-v31 img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0.36;
+    z-index: 0;
+  }
+  .sd-altar-strip-v31::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(95deg, rgba(7, 13, 26, 0.94) 0%, rgba(7, 13, 26, 0.72) 65%, rgba(7, 13, 26, 0.25) 100%);
+    z-index: 1;
+  }
+  .sd-altar-strip-v31 .sd-clean-left,
+  .sd-altar-strip-v31 .sd-strip-sub {
+    position: relative;
+    z-index: 2;
+  }
+  .sd-strip-sub {
+    display: block;
+    font-size: 11px;
+    color: #cbd5e1;
+    font-weight: 500;
+    margin-top: 2px;
+  }
+</style>
+
 </head>
 <body>
 <div class="ny-snow-layer" id="nySnowLayer"></div>
@@ -10211,9 +10282,9 @@
         const m = appState.missions || { crashBets: 0, crashDone: false, crashClaimed: false, minerRounds: 0, minerDone: false, minerClaimed: false, depDone: false, depClaimed: false };
         return `
           <img src="13.jpg" data-base="13" onerror="tryNextExt(this)" class="race-banner-img" alt="Награды за миссии">
-          ${renderMissionCard('crash', 'Испытание Бездны', '10 ставок в Бездне (Краш) • Вейджер x10', m.crashBets || 0, 10, '+10 ₽ бонус (x10) • 1 осколок', Boolean(m.crashClaimed))}
-          ${renderMissionCard('miner', 'Страницы Гримуара', '5 раундов в Гримуаре • Вейджер x10', m.minerRounds || 0, 5, '+7 ₽ бонус (x10) • 1 осколок', Boolean(m.minerClaimed))}
-          ${renderMissionCard('deposit', 'Дар сокровищницы', 'Пополнение от 100 ₽ • Вейджер x10', m.depDone ? 1 : 0, 1, '+10 ₽ бонус (x10) • 1 осколок', Boolean(m.depClaimed))}
+          ${renderMissionCard('crash', 'Испытание Бездны', '10 ставок в Бездне (Краш)', m.crashBets || 0, 10, '+10 ₽ бонусом • 1 осколок', Boolean(m.crashClaimed))}
+          ${renderMissionCard('miner', 'Страницы Гримуара', '5 раундов в Гримуаре', m.minerRounds || 0, 5, '+7 ₽ бонусом • 1 осколок', Boolean(m.minerClaimed))}
+          ${renderMissionCard('deposit', 'Дар сокровищницы', 'Пополнение от 100 ₽', m.depDone ? 1 : 0, 1, '+10 ₽ бонусом • 1 осколок', Boolean(m.depClaimed))}
           <button class="hero-btn gold-btn" onclick="openModal('altar')">Открыть Алтарь Рун</button>
         `;
       }
@@ -13289,20 +13360,26 @@
     var price = qty === 3 ? 50 : 19.99;
     if (typeof requireAuth === 'function' && !requireAuth('Покупка рун')) return;
     var realBal = Number((window.appState && appState.realBalance) || 0);
-    if (realBal < price) {
-      if (typeof showTopRightToast === 'function') {
-        showTopRightToast('Недостаточно средств', 'Нужно ' + price.toFixed(2) + ' ₽ на основном балансе', true);
-      }
-      return;
-    }
+    var bonusBal = Number((window.appState && appState.bonusBalance) || 0);
     var grantedKeys = [];
     if (appState.sessionToken && typeof apiCall === 'function') {
       var resp = await apiCall('/api/runes/buy', { count: qty, price: price }).catch(function() { return null; });
       if (resp && resp.ok && resp.user) {
         appState.realBalance = Number(resp.user.realBalance || 0);
+        appState.bonusBalance = Number(resp.user.bonusBalance || 0);
         if (resp.user.runeCounts) appState.runeCounts = resp.user.runeCounts;
         grantedKeys = Array.isArray(resp.keys) ? resp.keys : [];
+      } else if (resp && resp.error) {
+        if (typeof showTopRightToast === 'function') {
+          showTopRightToast('Недостаточно средств', resp.error, true);
+        }
+        return;
       }
+    } else if ((realBal + bonusBal) < price) {
+      if (typeof showTopRightToast === 'function') {
+        showTopRightToast('Недостаточно средств', 'Нужно ' + price.toFixed(2) + ' ₽ на балансе', true);
+      }
+      return;
     }
     if (!grantedKeys.length) {
       appState.realBalance = +(realBal - price).toFixed(2);
@@ -18596,6 +18673,223 @@
     bootAll();
   }
   setTimeout(bootAll, 900);
+})();
+</script>
+
+
+<script id="onexPhotoAndBurgerScriptV31">
+(function() {
+  function restoreBurgerStrips() {
+    var drawer = document.getElementById('sideDrawer');
+    if (!drawer) return;
+    var strips = [
+      {
+        title: 'Зимний сундук',
+        sub: 'Призы до 500 ₽ и руны',
+        img: 'ny_chest.jpg',
+        color: '#7dd3fc',
+        svg: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M3 11h18M12 11v4"/></svg>',
+        fn: function() { closeSideDrawer(); if (typeof openWinterChestModal === 'function') openWinterChestModal(); }
+      },
+      {
+        title: 'Задания',
+        sub: 'Награды и осколки рун',
+        img: '13.jpg',
+        color: '#fde68a',
+        svg: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>',
+        fn: function() { closeSideDrawer(); if (typeof openModal === 'function') openModal('missions'); }
+      },
+      {
+        title: 'Алтарь Рун',
+        sub: 'Ковка рун и Ритуал',
+        img: '12.jpg',
+        color: '#c084fc',
+        svg: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>',
+        fn: function() { closeSideDrawer(); if (typeof openModal === 'function') openModal('altar'); }
+      }
+    ];
+
+    var footer = drawer.querySelector('.sd-footer-links');
+    if (!footer || drawer.querySelector('.sd-altar-strip-v31')) return;
+
+    // Remove plain rows for those 3 items if present so they become visual strips again
+    Array.prototype.slice.call(drawer.querySelectorAll('.sd-clean-row')).forEach(function(btn) {
+      var t = (btn.textContent || '').trim();
+      if (t.indexOf('Зимний сундук') === 0 || t.indexOf('Задания') === 0 || t.indexOf('Алтарь Рун') === 0) {
+        btn.remove();
+      }
+    });
+
+    strips.forEach(function(item) {
+      var el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'sd-altar-strip-v31';
+      el.innerHTML =
+        '<img src="' + item.img + '" alt="' + item.title + '" onerror="this.style.display=\'none\';">' +
+        '<span class="sd-clean-left">' +
+          '<span class="sd-clean-ico" style="color:' + item.color + ';">' + item.svg + '</span>' +
+          '<span><span>' + item.title + '</span><span class="sd-strip-sub">' + item.sub + '</span></span>' +
+        '</span>';
+      el.onclick = item.fn;
+      footer.parentNode.insertBefore(el, footer);
+    });
+  }
+
+  function fixSlotImgs() {
+    document.querySelectorAll('.slot-card-rich img.slot-art').forEach(function(img) {
+      img.style.objectFit = 'cover';
+      img.style.objectPosition = 'center 22%';
+      img.style.width = '100%';
+      img.style.height = '100%';
+      img.style.padding = '0';
+    });
+  }
+
+  function run() {
+    restoreBurgerStrips();
+    fixSlotImgs();
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', run);
+  } else {
+    run();
+  }
+  setTimeout(run, 800);
+  setTimeout(run, 2000);
+})();
+</script>
+
+
+<script id="onexChatPersistenceFixV32">
+(function() {
+  var savedBotReplies = [];
+
+  function reattachSavedBotReplies() {
+    var box = document.getElementById('chatMessages');
+    if (!box || !savedBotReplies.length) return;
+    savedBotReplies.forEach(function(item) {
+      if (!box.querySelector('[data-saved-reply="' + item.id + '"]')) {
+        var row = document.createElement('div');
+        row.className = 'msg-row bot';
+        row.setAttribute('data-saved-reply', item.id);
+        row.innerHTML = '<div class="msg-bubble">' + item.html + '</div><div class="msg-time">' + item.time + '</div>';
+        box.appendChild(row);
+      }
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function recordAndShowReply(rawUserText, botHtml, openVipAfter) {
+    var now = new Date();
+    var tm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    var escUser = String(rawUserText || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (typeof appendChatMsg === 'function') {
+      appendChatMsg('user', escUser, tm);
+    }
+    var rid = 'rep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    savedBotReplies.push({ id: rid, html: botHtml, time: tm });
+
+    if (window.appState && window.appState.loggedIn && window.appState.sessionToken && typeof apiCall === 'function') {
+      apiCall('/api/support/message', { message: rawUserText }).catch(function() {});
+    }
+
+    setTimeout(function() {
+      var box = document.getElementById('chatMessages');
+      if (!box) return;
+      if (!box.querySelector('[data-saved-reply="' + rid + '"]')) {
+        var row = document.createElement('div');
+        row.className = 'msg-row bot';
+        row.setAttribute('data-saved-reply', rid);
+        row.innerHTML = '<div class="msg-bubble">' + botHtml + '</div><div class="msg-time">' + tm + '</div>';
+        box.appendChild(row);
+        box.scrollTop = box.scrollHeight;
+      }
+      if (openVipAfter && typeof openVipSupportApplication === 'function') {
+        openVipSupportApplication();
+      }
+    }, 180);
+  }
+
+  var prevSendQuick = window.sendQuickChat;
+  window.sendQuickChat = async function(text) {
+    var raw = String(text || '').trim();
+    var q = raw.toLowerCase();
+    if (!raw) return;
+
+    if (/кэшбэк|кешбек/.test(q)) {
+      recordAndShowReply(raw, '<b>Кэшбэк ONEX</b><br>Кэшбэк начисляется за активность в играх ONEX. Забрать накопленный кэшбэк можно в разделе <b>Бонусы</b>.', false);
+      return;
+    }
+    if (/vip|вип/.test(q)) {
+      recordAndShowReply(raw, '<b>VIP-статус ONEX</b><br>Приоритетные выплаты, повышенный кэшбэк, персональные бонусы и личный куратор.<br>Заполните форму ниже, чтобы подать заявку.', true);
+      return;
+    }
+    if (/вейджер|отыгр/.test(q)) {
+      recordAndShowReply(raw, '<b>Отыгрыш бонуса и вейджер</b><br>Бонусный баланс отыгрывается ставками в играх ONEX, после чего переводится на основной счёт. Прогресс и кнопка отмены находятся в <b>Профиль → Бонусы</b>.', false);
+      return;
+    }
+    if (/пополн|депозит/.test(q)) {
+      recordAndShowReply(raw, '<b>Пополнение баланса</b><br>Нажмите <b>«+»</b> в шапке сайта, выберите удобный банк или USDT и подтвердите перевод.', false);
+      return;
+    }
+    if (/вывод|вывести/.test(q)) {
+      recordAndShowReply(raw, '<b>Вывод средств</b><br>Заявка оформляется в <b>Профиль → Вывести</b> на карту, ЮMoney или USDT.', false);
+      return;
+    }
+
+    if (typeof prevSendQuick === 'function') {
+      return prevSendQuick(raw);
+    }
+  };
+
+  setInterval(reattachSavedBotReplies, 900);
+})();
+</script>
+
+
+<script id="onexDailyMissionsRotationV33">
+(function() {
+  var POOL = [
+    { key: 'crash', title: 'Испытание Бездны', desc: '10 ставок в Бездне (Краш)', target: 10, reward: '+10 ₽ бонусом • 1 осколок' },
+    { key: 'miner', title: 'Страницы Гримуара', desc: '5 раундов в Гримуаре', target: 5, reward: '+7 ₽ бонусом • 1 осколок' },
+    { key: 'deposit', title: 'Дар сокровищницы', desc: 'Пополнение от 100 ₽', target: 1, reward: '+10 ₽ бонусом • 1 осколок' },
+    { key: 'crash', title: 'Охота на иксы', desc: '6 ставок в Бездне (Краш)', target: 6, reward: '+8 ₽ бонусом • 1 осколок' },
+    { key: 'miner', title: 'Печати Тьмы', desc: '3 раунда в Гримуаре', target: 3, reward: '+6 ₽ бонусом • 1 осколок' }
+  ];
+  function getDaySeed() {
+    var d = new Date(Date.now() + 3 * 3600 * 1000);
+    return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  }
+  var origOpen = window.openModal;
+  if (typeof origOpen === 'function') {
+    window.openModal = function(key) {
+      var res = origOpen.apply(this, arguments);
+      if (key === 'missions') {
+        setTimeout(function() {
+          var body = document.getElementById('modalBody');
+          if (!body) return;
+          var seed = getDaySeed();
+          var m = (window.appState && appState.missions) || {};
+          var picks = [
+            POOL[seed % POOL.length],
+            POOL[(seed + 1) % POOL.length],
+            POOL[(seed + 2) % POOL.length]
+          ];
+          var html = '<img src="13.jpg" data-base="13" onerror="tryNextExt(this)" class="race-banner-img" alt="Награды за миссии">';
+          picks.forEach(function(p) {
+            var cur = p.key === 'crash' ? (m.crashBets || 0) : (p.key === 'miner' ? (m.minerRounds || 0) : (m.depDone ? 1 : 0));
+            var claimed = p.key === 'crash' ? Boolean(m.crashClaimed) : (p.key === 'miner' ? Boolean(m.minerClaimed) : Boolean(m.depClaimed));
+            if (typeof renderMissionCard === 'function') {
+              html += renderMissionCard(p.key, p.title, p.desc, cur, p.target, p.reward, claimed);
+            }
+          });
+          html += '<button class="hero-btn gold-btn" onclick="openModal(\'altar\')">Открыть Алтарь Рун</button>';
+          body.innerHTML = html;
+        }, 20);
+      }
+      return res;
+    };
+  }
 })();
 </script>
 
