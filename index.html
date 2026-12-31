@@ -10770,7 +10770,7 @@
     showTopRightToast('Ошибка входа', (apiRes && apiRes.error) || 'Ошибка авторизации', true);
   }
 
-  function switchTab('profile'); setTimeout(()=>switchProfTab('partners'),60) {
+  function openPartnerModal() {
     if (!requireAuth('VIP')) return;
     const rInfo = getCurrentRankInfo(appState.xp);
     const gamesCnt = Number(appState.gamesPlayed || 0);
@@ -13244,7 +13244,7 @@
     }, 120);
   };
 
-  window.goToPartnerSection = function switchTab('profile'); setTimeout(()=>switchProfTab('partners'),60) {
+  window.goToPartnerSection = function goToPartnerSection() {
     if (typeof requireAuth === 'function' && !requireAuth('VIP')) return;
     if (typeof switchTab === 'function') switchTab('profile');
     setTimeout(function() {
@@ -14139,6 +14139,27 @@
       return;
     }
     if (typeof requireAuth === 'function' && !requireAuth('Запуск игры')) return;
+    var _realRub = Number((window.appState && window.appState.realBalance) || 0);
+    var _isTestAcc = Boolean(window.appState && window.appState.isTest);
+    if (!_isTestAcc && _realRub < 10) {
+      var _lowMsg = 'Пополните баланс! Для входа в слоты и Live нужно минимум 10 ₽ на основном балансе (бонусный баланс не учитывается).';
+      if (typeof showTopRightToast === 'function') {
+        showTopRightToast('Пополните баланс', _lowMsg, true);
+      }
+      var _mTitle = document.getElementById('modalTitle');
+      var _mBody = document.getElementById('modalBody');
+      var _mBd = document.getElementById('modalBackdrop');
+      if (_mTitle && _mBody && _mBd) {
+        _mTitle.textContent = 'Пополните баланс';
+        _mBody.innerHTML =
+          '<div style="text-align:center;padding:8px 4px;">' +
+            '<p style="font-size:13.5px;color:#f3effa;line-height:1.5;margin-bottom:14px;">' + _lowMsg + '</p>' +
+            '<button type="button" class="hero-btn green-btn" onclick="closeModal(); openDepositModal();">Пополнить баланс</button>' +
+          '</div>';
+        _mBd.classList.add('open');
+      }
+      return;
+    }
 
     var stage = document.getElementById('slotStageOverlay');
     var frame = document.getElementById('slotStageIframe');
@@ -18150,6 +18171,49 @@
       if (typeof window.closeChat === 'function') window.closeChat();
     }
   });
+})();
+</script>
+
+
+<script id="onexBurgerIconsUpgrade">
+(function() {
+  var ICONS = {
+    support: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>',
+    lang: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fde68a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg>',
+    cashback: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg>',
+    vip: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#facc15" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z"/></svg>'
+  };
+
+  function applySticker(btn, svgHtml) {
+    if (!btn || btn.getAttribute('data-burger-sticker')) return;
+    var leftSpan = btn.firstElementChild;
+    if (!leftSpan) return;
+    var oldSvg = leftSpan.querySelector('svg');
+    if (oldSvg) oldSvg.remove();
+    var badge = document.createElement('span');
+    badge.className = 'sd-sticker';
+    badge.innerHTML = svgHtml;
+    leftSpan.insertBefore(badge, leftSpan.firstChild);
+    btn.setAttribute('data-burger-sticker', '1');
+  }
+
+  function styleMobileBurger() {
+    applySticker(document.getElementById('sdSupportBtn'), ICONS.support);
+    applySticker(document.getElementById('sdLangBtn'), ICONS.lang);
+    var footerBtns = document.querySelectorAll('#sideDrawer .sd-footer-links button');
+    for (var i = 0; i < footerBtns.length; i++) {
+      var t = (footerBtns[i].textContent || '').trim();
+      if (t.indexOf('Кэшбэк') !== -1 || t.indexOf('Cashback') !== -1) applySticker(footerBtns[i], ICONS.cashback);
+      if (t.indexOf('VIP') !== -1) applySticker(footerBtns[i], ICONS.vip);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', styleMobileBurger);
+  } else {
+    styleMobileBurger();
+  }
+  setTimeout(styleMobileBurger, 350);
 })();
 </script>
 
