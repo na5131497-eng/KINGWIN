@@ -1052,7 +1052,8 @@ function formatUserPayload(u, includeToken = true) {
     testBalance: Number(u.test_balance || 0),
     withdrawBlocked: Boolean(u.withdraw_blocked || isTestUser(u)),
     slotMode: String(u.slot_mode || (isTestUser(u) ? 'demo' : 'live')),
-    testNote: String(u.test_note || '')
+    testNote: String(u.test_note || ''),
+    isVip: Number(u.partner_pct || 0) > 0 || String(u.partner_tier || '').toLowerCase().includes('vip')
   };
   if (includeToken) payload.sessionToken = u.session_token || '';
   return payload;
@@ -2285,6 +2286,27 @@ app.get('/api/support/messages', requireUser, async (req, res) => {
     res.json({ ok: true, messages: rows, lastAdminMsgId });
   } catch (err) {
     res.json({ ok: true, messages: [], lastAdminMsgId: 0 });
+  }
+});
+
+
+app.post('/api/vip/apply', requireUser, async (req, res) => {
+  try {
+    const contact = String((req.body && req.body.contact) || '').trim();
+    const note = String((req.body && req.body.note) || '').trim();
+    if (!contact && !note) {
+      return res.status(400).json({ ok: false, error: 'Укажите контакт или комментарий для заявки на VIP' });
+    }
+    const msg = `👑 Заявка на VIP-статус | Контакт: ${contact || 'не указан'} | Комментарий: ${note || '—'}`;
+    const rows = await sql`
+      INSERT INTO support_messages (user_id, username, sender, topic, message, created_at)
+      VALUES (${req.user.id}, ${req.user.username}, 'user', 'vip', ${msg}, ${nowFormatted()})
+      RETURNING *
+    `;
+    await notifyAdminTg(`👑 <b>НОВАЯ ЗАЯВКА НА VIP-СТАТУС</b>\n👤 ${req.user.username} (ID: <code>${makeDistinctPublicId(req.user.id)}</code>)\n📩 ${msg}`).catch(() => {});
+    res.json({ ok: true, message: rows[0] || null });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: 'Ошибка отправки заявки на VIP' });
   }
 });
 
@@ -7862,14 +7884,6 @@ app.post('/api/hzura/launch', requireUser, async (req, res) => {
 
     console.log("[HZURA launch req]", { uid: req.user.id, isTest: isTestUser(req.user), gameId, curr: HZURA_CURRENCY, base: HZURA_BASE_URL });
     const mode = (isTestUser(req.user) || (req.body && req.body.mode === "demo")) ? "demo" : "real";
-    const realBalRub = Number(req.user.real_balance || 0);
-    if (!isTestUser(req.user) && mode !== "demo" && (!Number.isFinite(realBalRub) || realBalRub < 10)) {
-      return res.status(402).json({
-        ok: false,
-        code: "INSUFFICIENT_REAL_BALANCE",
-        error: "Пополните баланс! Для входа в слоты и Live нужно минимум 10 ₽ на основном балансе (бонусный баланс не учитывается)."
-      });
-    }
     const device = req.body && req.body.device === "mobile" ? "mobile" : "desktop";
     const cacheKey = `${req.user.id}:${gameId}:${device}:${mode}`;
     const cached = hzuraLaunchCache.get(cacheKey);
@@ -8199,6 +8213,52 @@ initDb()
     await restoreGlobalCrashFromDb();
     setInterval(() => { finalizeExpiredTournaments().catch(() => {}); }, 60000);
     
+
+
+app.post('/api/runes/buy', requireUser, async (req, res) => {
+  try {
+    const qty = Number((req.body && req.body.count) || 1) === 3 ? 3 : 1;
+    const price = qty === 3 ? 50 : 19.99;
+    const spent = await spendUserBalance(req.user.id, price);
+    if (!spent.ok) return res.status(400).json({ ok: false, error: spent.error });
+
+    const keysPool = ['fire', 'shadow', 'blood', 'abyss', 'winter'];
+    const weights = [38, 28, 18, 11, 5];
+    function pickKey() {
+      const sum = weights.reduce((a, b) => a + b, 0);
+      let r = Math.random() * sum;
+      for (let i = 0; i < keysPool.length; i++) {
+        r -= weights[i];
+        if (r <= 0) return keysPool[i];
+      }
+      return 'fire';
+    }
+    const granted = [];
+    let dFire = 0, dShadow = 0, dBlood = 0, dAbyss = 0, dWinter = 0;
+    for (let i = 0; i < qty; i++) {
+      const k = pickKey();
+      granted.push(k);
+      if (k === 'fire') dFire++;
+      else if (k === 'shadow') dShadow++;
+      else if (k === 'blood') dBlood++;
+      else if (k === 'abyss') dAbyss++;
+      else if (k === 'winter') dWinter++;
+    }
+    const upd = await sql`
+      UPDATE users
+      SET rune_fire = COALESCE(rune_fire, 0) + ${dFire},
+          rune_shadow = COALESCE(rune_shadow, 0) + ${dShadow},
+          rune_blood = COALESCE(rune_blood, 0) + ${dBlood},
+          rune_abyss = COALESCE(rune_abyss, 0) + ${dAbyss},
+          rune_winter = COALESCE(rune_winter, 0) + ${dWinter}
+      WHERE id = ${req.user.id} RETURNING *
+    `;
+    await adjustCashbox(price).catch(() => {});
+    return res.json({ ok: true, count: qty, price, keys: granted, user: formatUserPayload(upd[0]) });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: 'Ошибка покупки рун' });
+  }
+});
 
 app.post('/api/altar/buy-rune', requireUser, async (req, res) => {
   try {
